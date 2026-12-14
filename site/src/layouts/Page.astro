@@ -1,0 +1,54 @@
+---
+import '@fontsource-variable/space-grotesk';
+import '@fontsource-variable/jetbrains-mono';
+import '../styles/site.css';
+import logo from '../../../assets/logo/logo-dark.svg';
+import { base, nav, repo } from '../data/nav';
+
+interface Props {
+  title: string;
+  description: string;
+}
+
+const { title, description } = Astro.props;
+const here = Astro.url.pathname.replace(/\/?$/, '/');
+const links = [...nav, { label: 'GitHub', href: repo }];
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#0d1117" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content="website" />
+    <link rel="canonical" href={new URL(here, Astro.site)} />
+    <link rel="sitemap" href={`${base}sitemap-index.xml`} />
+    <link rel="icon" href={`${base}favicon.svg`} type="image/svg+xml" />
+  </head>
+  <body>
+    <header class="wrap nav">
+      <a class="brand" href={base}><img src={logo.src} alt="" width="28" height="28" />hx</a>
+      <nav aria-label="Main">
+        {links.map((l) => <a href={l.href} aria-current={l.href === here ? 'page' : undefined}>{l.label}</a>)}
+      </nav>
+    </header>
+
+    <main>
+      <slot />
+    </main>
+
+    <footer class="wrap">
+      <span>hx · MIT licensed</span>
+      <nav aria-label="Footer">
+        <a href={`${base}docs/quickstart/`}>Quickstart</a>
+        <a href={`${repo}/blob/main/SECURITY.md`}>Report a vulnerability</a>
+        <a href={repo}>GitHub</a>
+      </nav>
+    </footer>
+  </body>
+</html>

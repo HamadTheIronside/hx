@@ -1,0 +1,60 @@
+---
+import Page from '../layouts/Page.astro';
+import { base } from '../data/nav';
+import { plugins, statusText } from '../data/plugins';
+---
+
+<Page title="hx plugins" description="The official opt-in plugin catalog for hx: what each plugin does, how risky it is and whether it exists yet.">
+  <section class="wrap intro">
+    <h1>Plugins</h1>
+    <p class="lede">Official plugins are first-party modules that come with hx and stay <strong>off until you name them</strong>.</p>
+    <p class="notice"><strong>Nothing here is installable yet.</strong> Only <code>disk</code> exists today, as a built-in reference module in an unpublished build. The rest is a plan, and names, commands and config may change.</p>
+  </section>
+
+  <section class="wrap tight" aria-label="Plugin catalog">
+    <ul class="catalog">
+      {plugins.map((p) => (
+        <li class="card">
+          <div class="chips">
+            <span class:list={['chip', `risk-${p.risk}`]}>{p.risk}</span>
+            <span class:list={['chip', p.status === 'building' ? 'unpublished' : 'planned']}>{statusText[p.status]}</span>
+          </div>
+          <h2>{p.name}</h2>
+          <p>{p.description}</p>
+          {p.guard && <p class="guard">{p.guard}</p>}
+          <dl>
+            <dt>Enable command, planned</dt>
+            <dd><code>hx plugin enable {p.name}</code></dd>
+          </dl>
+        </li>
+      ))}
+    </ul>
+  </section>
+
+  <section class="wrap prose" aria-labelledby="levels">
+    <h2 id="levels">Risk levels</h2>
+    <dl class="levels">
+      <dt><span class="chip risk-read-only">read-only</span></dt>
+      <dd>Changes nothing on the node.</dd>
+      <dt><span class="chip risk-mutating">mutating</span></dt>
+      <dd>Changes the state of a machine. The full client asks before a write. That prompt records intent and is not access control.</dd>
+      <dt><span class="chip risk-sensitive">sensitive</span></dt>
+      <dd>Can expose private data or change credentials.</dd>
+    </dl>
+
+    <h2>How plugins will work</h2>
+    <ul>
+      <li>Plugins are compiled into hx. There is nothing extra to download.</li>
+      <li>The host config names the ones to enable, next to your own <a href={`${base}docs/writing-a-module/`}>modules</a>.</li>
+    </ul>
+    <pre><code>{'{"plugins": ["disk"], "modules": ["./rootfs.ts"]}'}</code></pre>
+    <ul>
+      <li><code>plugins</code> holds names only, so editing that list can’t introduce new code. <code>modules</code> stays the way to load your own files.</li>
+      <li><code>hx plugin list</code>, <code>enable</code> and <code>disable</code> are planned as a convenience on top of the config.</li>
+      <li>Today a host still rejects a <code>plugins</code> key.</li>
+    </ul>
+
+    <h2>Not a sandbox</h2>
+    <p>Like any module, a plugin runs inside the host with the host’s privileges. Enabling one adds its commands to everyone who can reach that node. Read the <a href={`${base}security/`}>trust model</a> first.</p>
+  </section>
+</Page>

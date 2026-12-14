@@ -1,0 +1,44 @@
+---
+import Page from '../layouts/Page.astro';
+import { base, repo } from '../data/nav';
+---
+
+<Page title="Install hx" description="hx is pre-release and can't be installed yet. What exists today, what you will need and what is planned.">
+  <section class="wrap intro">
+    <h1>Install</h1>
+    <p class="lede">You can’t install hx yet. There is no installer, package or release.</p>
+    <p class="notice">Don’t run an install command for hx that you found somewhere else. This project has not published one.</p>
+  </section>
+
+  <section class="wrap prose">
+    <h2>What you can do today</h2>
+    <ul>
+      <li>Read the <a href={`${base}docs/`}>documentation</a>.</li>
+      <li>Read the <a href={`${repo}/tree/main/packages/sdk`}>SDK source</a> and the <a href={`${base}docs/sdk-reference/`}>SDK reference</a>. <code>@hx/sdk</code> is not on a package registry.</li>
+      <li>Watch the <a href={repo}>repository</a> for releases.</li>
+    </ul>
+
+    <h2>What you will need</h2>
+    <div class="table">
+      <table>
+        <thead><tr><th>Requirement</th><th>Detail</th></tr></thead>
+        <tbody>
+          <tr><td>Tailscale</td><td>Your machines signed in as the same user. Tagged nodes can’t be used.</td></tr>
+          <tr><td>Client platform</td><td>Linux x64 and macOS arm64 are intended.</td></tr>
+          <tr><td>Host platform</td><td>Hosting is built for Linux.</td></tr>
+          <tr><td>Runtime</td><td>Bun. The planned installer brings a pinned version.</td></tr>
+          <tr><td>Network</td><td>Your tailnet policy must allow port 7710 from client to host.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>Planned, with no dates</h2>
+    <ul>
+      <li>Publish the core source.</li>
+      <li>A checksum-verified installer with a pinned Bun.</li>
+      <li>Hosting from a public build.</li>
+      <li>A stable module API.</li>
+    </ul>
+    <p>Once a host exists for you to run, <a href={`${base}docs/host-setup/`}>host setup</a> describes how it behaves.</p>
+  </section>
+</Page>

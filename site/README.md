@@ -13,7 +13,8 @@ npm run dev      # http://localhost:4321/hx/
 npm run build    # output in dist/
 ```
 
-- Landing page: `src/pages/index.astro`
+- Landing, plugins, install, security and FAQ: `src/pages/`
+- Plugin catalog data: `src/data/plugins.ts`; header links: `src/data/nav.ts`
 - Docs: `src/content/docs/docs/`, served under `/hx/docs/`
 - Logo: imported from `../assets/logo`
 

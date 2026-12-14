@@ -1,0 +1,60 @@
+---
+import Page from '../layouts/Page.astro';
+import { base, repo } from '../data/nav';
+---
+
+<Page title="hx security and trust model" description="How an hx host decides who may call it, what it refuses, and what it does not protect against.">
+  <section class="wrap intro">
+    <h1>Security</h1>
+    <p class="lede">Tailscale supplies identity. An hx host accepts the user its node is signed in as, and refuses everyone else.</p>
+    <p class="notice">This describes how hx behaves today. The host is <strong>not published yet</strong>, so you can’t audit it from the repository.</p>
+  </section>
+
+  <section class="wrap prose">
+    <h2>Who is calling</h2>
+    <p>For each connection the host asks the local Tailscale daemon who owns the peer. Nothing the client sends can claim an identity, and hx sends no credentials of its own.</p>
+    <div class="table">
+      <table>
+        <thead><tr><th>Caller or condition</th><th>Result</th></tr></thead>
+        <tbody>
+          <tr><td>Device signed in as the node’s own user</td><td>Accepted</td></tr>
+          <tr><td>Another user</td><td><code>403</code></td></tr>
+          <tr><td>Tagged device</td><td><code>403</code></td></tr>
+          <tr><td>Address that is not a tailnet peer</td><td><code>403</code></td></tr>
+          <tr><td>Host node with no owner, such as a tagged node</td><td><code>403</code> for everyone</td></tr>
+          <tr><td>Tailscale daemon unavailable or signed out</td><td><code>503</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>An accepted address is reused for up to 10 seconds before the host asks again.</p>
+
+    <h2>Network exposure</h2>
+    <ul>
+      <li>A host listens on its Tailscale IPv4 address only, never on <code>0.0.0.0</code>. Your LAN and other interfaces can’t reach it.</li>
+      <li>The port is 7710 by default. Restrict it further with your tailnet policy.</li>
+      <li>hx speaks plain HTTP to that address. Encryption comes from Tailscale.</li>
+      <li>The public client connects to direct tailnet addresses, and rejects a host that reports a different node name from the peer it dialled.</li>
+      <li>The host logs each request’s method, path, status, duration and peer address.</li>
+    </ul>
+
+    <h2>What hx does not protect against</h2>
+    <ul>
+      <li><strong>Your own devices.</strong> Identity belongs to the device, not to the program or person using it. Anything running on a signed-in device can reach your hosts. Treat that access as privileged.</li>
+      <li><strong>Modules.</strong> A module is code running inside the host with the host’s privileges. There is no sandbox. Load only code you trust.</li>
+      <li><strong>Confirmation prompts.</strong> Asking before a write records intent. It is not access control, and the host does not enforce it for your modules.</li>
+      <li><strong>Unchecked input.</strong> The host does not validate requests against your schemas. A handler must validate its own.</li>
+    </ul>
+
+    <h2>Writing safer commands</h2>
+    <ul>
+      <li>Keep commands read-only where you can. The public client only calls those.</li>
+      <li>In a <code>POST</code> handler, require <code>Content-Type: application/json</code>, then check the body and <code>confirm</code>.</li>
+      <li>Never return credentials.</li>
+      <li>Allowlist the things a command may touch, such as unit names or paths.</li>
+    </ul>
+    <p>See <a href={`${base}docs/writing-a-module/`}>writing a module</a>.</p>
+
+    <h2>Reporting a vulnerability</h2>
+    <p>Report it privately as <a href={`${repo}/blob/main/SECURITY.md`}>SECURITY.md</a> describes. Leave credentials and private fleet details out.</p>
+  </section>
+</Page>

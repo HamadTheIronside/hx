@@ -116,3 +116,44 @@ footer { padding-block: 2rem 3rem; border-top: 1px solid var(--line); color: var
   .card.wide { grid-column: auto; }
   .hero > svg { max-width: 30rem; margin-inline: auto; }
 }
+
+/* Content pages */
+.intro { padding-bottom: 1.5rem; }
+.intro h1 { font-size: clamp(2.2rem, 5vw, 3.2rem); }
+.tight { padding-top: 0; }
+.notice {
+  max-width: 48rem; margin: 1.25rem 0 0; padding: .9rem 1.1rem;
+  border: 1px solid rgb(210 153 34 / .45); border-radius: 10px; background: rgb(210 153 34 / .08); color: #e6edf3;
+}
+nav a[aria-current='page'] { color: var(--text); text-decoration: underline; text-decoration-color: var(--green); text-underline-offset: .4em; }
+
+.prose { padding-top: 1rem; }
+.prose > * { max-width: 48rem; }
+.prose h2 { margin-top: 2.5rem; font-size: 1.45rem; }
+.prose > h2:first-child { margin-top: 0; }
+.prose p, .prose li, .prose dd { color: #c9d1d9; }
+.prose li + li { margin-top: .4rem; }
+.prose code, .notice code { font: .88em var(--mono); }
+pre { overflow-x: auto; padding: .9rem 1.1rem; border: 1px solid var(--line); border-radius: 10px; background: #010409; font: .85rem/1.6 var(--mono); }
+.table { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: .6rem .8rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+th { color: var(--muted); font-weight: 600; }
+
+.catalog { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); gap: 1rem; margin: 0; padding: 0; list-style: none; }
+.catalog .card h2 { margin: .9rem 0 .3rem; font: 700 1.35rem var(--mono); }
+.catalog .card p { margin: 0 0 .75rem; }
+.catalog .card .guard { font-size: .88rem; color: #c9d1d9; }
+.catalog dl { align-self: stretch; margin: auto 0 0; padding-top: .75rem; border-top: 1px solid var(--line); }
+.catalog dt { font-size: .75rem; color: var(--muted); }
+.catalog dd { margin: .2rem 0 0; }
+.chips { display: flex; flex-wrap: wrap; gap: .4rem; }
+.chip.risk-read-only { color: var(--green); }
+.chip.risk-mutating { color: #d29922; }
+.chip.risk-sensitive { color: #f85149; }
+.levels { display: grid; grid-template-columns: max-content 1fr; gap: .75rem 1rem; align-items: baseline; }
+.levels dd { margin: 0; }
+@media (max-width: 34rem) {
+  .levels { grid-template-columns: 1fr; }
+  .nav nav { gap: 1rem; font-size: .92rem; }
+}

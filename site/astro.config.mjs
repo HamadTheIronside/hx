@@ -7,6 +7,8 @@ const repo = 'https://github.com/HamadTheIronside/hx';
 export default defineConfig({
   site: 'https://hamadtheironside.github.io',
   base: '/hx',
+  // The plugins page moved out of the docs.
+  redirects: { '/docs/plugins': '/hx/plugins/' },
   integrations: [
     starlight({
       title: 'hx',
@@ -15,6 +17,7 @@ export default defineConfig({
       social: [{ icon: 'github', label: 'GitHub', href: repo }],
       editLink: { baseUrl: `${repo}/edit/main/site/` },
       favicon: '/favicon.svg',
+      components: { SocialIcons: './src/components/SocialIcons.astro' },
       customCss: [
         '@fontsource-variable/space-grotesk',
         '@fontsource-variable/jetbrains-mono',
@@ -33,7 +36,18 @@ export default defineConfig({
         { label: 'Quickstart', slug: 'docs/quickstart' },
         { label: 'Concepts', slug: 'docs/concepts' },
         { label: 'Writing a module', slug: 'docs/writing-a-module' },
-        { label: 'Plugins', slug: 'docs/plugins', badge: { text: 'Planned', variant: 'caution' } },
+        { label: 'Host setup', slug: 'docs/host-setup' },
+        { label: 'CLI reference', slug: 'docs/cli-reference' },
+        { label: 'SDK reference', slug: 'docs/sdk-reference' },
+        {
+          label: 'hx',
+          items: [
+            { label: 'Plugins', link: '/plugins/' },
+            { label: 'Install', link: '/install/' },
+            { label: 'Security', link: '/security/' },
+            { label: 'FAQ', link: '/faq/' },
+          ],
+        },
       ],
     }),
   ],

@@ -1,0 +1,18 @@
+---
+// Starlight's header slot: the site pages, then the GitHub icon.
+import Default from '@astrojs/starlight/components/SocialIcons.astro';
+import { nav } from '../data/nav';
+---
+
+<nav class="site-nav" aria-label="Site">
+  {nav.filter((l) => l.label !== 'Docs').map((l) => <a href={l.href}>{l.label}</a>)}
+</nav>
+<Default><slot /></Default>
+
+<style>
+  /* Narrower screens use the same links in the sidebar. */
+  .site-nav { display: none; gap: 1rem; margin-inline-end: 0.5rem; font-size: var(--sl-text-sm); }
+  @media (min-width: 72rem) { .site-nav { display: flex; } }
+  .site-nav a { color: var(--sl-color-gray-2); text-decoration: none; white-space: nowrap; }
+  .site-nav a:hover { color: var(--sl-color-white); }
+</style>

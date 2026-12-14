@@ -1,0 +1,46 @@
+---
+import Page from '../layouts/Page.astro';
+import { base } from '../data/nav';
+---
+
+<Page title="hx FAQ" description="How hx compares with SSH, Ansible and Tailscale, and what you can expect from it today.">
+  <section class="wrap intro">
+    <h1>FAQ</h1>
+    <p class="lede">Short answers, including the unflattering ones.</p>
+  </section>
+
+  <section class="wrap prose">
+    <h2>Can I use it today?</h2>
+    <p>No. hx is pre-release and can’t be installed yet. See <a href={`${base}install/`}>installation status</a>.</p>
+
+    <h2>How is it different from SSH?</h2>
+    <p>SSH gives you a shell, and you have to remember which machine to ask and what to type. An hx node advertises named commands with typed results, and the client discovers them. A caller of an hx command gets that command, not a shell. You will still want SSH.</p>
+
+    <h2>Does it replace Ansible?</h2>
+    <p>No. Ansible describes the state your machines should be in and changes them to match. hx calls commands on hosts that are running now. It has no playbooks or inventory files and tracks no desired state. They work side by side.</p>
+
+    <h2>Doesn’t Tailscale already do this?</h2>
+    <p>Tailscale is the network and the identity: it connects your machines and says who is calling. hx is a command layer on top of it, and needs it. hx is an independent project, not affiliated with or endorsed by Tailscale.</p>
+
+    <h2>Do I need Kubernetes, a server or an account?</h2>
+    <p>No Kubernetes, no central server and no hx account. You need Tailscale, and a small host on each machine you want to call.</p>
+
+    <h2>Do I rebuild the client to add a command?</h2>
+    <p>No. The client reads each host’s OpenAPI document, so a new command appears once the host restarts.</p>
+
+    <h2>Can my modules stay private?</h2>
+    <p>Yes. hx is MIT licensed, and your modules are yours to license as you like. They load from local files on your host.</p>
+
+    <h2>Can agents use it?</h2>
+    <p>The full build serves the same commands as a local MCP stdio server. That build is not published yet. An agent that can call your hosts has your access, so read the <a href={`${base}security/`}>trust model</a> first.</p>
+
+    <h2>Is there a web UI?</h2>
+    <p>No.</p>
+
+    <h2>Which platforms?</h2>
+    <p>Linux x64 and macOS arm64 are intended for the client. Hosting is built for Linux.</p>
+
+    <h2>Is there support?</h2>
+    <p>Issues are welcome, with no response SLA. Pull requests are preferred over feature requests.</p>
+  </section>
+</Page>
