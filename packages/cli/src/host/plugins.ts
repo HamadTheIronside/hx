@@ -5,7 +5,8 @@
 //
 // Adding one (specs, gpu, logs, svc, power, wake, health, secrets ... next):
 //   1. Put the module under modules/<name>/ with its own real IO, exporting `<name>Module(deps)` and, when it
-//      can run with defaults, a ready `procedures` export (so it also loads by file path).
+//      can run with defaults, a ready `procedures` export (so it also loads by file path). Settings change what a
+//      procedure does, never its schema: a client checks a plugin against the schema embedded in its own build.
 //   2. Add the name to OFFICIAL_PLUGINS (plugin-names.ts) and an entry below: `access` is the most it can do,
 //      `procedures(settings)` builds it from host-supplied settings (site values, an operator) without IO.
 //   3. Only `access: "read"` joins the read-only preset. "write" and "secret" plugins are explicit opt-in.
@@ -52,6 +53,10 @@ export const officialPlugins: OfficialCatalog = {
   disk: { summary: "Filesystems, pools and physical disks", access: "read", changelog: "apps/hx/cli/modules/disk/CHANGELOG.md",
     procedures: settings => diskModule(realDiskDeps(settings)) },
 };
+
+/** Every plugin's procedures with default settings: the schemas clients embed to recognise official plugins. */
+export const allPluginProcedures = (catalog: PluginCatalog = officialPlugins) =>
+  pluginNames(catalog).flatMap(name => catalog[name]!.procedures());
 
 /** A plugin's version on a build whose core version is `core`. */
 export const pluginVersion = (plugin: Pick<PluginInfo, "version">, core: string) => plugin.version ?? core;

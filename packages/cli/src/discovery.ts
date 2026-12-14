@@ -94,7 +94,7 @@ async function remoteContractMismatch(host: WellKnown, doc: OpenApiDoc) {
 /** An embedded light contract, less the named plugin modules, hashes to `hash` for this node. */
 async function embeddedWithout(node: string, hash: string, plugins: ReadonlySet<string>) {
   for (const [name, contract] of Object.entries(await embeddedDocuments())) {
-    if (name === "full" || name === "tailnet") continue;
+    if (name === "full" || name === "tailnet" || name === "plugins") continue;
     const doc = { ...contract, info: { ...contract.info, title: `hx host ${node}` } };
     const rest = new Set(parseOperations(doc, false).map(op => op.module).filter(module => !plugins.has(module)));
     if (contractHash(withModules(doc, rest)) === hash) return true;

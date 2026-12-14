@@ -18,7 +18,7 @@ To build the same assets by hand (Bun 1.4.4):
 bun install --frozen-lockfile && bun run typecheck && bun run test
 HX_VERSION=X.Y.Z bun run release                       # dist/release/hx-* and checksums.txt
 (cd packages/sdk && npm pack --pack-destination ../../dist/release)
-cp install.sh dist/release/ && (cd dist/release && sha256sum hx-* hx-sdk-*.tgz install.sh > checksums.txt)
+cp install.sh dist/release/ && (cd dist/release && sha256sum hx-linux-* hx-darwin-* hx-sdk-*.tgz install.sh > checksums.txt)
 gh release create vX.Y.Z dist/release/* --title "hx vX.Y.Z" --notes-file docs/releases/vX.Y.Z.md
 ```
 

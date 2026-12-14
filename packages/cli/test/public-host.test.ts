@@ -9,8 +9,9 @@ import { catalogStatus, disabledRoutes, officialPlugins, pluginVersion, readOnly
 import { pluginCommand } from "../src/plugin-list.ts";
 import { OFFICIAL_PLUGINS } from "../src/plugin-names.ts";
 import { diskModule } from "../modules/disk/index.ts";
-import { addressed, hostClient as client, makeKit, tsStatus } from "./helpers.ts";
+import { addressed, hostClient as client, makeKit } from "./helpers.ts";
 import { publicHostCommand } from "../src/host/public-host.ts";
+import { loadHostConfig } from "../src/host/config.ts";
 import type { Deps } from "../src/types.ts";
 
 const owner = "owner@example.test";
@@ -235,6 +236,37 @@ test("the disk plugin is the disk module, and loads by file path with nothing in
   expect(strip(officialPlugins.disk.procedures())).toEqual(strip(byPath.procedures));
   expect([...disabledRoutes([])]).toEqual([["GET /disk", expect.stringContaining('plugin "disk" is not enabled')]]);
   expect(disabledRoutes(["disk"]).size).toBe(0);
+});
+
+test("every official plugin loads by file path with the catalog's schema, whatever its settings", async () => {
+  const strip = (ps: { handler: unknown }[]) => ps.map(({ handler: _, ...p }) => p);
+  for (const name of OFFICIAL_PLUGINS) {
+    const byPath = await import(`../modules/${name}/index.ts`) as { procedures: { handler: unknown; module: string }[] };
+    expect(strip(byPath.procedures)).toEqual(strip(officialPlugins[name].procedures()));
+  }
+});
+
+test("host config settings reach the named plugin; settings for a plugin not listed are refused", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "hx-plugin-settings-"));
+  const seen: unknown[] = [];
+  const catalog = { echo: { summary: "Echo", access: "write" as const, changelog: "x",
+    procedures: (settings?: unknown) => {
+      seen.push(settings);
+      if (settings !== undefined && (typeof settings !== "object" || !settings || !("word" in settings))) throw new Error("expected {word}");
+      return [{ module: "echo", action: "say", summary: "Say", method: "GET" as const, path: "/echo",
+        hx: { readOnly: true, scope: "read" }, response: { type: "object" }, handler: async () => ({ word: (settings as { word?: string })?.word }) }];
+    } } };
+  const write = (body: object) => { const file = join(dir, "host.json"); writeFileSync(file, JSON.stringify(body)); return file; };
+  try {
+    const loaded = await loadHostConfig(write({ plugins: ["echo"], settings: { echo: { word: "hi" } } }), [], { catalog });
+    expect(seen).toEqual([{ word: "hi" }]);
+    expect(await loaded.procedures[0]!.handler({} as never)).toEqual({ word: "hi" });
+    await expect(loadHostConfig(write({ plugins: [], settings: { echo: { word: "hi" } } }), [], { catalog }))
+      .rejects.toThrow('settings for "echo", which is not in "plugins"');
+    await expect(loadHostConfig(write({ plugins: ["echo"], settings: { echo: 3 } }), [], { catalog }))
+      .rejects.toThrow('plugin "echo" settings: expected {word}');
+    await expect(loadHostConfig(write({ plugins: ["echo"], settings: [] }), [], { catalog })).rejects.toThrow("expected {");
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 test("every official plugin has a version (lockstep with core until set) and a dated changelog", async () => {

@@ -57,7 +57,9 @@ export function enablePlugins(registry: Procedure[], origins: Map<string, Module
     const plugin = Object.hasOwn(catalog, name) ? catalog[name] : undefined;
     if (!plugin) throw new Error(`unknown plugin "${name}"; official plugins: ${pluginNames(catalog).join(", ") || "none"}`);
     if (served.has(name)) continue;
-    const procedures = plugin.procedures(options.settings?.[name]);
+    let procedures: Procedure[];
+    try { procedures = plugin.procedures(options.settings?.[name]); }
+    catch (error) { throw new Error(`plugin "${name}" settings: ${(error as Error).message}`); }
     if (procedures.some(p => p.module !== name)) throw new Error(`plugin "${name}": serves another module`);
     registry.push(...procedures);
     origins.set(name, "plugin");
@@ -67,7 +69,7 @@ export function enablePlugins(registry: Procedure[], origins: Map<string, Module
   return registry;
 }
 
-const SHAPE = '{"plugins": ["disk"], "modules": ["./module.ts"]} (both optional; modules are local file paths only)';
+const SHAPE = '{"plugins": ["disk"], "modules": ["./module.ts"], "settings": {"<plugin>": {...}}} (all optional; modules are local file paths only; settings only for listed plugins)';
 
 export interface LoadedConfig {
   /** Builtins, then enabled plugins, then local modules. */
@@ -99,13 +101,18 @@ export async function loadHostConfig(file: string, builtins: Procedure[],
   const keys = config && typeof config === "object" && !Array.isArray(config) ? Object.keys(config) : [];
   const plugins: unknown = config?.plugins ?? [];
   const modules: unknown = config?.modules ?? [];
-  if (!keys.length || keys.some(key => key !== "plugins" && key !== "modules") ||
+  const settings: unknown = config?.settings ?? {};
+  if (!keys.length || keys.some(key => key !== "plugins" && key !== "modules" && key !== "settings") ||
       !Array.isArray(plugins) || !Array.isArray(modules) || !modules.every(localPath) ||
-      !plugins.every(name => typeof name === "string")) {
+      !plugins.every(name => typeof name === "string") ||
+      !settings || typeof settings !== "object" || Array.isArray(settings)) {
     throw fail(`expected ${SHAPE}`);
   }
   const repeated = plugins.find((name, i) => plugins.indexOf(name) !== i);
   if (repeated !== undefined) throw fail(`plugin "${repeated}" is listed twice`);
+  // Settings configure a plugin this config enables; anything else is a typo or a leftover.
+  const unlisted = Object.keys(settings).find(name => !plugins.includes(name));
+  if (unlisted !== undefined) throw fail(`settings for "${unlisted}", which is not in "plugins"`);
 
   const registry = [...builtins];
   const origins = new Map<string, ModuleOrigin>();
@@ -113,7 +120,8 @@ export async function loadHostConfig(file: string, builtins: Procedure[],
     try { checkProcedures(registry); }
     catch (error) { throw fail(`${what}: ${(error as Error).message}`); }
   };
-  try { enablePlugins(registry, origins, plugins as string[], { catalog, ...(options.settings ? { settings: options.settings } : {}) }); }
+  const merged = { ...options.settings, ...settings as Record<string, unknown> };
+  try { enablePlugins(registry, origins, plugins as string[], { catalog, settings: merged }); }
   catch (error) { throw fail((error as Error).message); }
 
   if (modules.length) provideSdk();
