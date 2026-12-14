@@ -26,13 +26,13 @@ test("the catalog data has every official plugin, with risk, commands and how to
 
 test("generated tables are re-rendered in place and anything else is kept", () => {
   const items = catalog().slice(0, 2);
-  const text = "# Title\n\n<!-- generated:plugins readme -->\n| stale |\n<!-- /generated:plugins -->\n\nAfter.\n";
-  const out = regenerate(text, "README.md", items);
-  expect(out).toBe(`# Title\n\n<!-- generated:plugins readme -->\n${renderTable("readme", items)}\n<!-- /generated:plugins -->\n\nAfter.\n`);
-  expect(regenerate(out, "README.md", items)).toBe(out);
-  expect(renderTable("readme", items)).toContain("| [`disk`](packages/cli/modules/disk/CHANGELOG.md) | `disk usage` | read-only | on by default |");
-  expect(() => regenerate("no table\n", "README.md", items)).toThrow("no generated plugin table");
-  expect(() => renderTable("other", items)).toThrow("unknown plugin table format");
+  const text = "# Title\n\n<!-- generated:plugins reference -->\n| stale |\n<!-- /generated:plugins -->\n\nAfter.\n";
+  const out = regenerate(text, "plugin-reference.md", items);
+  expect(out).toBe(`# Title\n\n<!-- generated:plugins reference -->\n${renderTable("reference", items)}\n<!-- /generated:plugins -->\n\nAfter.\n`);
+  expect(regenerate(out, "plugin-reference.md", items)).toBe(out);
+  expect(renderTable("reference", items)).toContain("| [`disk`](#disk) | read-only | `disk usage` | on by default |");
+  expect(() => regenerate("no table\n", "plugin-reference.md", items)).toThrow("no generated plugin table");
+  expect(() => renderTable("readme", items)).toThrow("unknown plugin table format");
   const settings = renderTable("settings");
   expect(settings).toContain("| `svc` | `units` | units start, stop and restart may change");
   expect(settings).not.toContain("| `disk` |");
@@ -42,11 +42,11 @@ test("the gate names every doc whose table differs from the catalog", () => {
   const root = mkdtempSync(join(tmpdir(), "hx-catalog-"));
   dirs.push(root);
   const fresh = (format: string) => `<!-- generated:plugins ${format} -->\n${renderTable(format)}\n<!-- /generated:plugins -->\n`;
-  for (const [file, format] of [[DOCS[0]!, "readme"], [DOCS[1]!, "reference"], [DOCS[2]!, "settings"]] as const) {
+  for (const [file, format] of [[DOCS[0]!, "reference"], [DOCS[1]!, "settings"]] as const) {
     mkdirSync(dirname(join(root, file)), { recursive: true });
     writeFileSync(join(root, file), fresh(format));
   }
   expect(stale(root)).toEqual([]);
-  writeFileSync(join(root, DOCS[1]!), fresh("reference").replace("| read-only |", "| mutating |"));
-  expect(stale(root)).toEqual([DOCS[1]!]);
+  writeFileSync(join(root, DOCS[0]!), fresh("reference").replace("| read-only |", "| mutating |"));
+  expect(stale(root)).toEqual([DOCS[0]!]);
 });

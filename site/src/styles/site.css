@@ -161,3 +161,14 @@ th { color: var(--muted); font-weight: 600; }
 .posts h2 { margin: .3rem 0; font-size: 1.45rem; }
 .posts p { margin: 0; }
 .meta { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin: 0; font: .85rem var(--mono); color: var(--muted); }
+
+nav a.github { display: inline-flex; align-items: center; gap: .4rem; }
+
+.copy { display: flex; align-items: stretch; gap: .5rem; }
+.copy pre { flex: 1; min-width: 0; margin: 0; }
+.copy-button {
+  flex: none; padding: 0 .9rem; border: 1px solid var(--line); border-radius: 7px;
+  color: var(--text); background: var(--panel); font: 600 .78rem var(--sans); cursor: pointer;
+}
+.copy-button:hover { border-color: var(--muted); }
+.posts h3 { margin: .3rem 0; font-size: 1.25rem; }

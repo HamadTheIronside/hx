@@ -42,13 +42,8 @@ const cell = (text: string) => text.replace(/\|/g, "\\|");
 const commandsCell = (p: CatalogItem) => cell(`\`${p.name} ${p.commands.join("|")}\``);
 const enableCell = (p: CatalogItem) => (p.enable.startsWith("hx ") ? `\`${p.enable}\`` : p.enable);
 
-/** The table for one place: `readme` (repository README), `reference` (the website's plugin reference) or `settings`
- * (the configuration page). */
+/** The table for one place: `reference` (the website's plugin reference) or `settings` (the configuration page). */
 export function renderTable(format: string, items: CatalogItem[] = catalog()): string {
-  if (format === "readme") {
-    return ["| Plugin | Commands | Risk | Enable |", "| --- | --- | --- | --- |",
-      ...items.map((p) => `| [\`${p.name}\`](${p.changelog}) | ${commandsCell(p)} | ${p.risk} | ${enableCell(p)} |`)].join("\n");
-  }
   if (format === "reference") {
     return ["| Plugin | Risk | Commands | Enable |", "| --- | --- | --- | --- |",
       ...items.map((p) => `| [\`${p.name}\`](#${p.name}) | ${p.risk} | ${commandsCell(p)} | ${enableCell(p)} |`)].join("\n");
@@ -62,7 +57,7 @@ export function renderTable(format: string, items: CatalogItem[] = catalog()): s
 
 const BLOCK = /(<!-- generated:plugins (\w+) -->\n)[\s\S]*?(\n<!-- \/generated:plugins -->)/g;
 /** Files that carry generated plugin tables, relative to the public repository root. */
-export const DOCS = ["README.md", "site/src/content/docs/docs/plugin-reference.md", "site/src/content/docs/docs/configuration.md"];
+export const DOCS = ["site/src/content/docs/docs/plugin-reference.md", "site/src/content/docs/docs/configuration.md"];
 
 /** `text` with every generated table re-rendered; throws if it has none. */
 export function regenerate(text: string, file: string, items: CatalogItem[] = catalog()): string {

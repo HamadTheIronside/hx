@@ -24,7 +24,14 @@ describes the release it is built from, with no release-status labels.
 
 The site deploys only from a release tag: the release workflow calls the
 [Pages workflow](../.github/workflows/pages.yml), which checks out that tag,
-fails if the plugin tables in the README and the plugin reference differ from
+fails if the plugin tables in the plugin reference and the configuration page differ from
 the catalog, generates `src/data/catalog.json` from it (`npm run catalog`, run by `dev`
 and `build`, needs Bun) and builds with `HX_SITE_VERSION` set to the tag. Never edit the plugin tables or
 the plugins page by hand: change the plugin, and the catalog follows.
+
+To publish a site-only change between releases, run the Pages workflow by hand with `ref` set to `main`. The
+content comes from `main` and the version shown is still the latest release's:
+
+```sh
+gh workflow run pages.yml -f ref=main
+```

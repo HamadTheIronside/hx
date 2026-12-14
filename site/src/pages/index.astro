@@ -2,12 +2,17 @@
 import Page from '../layouts/Page.astro';
 import NodeGraph from '../components/NodeGraph.astro';
 import Terminal from '../components/Terminal.astro';
+import CopyCommand from '../components/CopyCommand.astro';
 import { base, repo } from '../data/nav';
 import { plugins } from '../data/plugins';
 import { ref, version } from '../data/release';
+import { getPosts, isoDate } from '../data/blog';
 
 const tagline = 'one command line for every node on your tailnet';
 const description = 'Each machine runs a small host that advertises typed commands, and one CLI discovers and calls them over Tailscale.';
+
+const installCommand = 'curl -fsSL https://github.com/HamadTheIronside/hx/releases/latest/download/install.sh | sh';
+const latest = (await getPosts()).filter((p) => !p.data.draft).slice(0, 3);
 
 const readOnly = plugins.filter((p) => p.defaultOn).length;
 
@@ -46,7 +51,7 @@ const features: { title: string; body: string; code: string; wide?: boolean }[] 
   },
   {
     title: 'Identity-gated',
-    body: 'Tailscale supplies identity. A host accepts devices signed in as the node’s own user, and refuses other users, tagged nodes and browser cross-origin requests.',
+    body: "Tailscale supplies identity. A host accepts devices signed in as the node's own user, and refuses other users, tagged nodes and browser cross-origin requests.",
     code: '403 for anyone else',
   },
   {
@@ -85,23 +90,24 @@ const features: { title: string; body: string; code: string; wide?: boolean }[] 
     <NodeGraph />
   </section>
 
+  <section class="wrap" aria-labelledby="install">
+    <div class="install">
+      <div>
+        <h2 id="install">Install</h2>
+        <p>One binary for Linux x64, Linux arm64 and macOS arm64, checked against the release checksums and installed for your user only.</p>
+        <CopyCommand command={installCommand} />
+      </div>
+      <div>
+        <p>Manual download, provenance checks and building from source are on the install page.</p>
+        <p><a class="button" href={`${base}install/`}>Install options</a></p>
+      </div>
+    </div>
+  </section>
+
   <section class="wrap" aria-labelledby="demo">
     <h2 id="demo">A session</h2>
     <p class="sub">The public client against made-up nodes.</p>
     <Terminal />
-  </section>
-
-  <section class="wrap" aria-labelledby="features">
-    <h2 id="features">Features</h2>
-    <ul class="cards">
-      {features.map((f) => (
-        <li class:list={['card', { wide: f.wide }]}>
-          <h3>{f.title}</h3>
-          <p>{f.body}</p>
-          <code>{f.code}</code>
-        </li>
-      ))}
-    </ul>
   </section>
 
   <section class="wrap" aria-labelledby="architecture">
@@ -126,17 +132,30 @@ const features: { title: string; body: string; code: string; wide?: boolean }[] 
     </div>
   </section>
 
-  <section class="wrap" aria-labelledby="install">
-    <div class="install">
-      <div>
-        <h2 id="install">Install</h2>
-        <p>One binary for Linux x64, Linux arm64 and macOS arm64, checked against the release checksums and installed for your user only.</p>
-        <pre><code>curl -fsSL https://github.com/HamadTheIronside/hx/releases/latest/download/install.sh | sh</code></pre>
-      </div>
-      <div>
-        <p>Manual download, provenance checks and building from source are on the install page.</p>
-        <p><a class="button" href={`${base}install/`}>Install options</a></p>
-      </div>
-    </div>
+  <section class="wrap" aria-labelledby="features">
+    <h2 id="features">Features</h2>
+    <ul class="cards">
+      {features.map((f) => (
+        <li class:list={['card', { wide: f.wide }]}>
+          <h3>{f.title}</h3>
+          <p>{f.body}</p>
+          <code>{f.code}</code>
+        </li>
+      ))}
+    </ul>
+  </section>
+
+  <section class="wrap" aria-labelledby="latest">
+    <h2 id="latest">Latest posts</h2>
+    <p class="sub"><a href={`${base}blog/`}>All posts</a> · <a href={`${base}blog/rss.xml`}>RSS feed</a></p>
+    <ul class="posts">
+      {latest.map((post) => (
+        <li>
+          <p class="meta"><time datetime={isoDate(post.data.date)}>{isoDate(post.data.date)}</time></p>
+          <h3><a href={`${base}blog/${post.id}/`}>{post.data.title}</a></h3>
+          <p>{post.data.description}</p>
+        </li>
+      ))}
+    </ul>
   </section>
 </Page>

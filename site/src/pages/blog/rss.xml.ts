@@ -6,7 +6,7 @@ import { getPosts } from '../../data/blog';
 export const GET: APIRoute = async ({ site }) =>
   rss({
     title: 'hx blog',
-    description: 'Devlog for hx.',
+    description: 'Posts about hx.',
     site: new URL(`${base}blog/`, site),
     items: (await getPosts()).map(({ id, data }) => ({
       title: data.draft ? `[Draft] ${data.title}` : data.title,

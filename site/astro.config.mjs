@@ -7,8 +7,12 @@ const repo = 'https://github.com/HamadTheIronside/hx';
 export default defineConfig({
   site: 'https://hamadtheironside.github.io',
   base: '/hx',
-  // The plugins page moved out of the docs.
-  redirects: { '/docs/plugins': '/hx/plugins/' },
+  // Pages that moved.
+  redirects: {
+    '/docs/plugins': '/hx/plugins/',
+    '/blog/hx-is-going-open-source': '/hx/blog/hx-introduction/',
+    '/blog/hx-0-2-0': '/hx/blog/hx-introduction/',
+  },
   integrations: [
     starlight({
       title: 'hx',
