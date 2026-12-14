@@ -1,0 +1,90 @@
+name: Channel expiry
+
+# The signed update channel manifest expires 90 days after signing (docs/update-channel.md), and `hx update`
+# refuses it from then on. Signing is offline, so CI can only remind: once a week this reads the manifest on the
+# "channel" release and, when it expires within 14 days or already has, opens or updates one issue. It does
+# nothing until a channel manifest is published. The signature is not checked; only `expires` is read.
+# GitHub disables schedules in a public repository after 60 days without activity; re-enable it if that happens.
+on:
+  schedule:
+    - cron: "23 7 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: channel-expiry
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Remind the owner to re-sign an expiring manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHANNEL: stable
+          WARN_DAYS: "14"
+        run: |
+          set -euo pipefail
+          d="$(mktemp -d)"
+
+          # Only a missing release or asset is quiet. Any other API failure fails the run.
+          if ! gh api "repos/$GITHUB_REPOSITORY/releases/tags/channel" >"$d/release.json" 2>"$d/error"; then
+            grep -q 'HTTP 404' "$d/error" || { cat "$d/error" >&2; exit 1; }
+            echo "No channel release yet."
+            exit 0
+          fi
+          if ! jq -e --arg n "$CHANNEL.json" 'any(.assets[]; .name == $n)' "$d/release.json" >/dev/null; then
+            echo "No $CHANNEL manifest on the channel release yet."
+            exit 0
+          fi
+          gh release download channel --repo "$GITHUB_REPOSITORY" --pattern "$CHANNEL.json" --output "$d/envelope.json"
+
+          # A signed envelope whose base64 payload is the manifest (packages/cli/src/update-channel/release.ts).
+          jq -er 'select(.payloadType == "application/vnd.hx.release+json") | .payload' "$d/envelope.json" | base64 -d >"$d/manifest.json" \
+            || { echo "::error::$CHANNEL.json is not a signed release manifest"; exit 1; }
+          expires="$(jq -er 'select(.schema == "hx-release/v1") | .expires | strings' "$d/manifest.json")" \
+            || { echo "::error::$CHANNEL.json has no expiry"; exit 1; }
+          [[ "$expires" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?Z$ ]] \
+            || { echo "::error::unexpected expiry timestamp: $expires"; exit 1; }
+          version="$(jq -r '.version | tostring | gsub("[^0-9A-Za-z.+-]"; "")' "$d/manifest.json")"
+
+          left=$(($(date -u -d "$expires" +%s) - $(date -u +%s)))
+          if ((left > WARN_DAYS * 86400)); then
+            echo "The $CHANNEL manifest expires at $expires ($((left / 86400)) days left)."
+            exit 0
+          fi
+          if ((left > 0)); then
+            days=$((left / 86400))
+            state="expires on ${expires%T*}, in $days days"
+          else
+            days=0
+            state="expired on ${expires%T*}, $((-left / 86400)) days ago; hx update now refuses it"
+          fi
+
+          label=channel-expiry
+          title="Re-sign the $CHANNEL update channel manifest"
+          cat >"$d/body.md" <<BODY
+          The \`$CHANNEL\` channel manifest (hx $version) $state.
+
+          - Expiry: \`$expires\`
+          - Days left: $days
+
+          Re-sign it offline and publish it: steps 2 and 3 of
+          [Publishing a release to the channel](https://github.com/$GITHUB_REPOSITORY/blob/main/docs/update-channel.md#publishing-a-release-to-the-channel).
+          Close this issue afterwards.
+          BODY
+
+          gh label create "$label" --repo "$GITHUB_REPOSITORY" --color D93F0B --description "The update channel manifest needs re-signing" --force
+          number="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --label "$label" --limit 100 --json number,title \
+            | jq -r --arg t "$title" 'map(select(.title == $t)) | .[0].number // empty')"
+          if [ -n "$number" ]; then
+            gh issue edit "$number" --repo "$GITHUB_REPOSITORY" --body-file "$d/body.md"
+            # An edited body notifies nobody; a comment does.
+            gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body "Still due: the manifest $state."
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --label "$label" --assignee "$GITHUB_REPOSITORY_OWNER" --body-file "$d/body.md"
+          fi
