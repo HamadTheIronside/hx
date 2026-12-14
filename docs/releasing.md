@@ -17,9 +17,9 @@ The [release workflow](../.github/workflows/release.yml) then tests, builds `hx-
 `hx-darwin-arm64` with `bun build --compile`, packs the SDK, writes `checksums.txt`, attests the build provenance and
 publishes the GitHub release with `install.sh`.
 
-The same tag runs the [SDK publish workflow](../.github/workflows/publish-sdk.yml), which publishes
-`@hx-exec/sdk` to npm with trusted publishing (no stored token) unless that version is already there. It
-needs the `npm` environment and a trusted publisher configured on npmjs.com.
+After the release workflow succeeds for the tag, the [SDK publish workflow](../.github/workflows/publish-sdk.yml)
+publishes `@hx-exec/sdk` to npm with trusted publishing (no stored token) unless that version is already there.
+It needs the GitHub release, the `npm` environment and a trusted publisher configured on npmjs.com.
 
 3. Publish the release to the [update channel](update-channel.md#publishing-a-release-to-the-channel): sign the
    attestation and manifest offline over the binaries the workflow published (`release-sign.ts` reads the version from the
