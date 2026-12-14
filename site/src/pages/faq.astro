@@ -1,6 +1,7 @@
 ---
 import Page from '../layouts/Page.astro';
 import { base } from '../data/nav';
+import { next, released } from '../data/release';
 ---
 
 <Page title="hx FAQ" description="How hx compares with SSH, Ansible and Tailscale, and what you can expect from it today.">
@@ -11,9 +12,9 @@ import { base } from '../data/nav';
 
   <section class="wrap prose">
     <h2>Can I use it today?</h2>
-    <p>Yes: v0.1.0, a pre-1.0 release for Linux and macOS. See <a href={`${base}install/`}>install</a>. The module API may still change.</p>
+    <p>Yes: v{released}, a pre-1.0 release for Linux and macOS. See <a href={`${base}install/`}>install</a>. The module API may still change.</p>
 
-    <h2>Is 0.2.0 out?</h2>
+    <h2>Is {next} out?</h2>
     <p>Not yet. Its source is on <code>main</code> and you can <a href={`${base}install/#from-source`}>build it</a>, but there is no tag, binary or npm package for it. Its update signing keys exist and are built in, so from 0.2.0 on, <code>hx update</code> installs signed releases.</p>
 
     <h2>How is it different from SSH?</h2>

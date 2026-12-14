@@ -3,15 +3,21 @@
 // --attestation-key, the release key signs the manifest and the attestation.
 //   bun scripts/release-sign.ts keygen --out <new private key file>
 //   bun scripts/release-sign.ts keyring --in <keyring.json> --key <pem|-> [--key <pem>]... --out <keyring/N.json>
-//   bun scripts/release-sign.ts release --dir <assets> --out <channel dir> --version V --sequence N --commit SHA
-//       --repository URL --builder ID --keyring N --release-key <pem|-> [--attestation-key <pem|->] [--channel stable] [--expires 90d]
+//   bun scripts/release-sign.ts release --dir <assets> --out <channel dir> --commit SHA --builder ID --release-key <pem|->
+//       [--attestation-key <pem|->] [--channel stable] [--expires 90d] [--version V] [--sequence N] [--keyring N] [--repository URL]
+//   bun scripts/release-sign.ts next [--channel stable] [--version V] [--base URL]
+// `release` derives what it is not given: --version from package.json (public-build releaseVersion), --repository
+// from the trust root, and --sequence and --keyring from the live channel (`next`): the newest keyring the channel
+// proves from the trust root, and one past the published manifest's sequence (the same sequence when re-signing
+// the version it already offers; 1 when the channel has none).
 //   bun scripts/release-sign.ts verify --dir <channel dir> [--channel stable] [--root <keyring.json>] [--platform linux --arch x64]
 //   bun scripts/release-sign.ts drill
 import { createHash, generateKeyPairSync } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
-import { BUILD_TYPE, MANIFEST_TYPE, PROVENANCE, STATEMENT_TYPE, assetPattern, verifyManifest, type Manifest, type Statement } from "../src/update-channel/release.ts";
-import { KEYRING_TYPE, keyIdOf, latestKeyring, parseKeyring, rawPublicKey, signEnvelope, signerFromPem, type Envelope, type Keyring, type Role } from "../src/update-channel/trust.ts";
+import { BUILD_TYPE, MANIFEST_TYPE, PROVENANCE, STATEMENT_TYPE, assetPattern, parseManifest, verifyManifest, type Manifest, type Statement } from "../src/update-channel/release.ts";
+import { KEYRING_TYPE, keyIdOf, latestKeyring, openEnvelope, parseEnvelope, parseKeyring, rawPublicKey, signEnvelope, signerFromPem, type Envelope, type Keyring, type Role } from "../src/update-channel/trust.ts";
+import { channelUrl, releaseVersion } from "./public-build.ts";
 import { parseDuration } from "../src/update-channel/policy.ts";
 
 export type Signer = ReturnType<typeof signerFromPem>;
@@ -137,6 +143,35 @@ export async function rotationDrill(now = Date.now()): Promise<string[]> {
   return steps;
 }
 
+export interface NextRelease { version: string; sequence: number; keyring: number; published?: { version: string; sequence: number } }
+
+/**
+ * What the next release on `channel` is signed with, read from the live channel at `base` with the client's own
+ * checks: the keyring chain is walked from `root`, and the published manifest must verify against it (an expired
+ * one still counts for its sequence). A missing manifest means the first release, sequence 1.
+ */
+export async function nextRelease(base: string, channel: string, version: string, root: Keyring,
+  fetcher: (url: string) => Promise<Response> = (url) => fetch(url, { redirect: "follow" })): Promise<NextRelease> {
+  const get = async (path: string) => {
+    const res = await fetcher(`${base.replace(/\/+$/, "")}/${path}`);
+    if (res.status === 404) return undefined;
+    if (!res.ok) throw new Error(`${base}/${path}: HTTP ${res.status}`);
+    return await res.json() as unknown;
+  };
+  const keyring = await latestKeyring(root, (v) => get(`keyring/${v}.json`));
+  const raw = await get(`channel/${channel}.json`);
+  if (raw === undefined) return { version, sequence: 1, keyring: keyring.version };
+  const body = openEnvelope(parseEnvelope(raw, "release manifest"), MANIFEST_TYPE, keyring, "release", "release manifest");
+  const m = parseManifest(JSON.parse(body.toString("utf8")));
+  if (m.channel !== channel) throw new Error(`the published manifest is for channel ${m.channel}, not ${channel}`);
+  return { version, sequence: m.version === version ? m.sequence : m.sequence + 1, keyring: keyring.version, published: { version: m.version, sequence: m.sequence } };
+}
+
+const trustRootAt = (path?: string): Keyring => {
+  const file = path ?? join(import.meta.dir, "../src/update-channel/trust-root.json");
+  return parseKeyring(JSON.parse(readFileSync(file, "utf8")), file);
+};
+
 function readKey(path: string, stdinUsed: { used: boolean }): Signer {
   if (path === "-") {
     if (stdinUsed.used) throw new Error("only one key may come from stdin");
@@ -195,20 +230,36 @@ if (import.meta.main) {
       if (!Object.keys(assets).length) throw new Error(`${dir} has no hx-<os>-<arch> assets`);
       const expiresMs = parseDuration(opt("expires") ?? "90d");
       if (!expiresMs) throw new Error("--expires must be a duration such as 90d");
-      const version = need("version");
+      const root = trustRootAt(opt("root"));
+      const version = opt("version") ?? releaseVersion();
+      const derive = () => {
+        const base = opt("base") ?? channelUrl(true);
+        if (!base) throw new Error("no update channel to read --sequence and --keyring from: pass them, or --base");
+        return nextRelease(base, opt("channel") ?? "stable", version, root);
+      };
+      const next = opt("sequence") && opt("keyring") ? undefined : await derive();
+      const sequence = Number(opt("sequence") ?? next!.sequence);
+      const keyringVersion = Number(opt("keyring") ?? next!.keyring);
+      const repository = opt("repository") ?? root.repository;
+      console.log(`signing ${version} for ${repository}: sequence ${sequence}, keyring v${keyringVersion}${next?.published ? ` (published: ${next.published.version} #${next.published.sequence})` : next ? " (first release on this channel)" : ""}`);
       // Single-key mode: one key in both roles, read once so it can come from stdin.
       const releasePath = need("release-key");
       const attestationPath = args.includes("--attestation-key") ? need("attestation-key") : releasePath;
       const releaseKey = readKey(releasePath, stdin);
       const attestationKey = attestationPath === releasePath ? releaseKey : readKey(attestationPath, stdin);
       const files = signRelease({
-        channel: opt("channel") ?? "stable", version, sequence: Number(need("sequence")), commit: need("commit"), repository: need("repository"),
-        builder: need("builder"), keyring: Number(need("keyring")), issued: Date.now(), expiresMs, assets, prefix: opt("prefix") ?? `v${version}`,
+        channel: opt("channel") ?? "stable", version, sequence, commit: need("commit"), repository,
+        builder: need("builder"), keyring: keyringVersion, issued: Date.now(), expiresMs, assets, prefix: opt("prefix") ?? `v${version}`,
       }, [releaseKey], [attestationKey]);
       writeTree(need("out"), files);
+    } else if (command === "next") {
+      const base = opt("base") ?? channelUrl(true);
+      if (!base) throw new Error("no update channel configured: pass --base");
+      const root = trustRootAt(opt("root"));
+      const version = opt("version") ?? releaseVersion();
+      console.log(JSON.stringify({ ...(await nextRelease(base, opt("channel") ?? "stable", version, root)), tag: `v${version}`, base, repository: root.repository }));
     } else if (command === "verify") {
-      const rootPath = opt("root") ?? join(import.meta.dir, "../src/update-channel/trust-root.json");
-      await verifyDir(need("dir"), opt("channel") ?? "stable", parseKeyring(JSON.parse(readFileSync(rootPath, "utf8")), rootPath), opt("platform") ?? "linux", opt("arch") ?? "x64");
+      await verifyDir(need("dir"), opt("channel") ?? "stable", trustRootAt(opt("root")), opt("platform") ?? "linux", opt("arch") ?? "x64");
     } else if (command === "drill") {
       for (const step of await rotationDrill()) console.log(`ok: ${step}`);
       console.log("rotation drill passed");

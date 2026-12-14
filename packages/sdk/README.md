@@ -8,7 +8,7 @@ A host supplies the SDK to the modules it loads, so a module needs no install to
 
 | Source | Status |
 | --- | --- |
-| npm (`@hx-exec/sdk`) | **Not published yet.** Version 0.2.0 (the `ProcedureError`, secret-access and audit additions below) publishes with the hx v0.2.0 tag. |
+| npm (`@hx-exec/sdk`) | **Not published yet.** It ships in lockstep with hx: each release tag publishes it at that version, including the 0.2.0 additions below. |
 | Release tarball | [v0.1.0](https://github.com/HamadTheIronside/hx/releases/tag/v0.1.0) carries `hx-sdk-0.1.0.tgz`, under the old name `@hx/sdk`. |
 | This directory | The current source, including the 0.2.0 additions below. |
 

@@ -1,6 +1,6 @@
 # hx update channel (0.2.0)
 
-> **Status: ready, not live.** The signing keys exist and their public halves are embedded in every build of `main` ([`trust-root.json`](../packages/cli/src/update-channel/trust-root.json)). Release builds compile in the channel URL `https://github.com/HamadTheIronside/hx/releases/download`. No channel manifest is published yet: the first one is v0.2.0, sequence 1, published after the v0.2.0 tag. Until then `hx update` answers that the channel has no stable release. v0.1.0 has no `hx update` command; install 0.2.0 by hand once, and it updates itself from then on.
+> **Status: ready, not live.** The signing keys exist and their public halves are embedded in every build of `main` ([`trust-root.json`](../packages/cli/src/update-channel/trust-root.json)). Release builds compile in the channel URL, derived from the trust root (below). No channel manifest is published yet: the first one, sequence 1, is published after the first tag that carries these keys. Until then `hx update` answers that the channel has no stable release. v0.1.0 has no `hx update` command; install 0.2.0 by hand once, and it updates itself from then on.
 
 The public hx build is designed to update itself from a **signed channel**: `hx update` installs the newest release only after verifying the keyring chain, the release manifest signature, the build attestation and the artifact digest. It checks the staged build before the swap, checks the installed build after the swap, and restores the previous build automatically when either check fails. Automatic updates are opt-in.
 
@@ -59,11 +59,15 @@ updates.
 
 ## Channel layout
 
-The channel is static files under one HTTPS base URL. Release builds embed it
-through `HX_UPDATE_URL` (set in the [release workflow](../.github/workflows/release.yml)
-and read by `scripts/public-build.ts`); the `HX_UPDATE_URL` environment variable
-overrides it. Plain HTTP is accepted only on loopback. A build made without it
-cannot update itself.
+The channel is static files under one HTTPS base URL. A release build
+(`scripts/public-build.ts --release`) embeds the GitHub Releases download base of
+the trust root's `repository`, which is also the repository every attestation
+must name, so the channel and the trust root cannot drift apart. Nothing else
+spells the URL out: `bun scripts/public-build.ts --print channel-url` shows it,
+and an installed build shows it in `hx update --status`. `HX_UPDATE_URL` at
+build time or at run time overrides it (empty at build time: none). Source and
+bundle builds embed none and cannot update themselves. Plain HTTP is accepted
+only on loopback.
 
 | Path under the base | Content |
 | --- | --- |
@@ -74,14 +78,14 @@ cannot update itself.
 
 ### On GitHub Releases
 
-The base is `https://github.com/HamadTheIronside/hx/releases/download`. GitHub
+The base is `<repository>/releases/download`. GitHub
 serves `<base>/<tag>/<asset>`, so each first path segment is a release tag and
 the rest is an asset name. No client change and no other host is needed:
 
 | Channel path | Release (tag) | Asset |
 | --- | --- | --- |
-| `v0.2.0/hx-linux-x64` and the other builds | `v0.2.0`, published by the tag | `hx-linux-x64`, … |
-| `v0.2.0/attestation.json` | `v0.2.0` | `attestation.json` |
+| `v<version>/hx-linux-x64` and the other builds | `v<version>`, published by the tag | `hx-linux-x64`, … |
+| `v<version>/attestation.json` | `v<version>` | `attestation.json` |
 | `channel/stable.json` | `channel`, a prerelease that is never "latest" | `stable.json` |
 | `keyring/2.json` (after the first rotation) | `keyring`, a prerelease that is never "latest" | `2.json` |
 
@@ -166,26 +170,33 @@ file or stdin (`-`), and only one key per run may come from stdin.
 The two keys were generated with `release-sign.ts keygen`, encrypted, and their
 public entries written to
 [`trust-root.json`](../packages/cli/src/update-channel/trust-root.json) with
-`repository` set to `https://github.com/HamadTheIronside/hx`. Every build from
-then on trusts them.
+`repository` set to this repository. Every build from then on trusts them.
 
 ### Publishing a release to the channel
 
-1. Push the tag. The release workflow tests, builds with the channel URL
+Nothing below is typed by hand. The version is `packages/cli/package.json`'s
+`version`, which the tag must equal and the SDK shares. `release-sign.ts
+release` derives `--version` from it, `--repository` from the trust root, and
+`--sequence` and `--keyring` from the live channel, checked with the client's
+own code: one past the published sequence (the same one when re-signing the
+version it already offers, 1 on an empty channel) and the newest keyring the
+chain proves. `release-sign.ts next` prints those values without signing.
+
+1. Push the tag `v<version>`. The release workflow tests, builds with the channel URL
    compiled in (it fails if the binary does not report it), attests and
    publishes the GitHub release.
 2. Sign offline, from `packages/cli`, over the exact bytes CI published:
    ```sh
-   tag=v0.2.0 sequence=1    # previous sequence + 1; v0.2.0 is the first
-   repo=HamadTheIronside/hx d=$(mktemp -d)
+   next=$(bun scripts/release-sign.ts next)   # {"version","tag","sequence","keyring","base","repository",...}
+   tag=$(jq -r .tag <<<"$next") repo=$(jq -r '.repository | sub("^https://github.com/"; "")' <<<"$next")
+   d=$(mktemp -d)
    gh release download "$tag" -R "$repo" -p 'hx-linux-*' -p 'hx-darwin-*' -D "$d/assets"
    for f in "$d"/assets/hx-*; do gh attestation verify "$f" -R "$repo"; done
    commit=$(gh api "repos/$repo/commits/$tag" --jq .sha)
    run=$(gh run list -R "$repo" --workflow release.yml --event push --json databaseId,headBranch,conclusion \
      --jq "map(select(.headBranch == \"$tag\" and .conclusion == \"success\"))[0].databaseId")
    <decrypt the release key> | bun scripts/release-sign.ts release --dir "$d/assets" --out "$d/channel" \
-     --version "${tag#v}" --sequence "$sequence" --commit "$commit" --repository "https://github.com/$repo" \
-     --builder "https://github.com/$repo/actions/runs/$run" --keyring 1 --release-key -
+     --commit "$commit" --builder "https://github.com/$repo/actions/runs/$run" --release-key -
    for t in linux/x64 linux/arm64 darwin/arm64; do
      bun scripts/release-sign.ts verify --dir "$d/channel" --platform "${t%/*}" --arch "${t#*/}"
    done
@@ -201,11 +212,12 @@ then on trusts them.
      -f attestation="$(base64 -w0 "$d/channel/$tag/attestation.json")" \
      -f manifest="$(base64 -w0 "$d/channel/channel/stable.json")"
    ```
-4. Check from an installed build: `hx update --dry-run`.
+4. Check from an installed build: `hx update --dry-run`. `release` printed the
+   version, sequence and keyring it signed with.
 
 A manifest expires after 90 days unless you set `--expires`. Before then,
-re-sign the same release with the same sequence and version and publish it
-again. Raise `--sequence` by one for each new release.
+run steps 2 and 3 again: `release` re-signs the published version with its own
+sequence.
 
 ### Rotation
 

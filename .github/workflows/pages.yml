@@ -6,6 +6,7 @@ on:
     paths:
       - "site/**"
       - "assets/logo/**"
+      - "packages/cli/package.json"   # the site reads the next version from it (site/src/data/release.ts)
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 

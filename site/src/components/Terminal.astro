@@ -4,8 +4,8 @@ type Line = { cmd: string } | { out: string } | { note: string };
 type Demo = { id: string; label: string; status: 'released' | 'unreleased'; about: string; lines: Line[] };
 
 const statusText = {
-  released: 'v0.1.0',
-  unreleased: '0.2.0 · not released yet',
+  released: statusLabel.released,
+  unreleased: statusLabel.unreleased,
 };
 
 const demos: Demo[] = [
@@ -18,8 +18,8 @@ const demos: Demo[] = [
       { cmd: 'hx nodes' },
       { out: `NODE           ADDRESS     STATUS      VERSION  MODULES
 laptop (this)  100.64.0.1  no hx host  -        -
-nas            100.64.0.2  ok          0.1.0    disk,greenhouse,rootfs
-vps            100.64.0.3  ok          0.1.0    disk` },
+nas            100.64.0.2  ok          ${released.padEnd(8)} disk,greenhouse,rootfs
+vps            100.64.0.3  ok          ${released.padEnd(8)} disk` },
       { cmd: 'hx @nas' },
       { out: `MODULE      ACTION  NODES  SUMMARY
 disk        usage   nas    Filesystems, pools and physical disks of this machine
@@ -70,8 +70,8 @@ Grouped (1)
     lines: [
       { cmd: 'hx @all plugin list' },
       { out: `NODE  PLUGIN  VERSION  STATE     RISK
-@nas  disk    0.1.0    enabled   read-only
-@vps  disk    0.1.0    disabled  read-only` },
+@nas  disk    ${released.padEnd(8)} enabled   read-only
+@vps  disk    ${released.padEnd(8)} disabled  read-only` },
       { cmd: 'hx @vps disk usage' },
       { out: 'hx: @vps: plugin "disk" is not enabled on this host; add "disk" to "plugins" in its host config and restart hx host' },
     ],
@@ -106,6 +106,7 @@ Grouped (1)
     ],
   },
 ];
+import { released, statusLabel } from '../data/release';
 ---
 
 <div class="terminal" data-terminal>

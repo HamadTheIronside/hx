@@ -2,13 +2,14 @@
 import Page from '../layouts/Page.astro';
 import { base, repo } from '../data/nav';
 const curl = 'curl -fsSL https://github.com/HamadTheIronside/hx/releases/latest/download/install.sh | sh';
+import { next, released } from '../data/release';
 ---
 
 <Page title="Install hx" description="Install the hx binary for Linux or macOS with a checksum-verified, per-user installer.">
   <section class="wrap intro">
     <h1>Install</h1>
     <p class="lede">One binary is both the client and the host. Install it on every machine you want to reach or serve.</p>
-    <p class="notice">The installer gives you <strong>v0.1.0, the only release</strong>. 0.2.0 is on <code>main</code> and not released yet; <a href="#from-source">build it from source</a> to try it.</p>
+    <p class="notice">The installer gives you <strong>v{released}, the newest release</strong>. {next} is on <code>main</code> and not released yet; <a href="#from-source">build it from source</a> to try it.</p>
   </section>
 
   <section class="wrap prose">
@@ -16,7 +17,7 @@ const curl = 'curl -fsSL https://github.com/HamadTheIronside/hx/releases/latest/
     <pre><code>{curl}</code></pre>
     <p>The <a href={`${repo}/blob/main/install.sh`}>installer</a> picks the binary for your machine, checks it against the release’s <code>checksums.txt</code> and puts it in <code>~/.local/bin</code>. It never uses sudo, and installs nothing if the checksum does not match.</p>
     <ul>
-      <li><code>HX_VERSION=0.1.0</code> installs that release instead of the latest.</li>
+      <li><code>HX_VERSION={released}</code> installs that release instead of the latest.</li>
       <li><code>HX_INSTALL_DIR=~/bin</code> installs somewhere else.</li>
     </ul>
 

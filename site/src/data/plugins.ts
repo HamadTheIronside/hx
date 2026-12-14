@@ -1,6 +1,7 @@
 // The official plugin catalog. `released` plugins are in the newest release; `unreleased` ones are on main
-// for 0.2.0 and run only in a build from source. Risk matches what `hx plugin list` prints.
+// for the next version and run only in a build from source. Risk matches what `hx plugin list` prints.
 import { repo } from './nav';
+import { statusLabel } from './release';
 
 export type Risk = 'read-only' | 'mutating' | 'sensitive';
 export type Status = 'released' | 'unreleased';
@@ -36,6 +37,6 @@ export const plugins: Plugin[] = [
 ];
 
 export const statusText: Record<Status, string> = {
-  released: 'released · v0.1.0',
-  unreleased: '0.2.0 · not released yet',
+  released: `released · ${statusLabel.released}`,
+  unreleased: statusLabel.unreleased,
 };

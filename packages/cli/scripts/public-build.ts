@@ -2,11 +2,16 @@
 //   bun scripts/public-build.ts --bundle [--outfile dist/hx-public.js]     a Bun bundle (needs bun to run)
 //   bun scripts/public-build.ts [--target bun-linux-x64] [--outfile dist/hx]   one standalone executable
 //   bun scripts/public-build.ts --release dist/release                       every release target + checksums.txt
-// The version is HX_VERSION from the environment, else <commit date (UTC)>-<short sha> from git.
+//   bun scripts/public-build.ts --print release-version|channel-url          what a release build would embed
+// Nothing here is a literal: a release build's version is package.json's `version` and its update channel is the
+// GitHub Releases of the trust root's repository (releaseVersion, channelUrl). HX_VERSION and HX_UPDATE_URL override
+// both. Other builds are versioned <commit date (UTC)>-<short sha> from git and embed no channel.
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
+import trustRoot from "../src/update-channel/trust-root.json" with { type: "json" };
+import pkg from "../package.json" with { type: "json" };
 
 /** Release targets: asset name -> Bun compile target. */
 export const RELEASE_TARGETS = {
@@ -24,14 +29,28 @@ function gitVersion(): string {
   return sha && date ? `${date}-${sha}` : "dev";
 }
 
+/** A release build's version: `HX_VERSION`, else this package's version (the release tag must match it). */
+export function releaseVersion(env: Record<string, string | undefined> = process.env, version: string = pkg.version): string {
+  return (env.HX_VERSION || version).replace(/^v/, "");
+}
+
+/**
+ * The update channel a build embeds. `HX_UPDATE_URL` wins when set (empty: none). Otherwise a release build uses the
+ * GitHub Releases of the trust root's repository, the repository every release attestation must name, so the
+ * channel and the trust root cannot drift apart; other builds, and a trust root that is not on GitHub, embed none.
+ */
+export function channelUrl(release: boolean, env: Record<string, string | undefined> = process.env, repository: string = trustRoot.repository): string {
+  if (env.HX_UPDATE_URL !== undefined) return env.HX_UPDATE_URL.replace(/\/+$/, "");
+  return release && /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/.test(repository) ? `${repository}/releases/download` : "";
+}
+
 /** Shared build options: the public entry point, with the embedded contracts swapped for none. */
-export function publicBuildConfig(version: string, bundled: boolean): Bun.BuildConfig {
+export function publicBuildConfig(version: string, bundled: boolean, updateUrl = channelUrl(false)): Bun.BuildConfig {
   return {
     entrypoints: [resolve(root, "src/public.ts")],
     target: "bun", minify: true,
-    // HX_UPDATE_URL: the signed update channel this build trusts (docs/update-channel.md); the public release workflow sets
-    // https://github.com/HamadTheIronside/hx/releases/download. Empty disables updates.
-    define: { HX_PUBLIC: "true", HX_VERSION: JSON.stringify(version), HX_BUNDLED: String(bundled), HX_UPDATE_URL: JSON.stringify(process.env.HX_UPDATE_URL ?? "") },
+    // HX_UPDATE_URL: the signed update channel this build trusts (docs/update-channel.md); empty disables updates.
+    define: { HX_PUBLIC: "true", HX_VERSION: JSON.stringify(version), HX_BUNDLED: String(bundled), HX_UPDATE_URL: JSON.stringify(updateUrl) },
     plugins: [{
       name: "runtime-only-contracts",
       setup(builder) {
@@ -51,34 +70,42 @@ export async function buildBundle(outfile: string, version: string) {
   await run({ ...publicBuildConfig(version, true), outdir: dirname(outfile), naming: basename(outfile) });
 }
 
-export async function compile(outfile: string, version: string, target?: string) {
+export async function compile(outfile: string, version: string, target?: string, updateUrl = channelUrl(false)) {
   mkdirSync(dirname(outfile), { recursive: true });
-  await run({ ...publicBuildConfig(version, false), compile: { outfile, ...(target ? { target: target as Bun.Build.CompileTarget } : {}) } });
+  await run({ ...publicBuildConfig(version, false, updateUrl), compile: { outfile, ...(target ? { target: target as Bun.Build.CompileTarget } : {}) } });
 }
 
 /** Every release target into `dir`, with a sha256sum-compatible checksums.txt. */
-export async function buildRelease(dir: string, version: string) {
+export async function buildRelease(dir: string, version = releaseVersion(), updateUrl = channelUrl(true)) {
   mkdirSync(dir, { recursive: true });
   const lines: string[] = [];
   for (const [name, target] of Object.entries(RELEASE_TARGETS)) {
     const file = join(dir, name);
-    await compile(file, version, target);
+    await compile(file, version, target, updateUrl);
     lines.push(`${createHash("sha256").update(readFileSync(file)).digest("hex")}  ${name}`);
     console.log(`built ${file}`);
   }
   writeFileSync(join(dir, "checksums.txt"), lines.join("\n") + "\n");
+  console.log(`release ${version}, update channel ${updateUrl || "(none)"}`);
 }
 
 if (import.meta.main) {
   const args = process.argv.slice(2);
   const opt = (name: string) => { const i = args.indexOf(`--${name}`); return i >= 0 ? args[i + 1] : undefined; };
+  const print = opt("print");
+  if (print) {
+    const value = print === "release-version" ? releaseVersion() : print === "channel-url" ? channelUrl(true) : undefined;
+    if (value === undefined) throw new Error("--print takes release-version or channel-url");
+    console.log(value);
+    process.exit(0);
+  }
   const version = process.env.HX_VERSION || gitVersion();
   // Compile in a private temp directory; Bun may write transpile caches there.
   const scratch = mkdtempSync(join(tmpdir(), "hx-build-"));
   process.env.TMPDIR = process.env.BUN_TMPDIR = scratch;
   try {
     const release = opt("release");
-    if (release) await buildRelease(resolve(release), version);
+    if (release) await buildRelease(resolve(release));
     else if (args.includes("--bundle")) {
       const outfile = resolve(opt("outfile") ?? resolve(root, "dist/hx-public.js"));
       await buildBundle(outfile, version);

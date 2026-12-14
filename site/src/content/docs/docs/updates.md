@@ -58,8 +58,8 @@ Two Ed25519 keys hold three roles: the **root** key signs the keyring and rotati
 | Verification code and signing tool | Written and tested |
 | Root and release keys | Created and stored encrypted |
 | Public keys embedded in the build | Done ([`trust-root.json`](https://github.com/HamadTheIronside/hx/blob/main/packages/cli/src/update-channel/trust-root.json)) |
-| Channel URL built into release builds | Done: `https://github.com/HamadTheIronside/hx/releases/download` |
-| First signed manifest (v0.2.0, sequence 1) | **Ready, published after the v0.2.0 tag** |
+| Channel URL built into release builds | Done: this repository's GitHub Releases, derived from the trust root; `hx update --status` shows it |
+| First signed manifest (sequence 1) | **Ready, published after the first release tag with these keys (0.2.0)** |
 
 ## Where the channel lives
 

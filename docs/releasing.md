@@ -1,11 +1,18 @@
 # Releasing
 
-**Status:** v0.1.0 is the only release. 0.2.0 is on `main`, ready to tag and not tagged: `packages/cli` and
-`packages/sdk` are at 0.2.0, the notes are in [`docs/releases/v0.2.0.md`](releases/v0.2.0.md), and it ships with
-[signed updates](update-channel.md), whose keys exist and are embedded. Its first channel manifest (sequence 1) is
-signed and published after the tag, as step 4 below.
+**Status:** v0.1.0 is the only release. 0.2.0 is on `main`, ready to tag and not tagged: the notes are in
+[`docs/releases/v0.2.0.md`](releases/v0.2.0.md), and it ships with [signed updates](update-channel.md), whose keys
+exist and are embedded. Its first channel manifest (sequence 1) is signed and published after the tag, as step 4
+below.
 
-1. Set `version` in `packages/cli/package.json` (and `packages/sdk/package.json` when the SDK changed).
+**One version.** `packages/cli/package.json`'s `version` is the release version. The maintainer's export writes it
+there and into `packages/sdk/package.json` and `bun.lock` (the SDK ships in lockstep); plugins report the build
+version. The tag must equal it, and the release and SDK workflows refuse a mismatch. Nothing else repeats it:
+`bun packages/cli/scripts/public-build.ts --print release-version` shows it, and `--print channel-url` the update
+channel a release build embeds (derived from the trust root's repository).
+
+1. Export with the new version (or, for a change made here, set `version` in `packages/cli/package.json` and
+   `packages/sdk/package.json` together).
 2. Write the notes to `docs/releases/vX.Y.Z.md`.
 3. Tag the commit on `main` and push the tag:
 
@@ -24,8 +31,8 @@ needs the `npm` environment and a trusted publisher configured on npmjs.com.
 4. Publish the release to the [update channel](update-channel.md#publishing-a-release-to-the-channel): sign the
    attestation and manifest offline over the binaries the workflow published (raise `--sequence` by one; v0.2.0 is
    sequence 1), then run the release workflow by hand with them. It uploads them only after the client's own
-   verification accepts them. Release builds have `HX_UPDATE_URL=https://github.com/HamadTheIronside/hx/releases/download`
-   compiled in (set in the workflow), and the workflow fails if a binary does not report it.
+   verification accepts them. Release builds compile in the derived channel URL, and the workflow fails if a binary
+   does not report it.
 
 The signing key never reaches GitHub; neither workflow can sign.
 
@@ -33,7 +40,7 @@ To build the same assets by hand (Bun 1.4.4):
 
 ```sh
 bun install --frozen-lockfile && bun run typecheck && bun run test
-HX_UPDATE_URL=https://github.com/HamadTheIronside/hx/releases/download HX_VERSION=X.Y.Z bun run release   # dist/release/hx-* and checksums.txt
+bun run release            # dist/release/hx-* and checksums.txt, at package.json's version with the derived channel
 (cd packages/sdk && npm pack --pack-destination ../../dist/release)
 cp install.sh dist/release/ && (cd dist/release && sha256sum hx-linux-* hx-darwin-* hx-exec-sdk-*.tgz install.sh > checksums.txt)
 gh release create vX.Y.Z dist/release/* --title "hx vX.Y.Z" --notes-file docs/releases/vX.Y.Z.md

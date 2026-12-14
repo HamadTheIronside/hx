@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { generateKey, rotationDrill, signKeyring, signRelease, type Signer } from "../scripts/release-sign.ts";
+import { generateKey, nextRelease, rotationDrill, signKeyring, signRelease, type Signer } from "../scripts/release-sign.ts";
 import { publicMain } from "../src/public.ts";
 import { autoUpdate, readChannelState, rollback, scheduleAutoUpdate, selfUpdateBlocker, TRUST_ROOT, updateFromChannel } from "../src/update-channel/apply.ts";
 import { autoDue, inWindow, parseUpdatePolicy, type UpdatePolicy } from "../src/update-channel/policy.ts";
@@ -382,5 +382,44 @@ describe("public command", () => {
     publish(ch, { version: "0.2.0", sequence: 2 });
     await expect(publicMain(["update"], k.deps)).rejects.toThrow(unconfigured(TRUST_ROOT) ? "carries no update signing keys" : "signature verification failed");
     expect(installed()).toBe(binary(OLD).toString());
+  });
+});
+
+describe("release-sign next: sequence and keyring come from the live channel", () => {
+  const serve = (ch: Channel) => async (url: string) => {
+    const bytes = ch.files.get(url.slice(BASE.length + 1));
+    return bytes ? new Response(bytes) : new Response("missing", { status: 404 });
+  };
+  const empty = (): Channel => ({ files: new Map(), hits: [] });
+
+  test("an empty channel starts at sequence 1 on the embedded keyring", async () => {
+    expect(await nextRelease(BASE, "stable", "0.2.0", V1, serve(empty()))).toEqual({ version: "0.2.0", sequence: 1, keyring: 1 });
+  });
+
+  test("a new version moves one past the published sequence; re-signing the published version keeps it", async () => {
+    const ch = empty();
+    publish(ch, { version: "0.2.0", sequence: 4 });
+    expect(await nextRelease(BASE, "stable", "0.3.0", V1, serve(ch))).toMatchObject({ sequence: 5, keyring: 1, published: { version: "0.2.0", sequence: 4 } });
+    expect((await nextRelease(BASE, "stable", "0.2.0", V1, serve(ch))).sequence).toBe(4);
+  });
+
+  test("an expired manifest still counts for its sequence", async () => {
+    const ch = empty();
+    publish(ch, { version: "0.2.0", sequence: 2, issued: NOW - 100 * 86_400_000, expiresMs: 86_400_000 });
+    expect((await nextRelease(BASE, "stable", "0.2.0", V1, serve(ch))).sequence).toBe(2);
+  });
+
+  test("the keyring is the newest one the chain proves", async () => {
+    const ch = empty();
+    const v2 = ring(2, [[root, ["root"]], [offline, ["root"]], [releaser, ["release"]], [builder, ["attestation"]]]);
+    ch.files.set("keyring/2.json", Buffer.from(JSON.stringify(signKeyring(v2, [root.signer]))));
+    expect((await nextRelease(BASE, "stable", "0.2.0", V1, serve(ch))).keyring).toBe(2);
+  });
+
+  test("a manifest the trust root does not accept, or a server error, is an error rather than a guess", async () => {
+    const ch = empty();
+    publish(ch, { version: "0.2.0", sequence: 3, release: key().signer });
+    await expect(nextRelease(BASE, "stable", "0.3.0", V1, serve(ch))).rejects.toThrow("signature");
+    await expect(nextRelease(BASE, "stable", "0.3.0", V1, async () => new Response("down", { status: 503 }))).rejects.toThrow("HTTP 503");
   });
 });

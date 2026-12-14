@@ -57,6 +57,10 @@ jobs:
           name="$(jq -r .name package.json)"
           version="$(jq -r .version package.json)"
           test "$name" = "@hx-exec/sdk"
+          # The SDK ships in lockstep with hx: on a release tag its version must be the tag's.
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::$name is $version, the tag is $GITHUB_REF_NAME"; exit 1
+          fi
           if [ "$(npm view "$name@$version" version 2>/dev/null)" = "$version" ]; then
             echo "::notice::$name@$version is already on npm; nothing to publish."
             exit 0
