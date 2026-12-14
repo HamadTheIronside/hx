@@ -1,8 +1,8 @@
-import { defineModule, defineProcedure, fail, isProcedureError, ProcedureError, type ModuleStart, type Procedure, type Route } from "@hx-exec/sdk";
+import { defineModule, defineProcedure, fail, isProcedureError, ProcedureError, type PluginStart, type Procedure, type Route } from "@hx-exec/sdk";
 import { readFile, stat } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { HxError } from "../discovery.ts";
-import type { ModuleOrigin } from "./core.ts";
+import type { PluginOrigin } from "./core.ts";
 import { checkProcedures, WELL_KNOWN } from "./define.ts";
 import { officialPlugins, pluginNames, type PluginCatalog } from "./plugins.ts";
 import { ConfigError, localPath, migrateHostConfig, type Operator } from "./config-schema.ts";
@@ -46,7 +46,7 @@ function validRoute(r: Route, reserved: readonly string[]) {
 }
 
 // Standalone hx has no node_modules. Supply the same SDK used by the built-ins.
-// @hx/sdk is the package's old name, kept so modules written against it still load.
+// @hx/sdk is the package's old name, kept so plugins written against it still load.
 const SDK_SPECIFIERS = ["@hx-exec/sdk", "@hx/sdk"];
 let sdkRegistered = false;
 function provideSdk() {
@@ -60,10 +60,10 @@ function provideSdk() {
 }
 
 /**
- * Append the named official plugins to `registry` (origin "plugin"). A module the registry already serves is
+ * Append the named official plugins to `registry` (origin "plugin"). A plugin the registry already serves is
  * left alone. `settings[name]` is what the host supplies to that plugin. Throws on an unknown name or a collision.
  */
-export function enablePlugins(registry: Procedure[], origins: Map<string, ModuleOrigin>, names: readonly string[],
+export function enablePlugins(registry: Procedure[], origins: Map<string, PluginOrigin>, names: readonly string[],
   options: { catalog?: PluginCatalog; settings?: Readonly<Record<string, unknown>> } = {}) {
   const catalog: PluginCatalog = options.catalog ?? officialPlugins;
   const served = new Set(registry.map(p => p.module));
@@ -77,7 +77,7 @@ export function enablePlugins(registry: Procedure[], origins: Map<string, Module
     let procedures: Procedure[];
     try { procedures = plugin.procedures(options.settings?.[name]); }
     catch (error) { throw new Error(`plugin "${name}" settings: ${(error as Error).message}`); }
-    if (procedures.some(p => p.module !== name)) throw new Error(`plugin "${name}": serves another module`);
+    if (procedures.some(p => p.module !== name)) throw new Error(`plugin "${name}": serves another plugin`);
     registry.push(...procedures);
     origins.set(name, "plugin");
     try { checkProcedures(registry); }
@@ -87,20 +87,20 @@ export function enablePlugins(registry: Procedure[], origins: Map<string, Module
 }
 
 export interface LoadedConfig {
-  /** Builtins, then enabled plugins, then local modules. */
+  /** Builtins, then enabled plugins, then local plugins. */
   procedures: Procedure[];
-  /** Origin of every module that is not a builtin. */
-  origins: Map<string, ModuleOrigin>;
+  /** Origin of every plugin that is not a builtin. */
+  origins: Map<string, PluginOrigin>;
   /** Plugins this config names, including any the build already serves as builtins. */
   plugins: string[];
-  /** Procedures added by local modules. */
+  /** Procedures added by local plugins. */
   local: number;
   /** Callers admitted besides the owner. */
   allowedLogins: AllowedLogins;
-  /** Raw routes from local modules, in file order. */
+  /** Raw routes from local plugins, in file order. */
   routes: Route[];
-  /** Background work from local modules, in file order. */
-  starts: ModuleStart[];
+  /** Background work from local plugins, in file order. */
+  starts: PluginStart[];
   /** The account operator-only procedures run as. */
   operator?: Operator;
   /** The schema version the file was written in (it is migrated in memory, never rewritten). */
@@ -108,8 +108,8 @@ export interface LoadedConfig {
 }
 
 /**
- * Read a host config: official plugins by name and trusted local module files. A plugin the build already
- * serves as a builtin stays a builtin. `reserved` paths belong to the build and no module may take them.
+ * Read a host config: official plugins by name and trusted local plugin files. A plugin the build already
+ * serves as a builtin stays a builtin. `reserved` paths belong to the build and no plugin may take them.
  */
 export async function loadHostConfig(file: string, builtins: Procedure[],
   options: { catalog?: PluginCatalog; settings?: Readonly<Record<string, unknown>>; reserved?: readonly string[] } = {}): Promise<LoadedConfig> {
@@ -134,7 +134,7 @@ export async function loadHostConfig(file: string, builtins: Procedure[],
   if (unlisted !== undefined) throw fail(`settings for "${unlisted}", which is not in "plugins"`);
 
   const registry = [...builtins];
-  const origins = new Map<string, ModuleOrigin>();
+  const origins = new Map<string, PluginOrigin>();
   const check = (what: string) => {
     try { checkProcedures(registry); }
     catch (error) { throw fail(`${what}: ${(error as Error).message}`); }
@@ -146,29 +146,29 @@ export async function loadHostConfig(file: string, builtins: Procedure[],
   if (modules.length) provideSdk();
   let local = 0;
   const routes: Route[] = [];
-  const starts: ModuleStart[] = [];
+  const starts: PluginStart[] = [];
   for (const entry of modules) {
     // Resolve to a regular file before import so a specifier can never select a package or URL.
     const path = resolve(dirname(file), entry);
     if (!(await stat(path).catch(() => undefined))?.isFile()) throw fail(`${entry}: expected a local file`);
     let exported: { procedures?: unknown; routes?: unknown; start?: unknown };
     try { exported = await import(path); }
-    catch { throw fail(`${entry}: import failed, check module syntax and local dependencies`); }
+    catch { throw fail(`${entry}: import failed, check the plugin file's syntax and local dependencies`); }
     const procedures = exported.procedures ?? [];
-    const moduleRoutes = exported.routes ?? [];
+    const pluginRoutes = exported.routes ?? [];
     if (!Array.isArray(procedures) || !procedures.every(p => validProcedure(p, reserved))) {
       throw fail(`${entry}: expected a named procedures export from defineModule`);
     }
-    if (!Array.isArray(moduleRoutes) || !moduleRoutes.every(r => validRoute(r, reserved))) {
+    if (!Array.isArray(pluginRoutes) || !pluginRoutes.every(r => validRoute(r, reserved))) {
       throw fail(`${entry}: expected routes to be [{prefix: "/path", handler}] outside ${WELL_KNOWN}`);
     }
     if (exported.start !== undefined && typeof exported.start !== "function") throw fail(`${entry}: expected start to be a function`);
-    if (!procedures.length && !moduleRoutes.length) throw fail(`${entry}: expected a nonempty named procedures or routes export`);
-    for (const route of moduleRoutes as Route[]) {
+    if (!procedures.length && !pluginRoutes.length) throw fail(`${entry}: expected a nonempty named procedures or routes export`);
+    for (const route of pluginRoutes as Route[]) {
       if (routes.some(r => r.prefix === route.prefix)) throw fail(`${entry}: route ${route.prefix} is served twice`);
       routes.push(route);
     }
-    if (exported.start) starts.push(exported.start as ModuleStart);
+    if (exported.start) starts.push(exported.start as PluginStart);
     registry.push(...procedures);
     for (const p of procedures as Procedure[]) origins.set(p.module, "module");
     local += procedures.length;

@@ -34,7 +34,7 @@ export function catalog(plugins: PluginCatalog = officialPlugins, names: readonl
     const defaultOn = preset.has(name);
     const enable = defaultOn ? "on by default" : (NO_DEFAULTS as readonly string[]).includes(name) ? "host config" : `hx plugin enable ${name}`;
     return { name, summary: plugin.summary, risk: riskOf(plugin.access) as CatalogItem["risk"], commands, defaultOn, enable,
-      changelog: `packages/cli/modules/${name}/CHANGELOG.md`, settings: { ...plugin.settings } };
+      changelog: `packages/cli/plugins/${name}/CHANGELOG.md`, settings: { ...plugin.settings } };
   });
 }
 

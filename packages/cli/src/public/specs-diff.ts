@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type { Top } from "../args.ts";
 import { cachedJson, publishJson, safeCacheKey } from "../cache.ts";
 import { jsonValue } from "../call-result.ts";
-import { SPECS_SECTIONS, type Specs, type SpecsSectionName } from "../../modules/specs/wire.ts";
+import { SPECS_SECTIONS, type Specs, type SpecsSectionName } from "../../plugins/specs/wire.ts";
 import { compareSpecs, snapshotSpecs } from "../specs-diff.ts";
 import { renderSpecs, specsHasErrors, type Report } from "../specs-format.ts";
 import { HxError } from "../tailnet-inventory.ts";

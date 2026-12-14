@@ -10,7 +10,7 @@ hx is pre-1.0. The [latest release](https://github.com/HamadTheIronside/hx/relea
 
 ## Trust model
 
-hx trusts Tailscale to identify the calling node. It sends no credentials with commands. A host refuses other users, tagged nodes, unexpected `Host` headers and browser cross-origin requests, but anything running on your own signed-in devices can call it. Limit access to port 7710 to trusted nodes. The `--yes` flag confirms a mutation and is no substitute for access control. Plugins and modules run with the host's privileges; there is no sandbox.
+hx trusts Tailscale to identify the calling node. It sends no credentials with commands. A host refuses other users, tagged nodes, unexpected `Host` headers and browser cross-origin requests, but anything running on your own signed-in devices can call it. Limit access to port 7710 to trusted nodes. The `--yes` flag confirms a mutation and is no substitute for access control. Plugins, official and your own, run with the host's privileges; there is no sandbox.
 
 The [security page](https://hamadtheironside.github.io/hx/security/) lists each refusal.
 

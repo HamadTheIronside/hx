@@ -28,7 +28,7 @@
 
   <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'DejaVu Sans Mono', monospace">
     <text x="80" y="272" font-size="27" fill="#f0f6fc" textLength="738" lengthAdjust="spacingAndGlyphs">one command line for every node on your tailnet</text>
-    <text x="80" y="320" font-size="19" fill="#8b949e" textLength="540" lengthAdjust="spacingAndGlyphs">typed commands · extendable modules · Tailscale</text>
+    <text x="80" y="320" font-size="19" fill="#8b949e" textLength="540" lengthAdjust="spacingAndGlyphs">typed commands · extendable plugins · Tailscale</text>
   </g>
 
   <!-- Node graph: one prompt, many machines -->

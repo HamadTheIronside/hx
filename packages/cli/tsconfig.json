@@ -12,6 +12,6 @@
     "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true
   },
-  "include": ["src", "modules", "test", "scripts"],
+  "include": ["src", "plugins", "test", "scripts"],
   "exclude": [".tools", "dist"]
 }

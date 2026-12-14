@@ -4,42 +4,42 @@
 // with settings from site config (FLEET_PLUGINS in real.ts).
 //
 // Adding one:
-//   1. Put the module under modules/<name>/ with its own real IO, exporting `<name>Module(deps)` and, when it
+//   1. Put the plugin under plugins/<name>/ with its own real IO, exporting `<name>Plugin(deps)` and, when it
 //      can run with defaults, a ready `procedures` export (so it also loads by file path). Settings change what a
 //      procedure does, never its schema: a client checks a plugin against the schema embedded in its own build.
 //   2. Add the name to OFFICIAL_PLUGINS (plugin-names.ts) and an entry below: `access` is the most it can do,
 //      `procedures(settings)` builds it from host-supplied settings (site values, an operator) without IO.
 //   3. Only `access: "read"` joins the read-only preset. "write" and "secret" plugins are explicit opt-in.
 //      `requiresSettings` plugins have no defaults: a host config must give their settings, or the host refuses to start.
-//   4. Start modules/<name>/CHANGELOG.md and point `changelog` at it. Leave `version` unset: the plugin ships in
+//   4. Start plugins/<name>/CHANGELOG.md and point `changelog` at it. Leave `version` unset: the plugin ships in
 //      lockstep with the core build version until it is released on its own.
 import type { Procedure } from "@hx-exec/sdk";
-import { diskModule } from "../../modules/disk/index.ts";
-import { realDiskDeps, type RealDiskOptions } from "../../modules/disk/io.ts";
-import { specsModule, specsSettings } from "../../modules/specs/index.ts";
-import { realSpecsDeps } from "../../modules/specs/io.ts";
-import { gpuModule, gpuSettings } from "../../modules/gpu/index.ts";
-import { realGpuDeps } from "../../modules/gpu/io.ts";
-import { healthModule, healthSettings, type HealthSettings } from "../../modules/health/index.ts";
-import { realHealthDeps } from "../../modules/health/io.ts";
-import { logsModule, type LogsSettings } from "../../modules/logs/index.ts";
-import { realLogsDeps } from "../../modules/logs/io.ts";
-import { powerModule, type PowerSettings } from "../../modules/power/index.ts";
-import { realPowerDeps } from "../../modules/power/io.ts";
-import { wakeModule } from "../../modules/wake/index.ts";
-import { realWakeDeps } from "../../modules/wake/io.ts";
-import { gapModule } from "../../modules/gap/index.ts";
-import { realGapDeps, type RealGapOptions } from "../../modules/gap/io.ts";
-import { secretsModule, secretsPlugin, type SecretsSettings } from "../../modules/secrets/index.ts";
-import { realStoreIO } from "../../modules/secrets/io.ts";
-import { svcModule, type SvcSettings } from "../../modules/svc/index.ts";
-import { realSvcDeps } from "../../modules/svc/io.ts";
-import { dockerModule, type DockerSettings } from "../../modules/docker/index.ts";
-import { realDockerDeps } from "../../modules/docker/io.ts";
-import { jobsModule, type JobsSettings } from "../../modules/jobs/index.ts";
-import { realJobsDeps } from "../../modules/jobs/io.ts";
-import { auditModule } from "../../modules/audit/index.ts";
-import { realAuditDeps, type RealAuditOptions } from "../../modules/audit/io.ts";
+import { diskPlugin } from "../../plugins/disk/index.ts";
+import { realDiskDeps, type RealDiskOptions } from "../../plugins/disk/io.ts";
+import { specsPlugin, specsSettings } from "../../plugins/specs/index.ts";
+import { realSpecsDeps } from "../../plugins/specs/io.ts";
+import { gpuPlugin, gpuSettings } from "../../plugins/gpu/index.ts";
+import { realGpuDeps } from "../../plugins/gpu/io.ts";
+import { healthPlugin, healthSettings, type HealthSettings } from "../../plugins/health/index.ts";
+import { realHealthDeps } from "../../plugins/health/io.ts";
+import { logsPlugin, type LogsSettings } from "../../plugins/logs/index.ts";
+import { realLogsDeps } from "../../plugins/logs/io.ts";
+import { powerPlugin, type PowerSettings } from "../../plugins/power/index.ts";
+import { realPowerDeps } from "../../plugins/power/io.ts";
+import { wakePlugin } from "../../plugins/wake/index.ts";
+import { realWakeDeps } from "../../plugins/wake/io.ts";
+import { gapPlugin } from "../../plugins/gap/index.ts";
+import { realGapDeps, type RealGapOptions } from "../../plugins/gap/io.ts";
+import { secretsPlugin, secretsProcedures, type SecretsSettings } from "../../plugins/secrets/index.ts";
+import { realStoreIO } from "../../plugins/secrets/io.ts";
+import { svcPlugin, type SvcSettings } from "../../plugins/svc/index.ts";
+import { realSvcDeps } from "../../plugins/svc/io.ts";
+import { dockerPlugin, type DockerSettings } from "../../plugins/docker/index.ts";
+import { realDockerDeps } from "../../plugins/docker/io.ts";
+import { jobsPlugin, type JobsSettings } from "../../plugins/jobs/index.ts";
+import { realJobsDeps } from "../../plugins/jobs/io.ts";
+import { auditPlugin } from "../../plugins/audit/index.ts";
+import { realAuditDeps, type RealAuditOptions } from "../../plugins/audit/io.ts";
 import { enableHint, OFFICIAL_PLUGINS, type OfficialPluginName } from "../plugin-names.ts";
 
 /** The most a plugin can do: read the machine, change it, or handle secrets. */
@@ -61,7 +61,7 @@ interface PluginInfo {
 }
 
 export interface OfficialPlugin<Settings = never> extends PluginInfo {
-  /** The procedures on the real machine, all in the module of the plugin's name. No IO until a handler runs.
+  /** The procedures on the real machine, all under the plugin's name. No IO until a handler runs.
    * `settings` come from the host (fleet: site config); without them the plugin uses its own defaults. */
   procedures: (settings?: Settings) => Procedure[];
 }
@@ -106,12 +106,12 @@ export interface CatalogEntry extends PluginInfo {
 export type PluginCatalog = Readonly<Record<string, CatalogEntry>>;
 
 export const officialPlugins: OfficialCatalog = {
-  disk: { summary: "Filesystems, pools and physical disks", access: "read", changelog: "apps/hx/cli/modules/disk/CHANGELOG.md",
-    procedures: settings => diskModule(realDiskDeps(settings)) },
+  disk: { summary: "Filesystems, pools and physical disks", access: "read", changelog: "apps/hx/cli/plugins/disk/CHANGELOG.md",
+    procedures: settings => diskPlugin(realDiskDeps(settings)) },
   specs: { summary: "Hardware inventory: system, CPU, memory, GPU, storage, network, PCI, USB, sensors", access: "read",
-    changelog: "apps/hx/cli/modules/specs/CHANGELOG.md", procedures: settings => (specsSettings(settings), specsModule(realSpecsDeps())) },
+    changelog: "apps/hx/cli/plugins/specs/CHANGELOG.md", procedures: settings => (specsSettings(settings), specsPlugin(realSpecsDeps())) },
   gpu: { summary: "GPU cards: model, driver, utilization, memory, temperature, power and NVIDIA processes", access: "read",
-    changelog: "apps/hx/cli/modules/gpu/CHANGELOG.md", procedures: settings => (gpuSettings(settings), gpuModule(realGpuDeps())) },
+    changelog: "apps/hx/cli/plugins/gpu/CHANGELOG.md", procedures: settings => (gpuSettings(settings), gpuPlugin(realGpuDeps())) },
   health: { summary: "Health checks: load, memory, swap, filesystems, failed units, clock sync, reboot", access: "read",
     settings: {
       loadPerCpuWarn: "1-minute load average per CPU that warns (default 2)",
@@ -119,25 +119,25 @@ export const officialPlugins: OfficialCatalog = {
       diskWarnPct: "filesystem use % that warns (default 90)",
       diskFailPct: "filesystem use % that fails (default 97)",
       ignoreUnits: "failed units to leave out, exact names (default none)" },
-    changelog: "apps/hx/cli/modules/health/CHANGELOG.md", procedures: settings => healthModule(realHealthDeps(), healthSettings(settings)) },
+    changelog: "apps/hx/cli/plugins/health/CHANGELOG.md", procedures: settings => healthPlugin(realHealthDeps(), healthSettings(settings)) },
   logs: { summary: "Systemd journal of allowed units: read and follow, credentials redacted (no unit allowed until configured)", access: "read",
     settings: {
       units: "units whose journal may be read; a bare name is a .service (default none: every read is refused)",
       redact: "extra regular expressions redacted after the built-in credential patterns" },
-    changelog: "apps/hx/cli/modules/logs/CHANGELOG.md", procedures: settings => logsModule(realLogsDeps(), settings) },
+    changelog: "apps/hx/cli/plugins/logs/CHANGELOG.md", procedures: settings => logsPlugin(realLogsDeps(), settings) },
   power: { summary: "Suspend, reboot or power off this machine: previewed, one-time token, audited (suspend only unless enabled)", access: "write",
     settings: {
       protected: "true refuses every action (default false)",
       actions: "allowed actions: suspend, reboot, poweroff (default suspend only)",
       delaySeconds: "seconds between apply and the action, 1 to 300 (default 3)" },
-    changelog: "apps/hx/cli/modules/power/CHANGELOG.md", procedures: settings => powerModule(realPowerDeps(), settings) },
+    changelog: "apps/hx/cli/plugins/power/CHANGELOG.md", procedures: settings => powerPlugin(realPowerDeps(), settings) },
   wake: { summary: "Wake-on-LAN relay: magic packets to machines named in this host's config", access: "write",
     settings: {
       targets: "machines callers may wake: name -> {mac, broadcast?, port?} (default none)",
       packets: "magic packets per wake, 1 to 10 (default 3)" },
-    changelog: "apps/hx/cli/modules/wake/CHANGELOG.md", procedures: settings => wakeModule(realWakeDeps(), settings) },
-  gap: { summary: "Note missing hx features in a local store on this host", access: "write", changelog: "apps/hx/cli/modules/gap/CHANGELOG.md",
-    procedures: settings => gapModule(realGapDeps(settings)) },
+    changelog: "apps/hx/cli/plugins/wake/CHANGELOG.md", procedures: settings => wakePlugin(realWakeDeps(), settings) },
+  gap: { summary: "Note missing hx features in a local store on this host", access: "write", changelog: "apps/hx/cli/plugins/gap/CHANGELOG.md",
+    procedures: settings => gapPlugin(realGapDeps(settings)) },
   secrets: { summary: "Write-only secrets in SOPS files in a Git repository: list names, check, set, rm; never returns values; audited",
     access: "secret",
     settings: {
@@ -145,24 +145,24 @@ export const officialPlugins: OfficialCatalog = {
       remote: "Git remote to push to, such as origin (required)",
       branch: "branch to commit to, such as main (required)",
       files: "alias -> SOPS YAML path inside the repo, 1 to 32 (required)",
-      ageKeyFile: "absolute path of the age identity that decrypts them (required)" }, requiresSettings: true, changelog: "apps/hx/cli/modules/secrets/CHANGELOG.md",
-    procedures: settings => settings === undefined ? secretsModule() : secretsPlugin(settings, realStoreIO) },
+      ageKeyFile: "absolute path of the age identity that decrypts them (required)" }, requiresSettings: true, changelog: "apps/hx/cli/plugins/secrets/CHANGELOG.md",
+    procedures: settings => settings === undefined ? secretsProcedures() : secretsPlugin(settings, realStoreIO) },
   svc: { summary: "systemd services: list and status of any unit; start, stop or restart units in this host's allowlist", access: "write",
     settings: {
       units: "units start, stop and restart may change, exact names; a bare name is a .service (default none). Reads cover every unit" },
-    changelog: "apps/hx/cli/modules/svc/CHANGELOG.md", procedures: settings => svcModule(realSvcDeps(), settings) },
+    changelog: "apps/hx/cli/plugins/svc/CHANGELOG.md", procedures: settings => svcPlugin(realSvcDeps(), settings) },
   docker: { summary: "Docker containers: list, topology and redacted logs; start, stop or restart containers in this host's allowlist",
     access: "write",
     settings: {
       containers: "containers action may start, stop or restart, exact names (default none). Reads cover every container",
       socket: "Docker Engine socket, absolute path (default /var/run/docker.sock)",
-      redact: "extra regular expressions redacted from log lines" }, changelog: "apps/hx/cli/modules/docker/CHANGELOG.md", procedures: settings => dockerModule(realDockerDeps(), settings) },
+      redact: "extra regular expressions redacted from log lines" }, changelog: "apps/hx/cli/plugins/docker/CHANGELOG.md", procedures: settings => dockerPlugin(realDockerDeps(), settings) },
   jobs: { summary: "systemd timers: list and status of any timer; run an allowlisted timer's oneshot service now", access: "write",
     settings: {
       timers: "timers run may trigger, exact names; a bare name is a .timer (default none). Reads cover every timer" },
-    changelog: "apps/hx/cli/modules/jobs/CHANGELOG.md", procedures: settings => jobsModule(realJobsDeps(), settings) },
+    changelog: "apps/hx/cli/plugins/jobs/CHANGELOG.md", procedures: settings => jobsPlugin(realJobsDeps(), settings) },
   audit: { summary: "This host's audit log: secret calls and refusals, newest first; node owner only", access: "secret",
-    changelog: "apps/hx/cli/modules/audit/CHANGELOG.md", procedures: settings => auditModule(realAuditDeps(settings)) },
+    changelog: "apps/hx/cli/plugins/audit/CHANGELOG.md", procedures: settings => auditPlugin(realAuditDeps(settings)) },
 };
 
 /** Every plugin's procedures with default settings: the schemas clients embed to recognise official plugins. */

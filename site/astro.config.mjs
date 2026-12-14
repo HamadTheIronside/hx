@@ -10,6 +10,7 @@ export default defineConfig({
   // Pages that moved.
   redirects: {
     '/docs/plugins': '/hx/plugins/',
+    '/docs/writing-a-module': '/hx/docs/writing-a-plugin/',
     '/blog/hx-is-going-open-source': '/hx/blog/hx-introduction/',
     '/blog/hx-0-2-0': '/hx/blog/hx-introduction/',
   },
@@ -39,7 +40,7 @@ export default defineConfig({
         { label: 'Overview', slug: 'docs' },
         { label: 'Quickstart', slug: 'docs/quickstart' },
         { label: 'Concepts', slug: 'docs/concepts' },
-        { label: 'Writing a module', slug: 'docs/writing-a-module' },
+        { label: 'Writing a plugin', slug: 'docs/writing-a-plugin' },
         { label: 'Host setup', slug: 'docs/host-setup' },
         { label: 'Network and identity', slug: 'docs/network' },
         { label: 'Configuration', slug: 'docs/configuration' },

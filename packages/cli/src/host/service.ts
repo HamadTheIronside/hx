@@ -8,7 +8,7 @@ export const UNIT_PATH = `/etc/systemd/system/${HOST_SERVICE}.service`;
 
 export function unitText(bin: string = SYSTEM_BIN): string {
   return `[Unit]
-Description=hx host: machine modules for the tailnet
+Description=hx host: machine plugins for the tailnet
 After=network-online.target tailscaled.service
 Wants=tailscaled.service
 

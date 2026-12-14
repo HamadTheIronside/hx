@@ -1,4 +1,4 @@
-// Public shell completion: the public command table plus cached peers and modules. Never touches the network.
+// Public shell completion: the public command table plus cached peers and plugins. Never touches the network.
 import { parseTop } from "../args.ts";
 import { cachedCommands, cachedPeers } from "../command-cache.ts";
 import { generateCompletion } from "../completion-stubs.ts";

@@ -134,7 +134,7 @@ export function matchesNode(peer: Peer, selector: string): boolean {
   return peer.name.toLowerCase() === s || peer.dns.split(".")[0]!.toLowerCase() === s;
 }
 
-/** Resolve before filtering by reachability or available modules; neither makes a name unambiguous. */
+/** Resolve before filtering by reachability or available plugins; neither makes a name unambiguous. */
 export function selectPeer<T>(items: readonly T[], selector: string, peerOf: (item: T) => Peer): T {
   const s = selector.replace(/\.$/, "").toLowerCase();
   const exact = items.filter((item) => {

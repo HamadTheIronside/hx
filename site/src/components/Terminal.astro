@@ -10,12 +10,12 @@ const demos: Demo[] = [
     about: 'Which machines on the tailnet run an hx host, and what they serve.',
     lines: [
       { cmd: 'hx nodes' },
-      { out: `NODE           ADDRESS     STATUS      VERSION  MODULES
+      { out: `NODE           ADDRESS     STATUS      VERSION  PLUGINS
 laptop (this)  100.64.0.1  no hx host  -        -
 nas            100.64.0.2  ok          ${version.padEnd(8)} disk,greenhouse,rootfs
 vps            100.64.0.3  ok          ${version.padEnd(8)} disk` },
       { cmd: 'hx @nas' },
-      { out: `MODULE      ACTION  NODES  SUMMARY
+      { out: `PLUGIN      ACTION  NODES  SUMMARY
 disk        usage   nas    Filesystems, pools and physical disks of this machine
 greenhouse  water   nas    Water the beds  [changes state]
 rootfs      usage   nas    Space on this node's root filesystem` },
@@ -46,7 +46,7 @@ Grouped (1)
     label: 'writes',
     about: 'A command that changes state asks first, and is sent once.',
     lines: [
-      { note: '# greenhouse is a made-up module of your own' },
+      { note: '# greenhouse is a made-up plugin of your own' },
       { cmd: 'hx @nas greenhouse water --litres 3' },
       { out: 'greenhouse water changes state on @nas. Continue? [y/N] y\nWatered  3' },
       { note: '# In a script, say so up front' },
@@ -78,8 +78,8 @@ Grouped (1)
     ],
   },
   {
-    id: 'module',
-    label: 'module',
+    id: 'own',
+    label: 'your plugin',
     about: 'Your own TypeScript file becomes a command.',
     lines: [
       { cmd: 'cat host.json' },

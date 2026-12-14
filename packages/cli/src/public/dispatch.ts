@@ -1,4 +1,4 @@
-// Public module dispatch: discover the selected hosts, validate everywhere, confirm writes once,
+// Public plugin dispatch: discover the selected hosts, validate everywhere, confirm writes once,
 // send each request exactly once. A lost write response is reported as uncertain, never retried.
 import { buildRequest, distance, parseOpArgs, type BuiltRequest, type Top } from "../args.ts";
 import { jsonValue } from "../call-result.ts";
@@ -58,7 +58,7 @@ export function selectTargets(nodes: NodeInfo[], module: string, action: string,
     const ops = ready.flatMap(operationsOf);
     const near = known ? closest(action, ops.filter((op) => op.module === module).map((op) => op.action))
       : closest(module, ops.map((op) => op.module));
-    throw new HxError((known ? `module "${module}" has no action "${action}"${where}` : `unknown module "${module}"${where}`)
+    throw new HxError((known ? `plugin "${module}" has no action "${action}"${where}` : `unknown plugin "${module}"${where}`)
       + (near ? ` (did you mean "${known ? `${module} ${near}` : near}"?)` : "") + gapHint(ready, module, action), 2);
   }
   if (serving.some((t) => t.op.access === "secret")) {
@@ -111,12 +111,12 @@ export function operationHelp(op: Operation, nodes: string[]): string {
   return lines.join("\n") + "\n";
 }
 
-/** `hx @node`, `hx [@node] <module>`: what the selected hosts serve. */
+/** `hx @node`, `hx [@node] <plugin>`: what the selected hosts serve. */
 export async function listCommands(top: Top, deps: Deps): Promise<number> {
   const [module] = top.rest;
   const nodes = (await hostsFor(deps, top.selector ?? "all")).filter((n) => n.doc);
   const rows = nodes.flatMap((node) => operationsOf(node).filter((op) => !module || op.module === module).map((op) => ({ node: node.peer.name, op })));
-  if (module && !rows.length) throw new HxError(`unknown module "${module}"`, 2);
+  if (module && !rows.length) throw new HxError(`unknown plugin "${module}"`, 2);
   if (top.globals.json) {
     deps.out(jsonValue(rows.map(({ node, op }) => ({ node, module: op.module, action: op.action, summary: op.summary, readOnly: op.readOnly, stream: op.stream, flags: op.flags.map((f) => f.name) })), deps) + "\n");
     return 0;
@@ -128,9 +128,9 @@ export async function listCommands(top: Top, deps: Deps): Promise<number> {
   }
   const sorted = [...merged.values()].sort((a, b) => `${a.op.module} ${a.op.action}`.localeCompare(`${b.op.module} ${b.op.action}`));
   const fmt = formatOptions(deps, top.globals.full);
-  deps.out(sorted.length ? table(["MODULE", "ACTION", "NODES", "SUMMARY"], sorted.map(({ op, nodes }) => [op.module, op.action, nodes.join(","),
+  deps.out(sorted.length ? table(["PLUGIN", "ACTION", "NODES", "SUMMARY"], sorted.map(({ op, nodes }) => [op.module, op.action, nodes.join(","),
     op.summary + (op.readOnly ? "" : "  [changes state]") + (op.stream ? "  [stream]" : "")]),
-  { color: fmt.color, ...(deps.tty.stdout && !top.globals.full ? { width: fmt.width } : {}), fixed: [0, 1] }) + "\n" : "no modules served\n");
+  { color: fmt.color, ...(deps.tty.stdout && !top.globals.full ? { width: fmt.width } : {}), fixed: [0, 1] }) + "\n" : "no plugins served\n");
   return 0;
 }
 
@@ -325,10 +325,10 @@ async function readWriteOnly(targets: Target[], parsed: ReturnType<typeof parseO
   for (const p of parsed) p.values.set(name!, [value]);
 }
 
-/** `hx [@node|@all] <module> <action> [flags]`. */
-export async function runModule(top: Top, deps: Deps, preferSelf = false): Promise<number> {
+/** `hx [@node|@all] <plugin> <action> [flags]`. */
+export async function runPlugin(top: Top, deps: Deps, preferSelf = false): Promise<number> {
   const [module, action, ...flags] = top.rest;
-  if (!module) throw new HxError("usage: hx [@node|@all] <module> <action> [flags]", 2);
+  if (!module) throw new HxError("usage: hx [@node|@all] <plugin> <action> [flags]", 2);
   if (top.passthrough) throw new HxError(`${module} does not take arguments after --`, 2);
   if (!action) return listCommands(top, deps);
   const nodes = await hostsFor(deps, top.selector);
@@ -377,7 +377,7 @@ export async function runModule(top: Top, deps: Deps, preferSelf = false): Promi
     deps.out(built.map((b, i) => {
       const r = results[i]!;
       const name = b.target.node.peer.name;
-      // The section names the node; the error need not repeat `@node: module action:`.
+      // The section names the node; the error need not repeat `@node: plugin action:`.
       const label = `@${name}: ${b.target.op.module} ${b.target.op.action}: `;
       return nodeSection(name, r.ok ? { ok: true, body: format(r.data, b.target.op.response, inner) }
         : { ok: false, error: r.error!.startsWith(label) ? r.error!.slice(label.length) : r.error! }, opts);

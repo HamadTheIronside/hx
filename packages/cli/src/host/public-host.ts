@@ -1,10 +1,10 @@
 // `hx host [--config <file>]` in the public build: official plugins enabled by name (default: the read-only
-// preset) plus trusted local modules,
+// preset) plus trusted local plugins,
 // on this node's Tailscale address behind the whois gate (the owner, plus the config's allowedLogins). No fleet routes or site values.
 // Secret-access procedures get a fresh whois on every call (node owner only, whatever allowedLogins says) and an
 // append-only audit file ($XDG_STATE_HOME/hx/audit.jsonl, default ~/.local/state/hx/audit.jsonl). Operator-only
 // procedures get the same fresh owner check and run their commands as the config's `operator` account. Local
-// modules may add raw routes (unadvertised, write ceiling) and background work (`start`, stopped on shutdown).
+// plugins may add raw routes (unadvertised, write ceiling) and background work (`start`, stopped on shutdown).
 import type { ProcedureContext } from "@hx-exec/sdk";
 import { HxError } from "../discovery.ts";
 import type { Deps } from "../types.ts";
@@ -16,7 +16,7 @@ import { operatorLifecycle } from "./operator-lifecycle.ts";
 import { defaultAuditFile, fileAuditSink } from "./audit-sink.ts";
 import { createGate } from "./gate.ts";
 import { socketLocalApi } from "./localapi.ts";
-import { defaultGapFile } from "../../modules/gap/io.ts";
+import { defaultGapFile } from "../../plugins/gap/io.ts";
 import { HOST_CONFIG_SCHEMA } from "./config-schema.ts";
 import type { AllowedLogins } from "./gate.ts";
 import { catalogStatus, disabledRoutes, readOnlyPreset, type PluginSettings } from "./plugins.ts";

@@ -84,7 +84,7 @@ export interface WellKnown {
   version: string;
   contractHash: string;
   openapi: string;
-  /** Light hosts: every module served, where it comes from and its share of the document (`moduleHash`). */
+  /** Light hosts: every plugin served, where it comes from and its share of the document (`pluginHash`). */
   modules?: { name: string; origin: "builtin" | "plugin" | "module"; hash: string }[];
   /** Light hosts: the official plugins compiled into the host, their versions and whether they are enabled. */
   plugins?: { name: string; version: string; access: string; enabled: boolean }[];

@@ -1,6 +1,6 @@
 {
   "name": "@hx-exec/sdk",
-  "description": "Dependency-free TypeScript package for writing hx host modules.",
+  "description": "Dependency-free TypeScript package for writing hx plugins.",
   "license": "MIT",
   "type": "module",
   "exports": "./src/index.ts",

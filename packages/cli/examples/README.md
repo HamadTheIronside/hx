@@ -1,8 +1,8 @@
 # hx examples
 
-Ready-to-copy host configs, local modules and MCP client entries for the public
+Ready-to-copy host configs, local plugins and MCP client entries for the public
 `hx` build. Every file here is checked by [`test/examples.test.ts`](../test/examples.test.ts):
-each host config passes `hx host --check-config`, each module loads, and each MCP
+each host config passes `hx host --check-config`, each local plugin loads, and each MCP
 entry parses with `hx mcp`'s own flag parser.
 
 Copy a host config to `~/.config/hx/host.json` (`/etc/hx/host.json` as root),
@@ -27,7 +27,7 @@ a change.
 | [`wake-relay.json`](hosts/wake-relay.json) | health, wake | An always-on box that wakes one named machine on its LAN. |
 | [`protected-server.json`](hosts/protected-server.json) | disk, health, power | `power` enabled only so callers get a clear refusal: `protected` refuses every action. |
 | [`notebook.json`](hosts/notebook.json) | health, gap | Keep a local list of what hx is missing. |
-| [`custom-modules.json`](hosts/custom-modules.json) | disk + two local modules | Your own procedures next to official plugins. |
+| [`custom-plugins.json`](hosts/custom-plugins.json) | disk + two plugins of your own | Your own procedures next to official plugins. |
 
 ### Read-only machine
 
@@ -75,16 +75,16 @@ hx @desk power plan --action suspend          # checks and a one-time token
 hx @desk power apply --token <token> --yes    # the token carries the action
 ```
 
-## Local modules
+## Your own plugins
 
-Write a module with [`@hx-exec/sdk`](../../sdk/README.md) and list it in
-`modules` (paths are relative to the config file). A module exports a named
+Write a plugin with [`@hx-exec/sdk`](../../sdk/README.md) and list it in
+`modules` (the config key for your own plugin files; paths are relative to the config file). Each file exports a named
 `procedures` array from `defineModule`.
 
-| Module | Kind | Commands |
+| Plugin | Kind | Commands |
 | --- | --- | --- |
-| [`uptime.ts`](modules/uptime.ts) | read | `hx @lab uptime show` |
-| [`motd.ts`](modules/motd.ts) | write | `hx @lab motd show`, `hx @lab motd set --text "..." --yes` |
+| [`uptime.ts`](plugins/uptime.ts) | read | `hx @lab uptime show` |
+| [`motd.ts`](plugins/motd.ts) | write | `hx @lab motd show`, `hx @lab motd set --text "..." --yes` |
 
 A write procedure sets `hx.readOnly: false`. The client then asks for
 confirmation (or `--yes`), sends the request exactly once, and reports a lost

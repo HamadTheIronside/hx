@@ -353,7 +353,7 @@ export function buildPlan(ctx: PlanCtx, ns: NameState = { loggedIn: false, curre
       title: `Run hx host at boot (${HOST_SERVICE}.service)`,
       privileged: true,
       commands: [writeFileCommand(unitPath, unit), ["systemctl", "daemon-reload"], ["systemctl", "enable", HOST_SERVICE], ["systemctl", "restart", HOST_SERVICE]],
-      note: "serves this machine's modules (disk) on its Tailscale address only, to your own devices",
+      note: "serves this machine's plugins (disk) on its Tailscale address only, to your own devices",
       done: async () => (await readFile(unitPath, "utf8").catch(() => undefined)) === unit && (await ok(deps, ["systemctl", "is-enabled", "--quiet", HOST_SERVICE])) && (await ok(deps, ["systemctl", "is-active", "--quiet", HOST_SERVICE])),
     });
   }

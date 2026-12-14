@@ -1,7 +1,7 @@
 // Peer discovery (tailscale status), host probing and the per-node spec cache.
 import { readdir, readFile, rm } from "node:fs/promises";
 import { cacheDir, publishJson, safeCacheKey as safe } from "./cache.ts";
-import { contractHash, moduleHash, withModules } from "./host/define.ts";
+import { contractHash, pluginHash, withPlugins } from "./host/define.ts";
 import { parseOperations } from "./spec.ts";
 import { embeddedDocuments, embeddedFor } from "./embedded.ts";
 import { rememberHost, rememberPeers } from "./command-cache.ts";
@@ -46,22 +46,22 @@ async function writeCache(deps: Deps, node: string, hash: string, doc: OpenApiDo
   }
 }
 
-let embeddedModules: Promise<Map<string, Set<string>>> | undefined;
-/** Every module of the embedded light contracts -> the hashes it has in them. */
-const knownModules = () => embeddedModules ??= embeddedDocuments().then(docs => {
+let embeddedPlugins: Promise<Map<string, Set<string>>> | undefined;
+/** Every plugin of the embedded light contracts -> the hashes it has in them. */
+const knownPlugins = () => embeddedPlugins ??= embeddedDocuments().then(docs => {
   const known = new Map<string, Set<string>>();
   for (const [name, doc] of Object.entries(docs)) {
     const light = name !== "full" && name !== "tailnet";
     for (const op of parseOperations(doc, false)) {
       const hashes = known.get(op.module) ?? new Set<string>();
-      if (light) hashes.add(moduleHash(doc, op.module));
+      if (light) hashes.add(pluginHash(doc, op.module));
       known.set(op.module, hashes);
     }
   }
   return known;
 });
 
-/** Module -> origin as the host advertises it, or undefined for a host that does not (older builds, the server). */
+/** Plugin -> origin as the host advertises it, or undefined for a host that does not (older builds, the server). */
 function advertisedOrigins(host: WellKnown): Map<string, string> | undefined {
   if (!Array.isArray(host.modules)) return undefined;
   const origins = new Map<string, string>();
@@ -73,31 +73,31 @@ function advertisedOrigins(host: WellKnown): Map<string, string> | undefined {
 }
 
 async function remoteContractMismatch(host: WellKnown, doc: OpenApiDoc) {
-  const known = await knownModules();
+  const known = await knownPlugins();
   const ops = parseOperations(doc, false);
   if (!ops.length) return true;
   if (!ops.some(op => known.has(op.module))) return false;
   if (host.contractHash.length !== 16) return true;
   const origins = advertisedOrigins(host);
-  // Only light hosts load extensions. Local modules are the owner's code: never drift. An official plugin
+  // Only light hosts load extensions. Local plugins are the owner's code: never drift. An official plugin
   // must match its own share of an embedded contract. Builtins together must be exactly an embedded contract.
   const served = new Set(ops.map(op => op.module).filter(module => known.has(module) && origins?.get(module) !== "module"));
   const plugins = [...served].filter(module => origins?.get(module) === "plugin");
-  if (plugins.some(module => !known.get(module)!.has(moduleHash(doc, module)))) return true;
+  if (plugins.some(module => !known.get(module)!.has(pluginHash(doc, module)))) return true;
   const builtins = new Set([...served].filter(module => origins?.get(module) !== "plugin"));
   if (!builtins.size) return false;
-  const hash = contractHash(withModules(doc, builtins));
+  const hash = contractHash(withPlugins(doc, builtins));
   if (!plugins.length) return !await embeddedFor(host.node, hash);
   return !await embeddedWithout(host.node, hash, new Set(plugins));
 }
 
-/** An embedded light contract, less the named plugin modules, hashes to `hash` for this node. */
+/** An embedded light contract, less the named official plugins, hashes to `hash` for this node. */
 async function embeddedWithout(node: string, hash: string, plugins: ReadonlySet<string>) {
   for (const [name, contract] of Object.entries(await embeddedDocuments())) {
     if (name === "full" || name === "tailnet" || name === "plugins") continue;
     const doc = { ...contract, info: { ...contract.info, title: `hx host ${node}` } };
     const rest = new Set(parseOperations(doc, false).map(op => op.module).filter(module => !plugins.has(module)));
-    if (contractHash(withModules(doc, rest)) === hash) return true;
+    if (contractHash(withPlugins(doc, rest)) === hash) return true;
   }
   return false;
 }

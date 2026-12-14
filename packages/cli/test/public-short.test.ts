@@ -5,14 +5,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, test } from "bun:test";
 import type { Procedure } from "@hx-exec/sdk";
-import { auditList, auditModule, procedures as audit, sinceTime } from "../modules/audit/index.ts";
-import { realAuditDeps } from "../modules/audit/io.ts";
-import { procedures as disk } from "../modules/disk/index.ts";
-import { procedures as health } from "../modules/health/index.ts";
-import { procedures as logs } from "../modules/logs/index.ts";
-import { procedures as specs } from "../modules/specs/index.ts";
-import type { Specs } from "../modules/specs/wire.ts";
-import { procedures as svc } from "../modules/svc/index.ts";
+import { auditList, auditPlugin, procedures as audit, sinceTime } from "../plugins/audit/index.ts";
+import { realAuditDeps } from "../plugins/audit/io.ts";
+import { procedures as disk } from "../plugins/disk/index.ts";
+import { procedures as health } from "../plugins/health/index.ts";
+import { procedures as logs } from "../plugins/logs/index.ts";
+import { procedures as specs } from "../plugins/specs/index.ts";
+import type { Specs } from "../plugins/specs/wire.ts";
+import { procedures as svc } from "../plugins/svc/index.ts";
 import { fileAuditSink } from "../src/host/audit-sink.ts";
 import { createCoreApp } from "../src/host/core.ts";
 import { createGate } from "../src/host/gate.ts";
@@ -194,7 +194,7 @@ test("audit is sensitive, not preset, and answers the node owner only", async ()
   expect(officialPlugins.audit.access).toBe("secret");
   expect(readOnlyPreset()).not.toContain("audit");
   const file = scratch();
-  const app = createCoreApp({ node: "lab", version: "test", procedures: auditModule(realAuditDeps({ file })), onError: (e) => { throw e; } });
+  const app = createCoreApp({ node: "lab", version: "test", procedures: auditPlugin(realAuditDeps({ file })), onError: (e) => { throw e; } });
   let login = "owner@example.com";
   const gate = createGate({ now: () => 1, handle: app, fresh: (url) => app.freshPaths.has(url.pathname), allowedLogins: { "guest@example.com": "read" },
     localapi: {

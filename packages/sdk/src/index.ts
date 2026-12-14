@@ -76,7 +76,7 @@ export interface RouteContext {
  * A route that is not an operation: a proxy or an agent another program calls. It answers every method on `prefix`
  * and below it that no procedure serves. It is not advertised in the host's documents, the gate still admits only
  * the owner and `allowedLogins` with the `write` ceiling, and the handler checks anything more itself.
- * Export these as `routes` from a module file.
+ * Export these as `routes` from a plugin file.
  */
 export interface Route {
   /** A path such as `/gpu` or `/internal/fleet-jobs`; it also matches `prefix/...`. */
@@ -88,12 +88,12 @@ export interface Route {
 }
 
 /**
- * Background work a module file exports as `start`. The host calls it when it starts (not for `--check-config`) and
+ * Background work a plugin file exports as `start`. The host calls it when it starts (not for `--check-config`) and
  * aborts `signal` on shutdown; it waits for a returned promise before it exits. A rejection is logged, not fatal.
  */
-export type ModuleStart = (signal: AbortSignal) => void | Promise<void>;
+export type PluginStart = (signal: AbortSignal) => void | Promise<void>;
 
-/** Give every procedure the same module name. The host validates the combined registry. */
+/** Give every procedure the same plugin name (the `module` field). The host validates the combined registry. */
 export function defineModule<M extends string, P extends Omit<Procedure, "module">>(module: M, procedures: P[]) {
   return procedures.map(procedure => ({ ...procedure, module }));
 }
@@ -122,7 +122,7 @@ export function fail(status: number, message: string, hint?: string): never {
   throw new ProcedureError(status, message, hint ? { hint } : {});
 }
 
-/** True for a {@link ProcedureError}, also one from another copy of this package (a module loaded by path). */
+/** True for a {@link ProcedureError}, also one from another copy of this package (a plugin loaded by path). */
 export function isProcedureError(e: unknown): e is ProcedureError {
   return typeof e === "object" && e !== null && (e as Record<symbol, unknown>)[PROCEDURE_ERROR] === true
     && typeof (e as ProcedureError).status === "number" && typeof (e as ProcedureError).message === "string";

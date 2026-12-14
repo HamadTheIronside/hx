@@ -8,7 +8,7 @@ import { checkProcedures } from "../src/host/define.ts";
 import { catalogStatus, disabledRoutes, officialPlugins, pluginVersion, readOnlyPreset, type CatalogEntry } from "../src/host/plugins.ts";
 import { pluginCommand, riskOf } from "../src/plugin-list.ts";
 import { OFFICIAL_PLUGINS } from "../src/plugin-names.ts";
-import { diskModule } from "../modules/disk/index.ts";
+import { diskPlugin } from "../plugins/disk/index.ts";
 import { addressed, hostClient as client, makeKit } from "./helpers.ts";
 import { publicHostCommand } from "../src/host/public-host.ts";
 import { loadHostConfig } from "../src/host/config.ts";
@@ -49,7 +49,7 @@ const weather = `
   }]);
 `;
 
-// A local module that reports failures to the caller with the SDK's error type.
+// A local plugin that reports failures to the caller with the SDK's error type.
 const sensor = `
   import { defineModule, fail, ProcedureError } from "@hx-exec/sdk";
   export const procedures = defineModule("sensor", [
@@ -60,7 +60,7 @@ const sensor = `
   ]);
 `;
 
-test("public host bundle: plugins by name, config modules, whois gate, public client", async () => {
+test("public host bundle: plugins by name, config plugins, whois gate, public client", async () => {
   const dir = mkdtempSync(join(tmpdir(), "hx-public-host-"));
   const base = makeKit();
   const stops: AbortController[] = [];
@@ -68,7 +68,7 @@ test("public host bundle: plugins by name, config modules, whois gate, public cl
     const file = bundle(dir);
     const { publicMain, publicHostCommand } = await import(file) as typeof import("../src/public.ts");
     writeFileSync(join(dir, "weather.ts"), weather);
-    // A module written before the rename still loads through the old specifier.
+    // A plugin written before the rename still loads through the old specifier.
     writeFileSync(join(dir, "legacy.ts"), weather.replace("@hx-exec/sdk", "@hx-exec/sdk").replaceAll("weather", "legacy").replace("/temperature", "/legacy"));
     writeFileSync(join(dir, "legacy.json"), JSON.stringify({ modules: ["./legacy.ts"] }));
     const config = (name: string, body: object) => { writeFileSync(join(dir, name), JSON.stringify(body)); return join(dir, name); };
@@ -98,7 +98,7 @@ test("public host bundle: plugins by name, config modules, whois gate, public cl
     expect(outputs.join("")).toBe(`Host config OK (read-only preset; plugins: ${readOnlyPreset().join(", ")}; 0 local procedures)\n`);
     await expect(publicMain(["host", "--config"], deps)).rejects.toThrow("usage: hx host [--config <file>] [--check-config]");
 
-    // Fresh install: only the config module. disk is compiled in but off.
+    // Fresh install: only the config plugin. disk is compiled in but off.
     const plain = start(config("modules.json", { modules: ["./weather.ts"] }));
     const plainKit = client(await plain.handler);
     try {
@@ -115,7 +115,7 @@ test("public host bundle: plugins by name, config modules, whois gate, public cl
         ({ node: "lab", plugin, version: "public-test", access: officialPlugins[plugin].access, risk: riskOf(officialPlugins[plugin].access), enabled: false, client: plainKit.deps.version })));
     } finally { plainKit.cleanup(); }
 
-    // A local module gets ProcedureError and fail from the host's own SDK: status, error and hint reach the client.
+    // A local plugin gets ProcedureError and fail from the host's own SDK: status, error and hint reach the client.
     writeFileSync(join(dir, "sensor.ts"), sensor);
     const sensorHost = start(config("sensor.json", { modules: ["./sensor.ts"] }));
     const sensorKit = client(await sensorHost.handler);
@@ -125,7 +125,7 @@ test("public host bundle: plugins by name, config modules, whois gate, public cl
       expect(sensorHost.log.some(line => line.startsWith("ERROR"))).toBe(false);
     } finally { sensorKit.cleanup(); }
 
-    // Enabled by name: the real disk module, no host-injected dependencies; the config module still works.
+    // Enabled by name: the real disk plugin, no host-injected dependencies; the config plugin still works.
     const host = start(config("both.json", { plugins: ["disk"], modules: ["./weather.ts"] }));
     const handler = await host.handler;
     const kit = client(handler);
@@ -256,7 +256,7 @@ test("a fresh public host serves the read-only preset", async () => {
   }
 });
 
-test("the disk plugin is the disk module, and loads by file path with nothing injected", async () => {
+test("the disk plugin is the disk plugin, and loads by file path with nothing injected", async () => {
   expect(Object.keys(officialPlugins).sort()).toEqual([...OFFICIAL_PLUGINS].sort());
   for (const [name, plugin] of Object.entries(officialPlugins)) {
     const procedures = plugin.procedures();
@@ -269,8 +269,8 @@ test("the disk plugin is the disk module, and loads by file path with nothing in
   expect(readOnlyPreset()).not.toContain("wake");
   const unused = (): never => { throw new Error("unused"); };
   const strip = (ps: { handler: unknown }[]) => ps.map(({ handler: _, ...p }) => p);
-  const byPath = await import("../modules/disk/index.ts");
-  expect(strip(byPath.procedures)).toEqual(strip(diskModule({ readMounts: unused, statfs: unused, timeout: unused })));
+  const byPath = await import("../plugins/disk/index.ts");
+  expect(strip(byPath.procedures)).toEqual(strip(diskPlugin({ readMounts: unused, statfs: unused, timeout: unused })));
   expect(strip(officialPlugins.disk.procedures())).toEqual(strip(byPath.procedures));
   expect(disabledRoutes([]).get("GET /disk")).toContain('plugin "disk" is not enabled');
   expect(disabledRoutes([...OFFICIAL_PLUGINS]).size).toBe(0);
@@ -282,7 +282,7 @@ test("the disk plugin is the disk module, and loads by file path with nothing in
 test("every official plugin loads by file path with the catalog's schema, whatever its settings", async () => {
   const strip = (ps: { handler: unknown }[]) => ps.map(({ handler: _, ...p }) => p);
   for (const name of OFFICIAL_PLUGINS) {
-    const byPath = await import(`../modules/${name}/index.ts`) as { procedures?: { handler: unknown; module: string }[] };
+    const byPath = await import(`../plugins/${name}/index.ts`) as { procedures?: { handler: unknown; module: string }[] };
     // A plugin without defaults never loads by path: it has only the catalog entry, with explicit settings.
     if ((officialPlugins[name] as CatalogEntry).requiresSettings) { expect(byPath.procedures).toBeUndefined(); continue; }
     expect(strip(byPath.procedures!)).toEqual(strip(officialPlugins[name].procedures()));
@@ -316,8 +316,8 @@ test("every official plugin has a version (lockstep with core until set) and a d
   for (const [name, plugin] of Object.entries(officialPlugins) as [string, CatalogEntry][]) {
     expect(pluginVersion(plugin, "2026.12.14-abc1234")).toBe(plugin.version ?? "2026.12.14-abc1234");
     // `changelog` is the path in the source repository; the file sits beside the plugin in this package.
-    expect(plugin.changelog.endsWith(`/modules/${name}/CHANGELOG.md`)).toBe(true);
-    const text = await Bun.file(join(import.meta.dir, "../modules", name, "CHANGELOG.md")).text();
+    expect(plugin.changelog.endsWith(`/plugins/${name}/CHANGELOG.md`)).toBe(true);
+    const text = await Bun.file(join(import.meta.dir, "../plugins", name, "CHANGELOG.md")).text();
     expect(text.startsWith(`# ${name} plugin changelog\n`)).toBe(true);
     const dates = [...text.matchAll(/^## (\d{4}\.\d{2}\.\d{2})$/gm)].map(m => m[1]!);
     expect(dates.length).toBeGreaterThan(0);

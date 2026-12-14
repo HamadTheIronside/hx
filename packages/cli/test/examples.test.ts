@@ -1,6 +1,6 @@
 // The examples gallery (examples/) stays runnable: every host config passes the public host's config check,
-// every local module loads, every MCP entry parses with hx mcp's flags, every relative link resolves and every
-// `hx` command in the gallery names a served module action with flags it accepts.
+// every local plugin loads, every MCP entry parses with hx mcp's flags, every relative link resolves and every
+// `hx` command in the gallery names a served plugin action with flags it accepts.
 import { afterAll, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -27,8 +27,8 @@ describe("examples gallery", () => {
     expect(loaded.procedures.some((p) => p.operatorOnly)).toBe(false);
   });
 
-  test("local modules load with their read and write procedures", async () => {
-    const loaded = await loadHostConfig(join(EXAMPLES, "hosts/custom-modules.json"), [], { settings });
+  test("local plugins load with their read and write procedures", async () => {
+    const loaded = await loadHostConfig(join(EXAMPLES, "hosts/custom-plugins.json"), [], { settings });
     const local = loaded.procedures.filter((p) => loaded.origins.get(p.module) === "module");
     expect(local.map((p) => `${p.module}.${p.action}:${p.hx.readOnly}`).sort()).toEqual(["motd.set:false", "motd.show:true", "uptime.show:true"]);
   });
@@ -50,12 +50,12 @@ describe("examples gallery", () => {
     expect(links.length).toBeGreaterThan(10);
     for (const link of links) expect(existsSync(resolve(dirname(README), link)), link).toBe(true);
     // Every example file is listed in the gallery.
-    for (const dir of ["hosts", "modules", "mcp"]) for (const file of files(dir)) expect(text).toContain(`(${dir}/${file.split("/").pop()})`);
+    for (const dir of ["hosts", "plugins", "mcp"]) for (const file of files(dir)) expect(text).toContain(`(${dir}/${file.split("/").pop()})`);
   });
 
   test("every hx command in the gallery names a served action and its flags", async () => {
     const official = Object.values(officialPlugins).flatMap((plugin) => plugin.procedures(undefined));
-    const local = (await loadHostConfig(join(EXAMPLES, "hosts/custom-modules.json"), [], { settings })).procedures;
+    const local = (await loadHostConfig(join(EXAMPLES, "hosts/custom-plugins.json"), [], { settings })).procedures;
     const procedures: Procedure[] = [...official, ...local];
     const blocks = [...readFileSync(README, "utf8").matchAll(/```sh\n([\s\S]*?)```/g)].flatMap((m) => m[1]!.split("\n"));
     const commands = blocks.map((line) => line.replace(/#.*$/, "").trim()).filter((line) => /^hx @\S+ [a-z]+ [a-z]+/.test(line));

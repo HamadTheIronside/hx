@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-// Public hx client: one command table, no fleet commands or names. Module commands come from the hosts.
+// Public hx client: one command table, no fleet commands or names. Plugin commands come from the hosts.
 import { readFile } from "node:fs/promises";
 import { parseTop, type Top } from "./args.ts";
 import { jsonValue } from "./call-result.ts";
@@ -21,7 +21,7 @@ import type { Deps } from "./types.ts";
 
 export { publicHostCommand };
 import { complete, completionScript } from "./public/completion.ts";
-import { listCommands, runModule } from "./public/dispatch.ts";
+import { listCommands, runPlugin } from "./public/dispatch.ts";
 import { healthRollup } from "./public/health.ts";
 import { expand, SHORTHAND_USAGE } from "./public/shorthands.ts";
 import { specsDiff } from "./public/specs-diff.ts";
@@ -58,18 +58,18 @@ const PLUGIN_DETAILS = () => `  list     every official plugin in this build, it
 `;
 
 const HOST_DETAILS = (deps: Deps) => `  config   without --config: ${hostConfigPath(deps)} for you, ${SYSTEM_HOST_CONFIG} for root and the installed service;
-           no file serves the read-only plugins. --check-config validates a file and loads its modules without serving
+           no file serves the read-only plugins. --check-config validates a file and loads your plugins without serving
   keys     schemaVersion: ${HOST_CONFIG_SCHEMA}; plugins: names from hx plugin list; settings: per plugin, see hx plugin show <name>;
-           modules: local TypeScript files, relative to the config; allowedLogins: "<login>" or "tag:<name>" -> read|write
+           modules: your own plugins (local TypeScript files, relative to the config); allowedLogins: "<login>" or "tag:<name>" -> read|write
            (default: only this node's own user); operator: {"user", "home"}, the account operator-only procedures run
            as (the host must run as root or as that account: hx host install --user root)
-  modules  a file exporting procedures built with @hx-exec/sdk (npm i -D @hx-exec/sdk for types; the host supplies it).
-           Modules run with the host's privileges, unsandboxed: load only code you trust
+  modules  each file is one of your plugins: it exports procedures built with @hx-exec/sdk (npm i -D @hx-exec/sdk for types; the host supplies it).
+           Your plugins run with the host's privileges, unsandboxed: load only code you trust
   install  runs the host at boot with systemd (needs root); --dry-run prints the unit and commands first;
            --user picks the account it runs as; status exits 0 when enabled and active.
            sudo may not find a per-user hx (run sudo "$(command -v hx)"), and that account must be able to read hx,
-           the config and the modules: keep them out of a private home, or pick --user
-  apply    restart the host after changing its config or a module
+           the config and your plugin files: keep them out of a private home, or pick --user
+  apply    restart the host after changing its config or a plugin file
 `;
 
 const INIT_DETAILS = () => `  installs Tailscale if missing, enables it at boot, names this device and signs in (opens a browser); uses sudo.
@@ -111,7 +111,7 @@ const commands: Command[] = [
       if (!name) { deps.out(usage()); return 0; }
       const command = commands.find((c) => c.name === name);
       if (command) { commandHelp(command, deps); return 0; }
-      return moduleCommand({ ...top, rest: top.rest.slice(1), globals: { ...top.globals, help: true } }, deps);
+      return dispatchPlugin({ ...top, rest: top.rest.slice(1), globals: { ...top.globals, help: true } }, deps);
     } },
   { name: "version", usage: "hx [@<node>|@all] version [--json]", summary: "this client's version, or the hx host version a node reports", reach: "all",
     run: async (top, deps) => {
@@ -139,7 +139,7 @@ const commands: Command[] = [
       deps.out("hx sends no credentials; hosts identify you through your Tailscale node.\n");
       return 0;
     } },
-  { name: "nodes", usage: "hx [@<node>|@all] nodes [--json]", summary: "tailnet nodes, hx host status, versions and modules", reach: "all",
+  { name: "nodes", usage: "hx [@<node>|@all] nodes [--json]", summary: "tailnet nodes, hx host status, versions and plugins", reach: "all",
     run: async (top, deps) => {
       noExtras(top, "hx [@<node>|@all] nodes [--json]");
       const report = nodeReport(await discover(deps, top.selector === "all" ? undefined : top.selector, true));
@@ -204,14 +204,14 @@ const commands: Command[] = [
     } },
   { name: "update", usage: UPDATE_USAGE, summary: "install the newest signed release (opt-in automatic updates: update in the config file)", reach: "local",
     run: async (top, deps) => updateCommand(top, deps) },
-  { name: "host", usage: HOST_USAGE, summary: "serve this machine's plugins and modules to your tailnet devices (Linux); install runs it at boot", reach: "local",
+  { name: "host", usage: HOST_USAGE, summary: "serve this machine's plugins to your tailnet devices (Linux); install runs it at boot", reach: "local",
     details: HOST_DETAILS,
     // Parsed from raw argv in publicMain: host flags are not client globals.
     run: () => { throw new HxError(`usage: ${HOST_USAGE}`, 2); } },
-  { name: "mcp", usage: MCP_USAGE, summary: "serve nodes, disk and module tools over MCP stdio (filters: --read-only, --plugin; run only with --allow-run; secrets writes only with --allow-secrets-writes)", reach: "local",
+  { name: "mcp", usage: MCP_USAGE, summary: "serve nodes, disk and plugin tools over MCP stdio (filters: --read-only, --plugin; run only with --allow-run; secrets writes only with --allow-secrets-writes)", reach: "local",
     details: (deps) => MCP_HELP + `config: ${configPath(deps)}\n`,
     run: async (top, deps) => {
-      // --read-only: no write tool, no run, no secrets writes; --plugin / --exclude-plugin: which modules (and the disk
+      // --read-only: no write tool, no run, no secrets writes; --plugin / --exclude-plugin: which plugins (and the disk
       // builtin) are served. nodes is always served. Filters also hold when a client calls an unlisted tool by name.
       if (top.passthrough || top.globals.json || top.globals.yes || top.globals.full || top.globals.maxBytes !== undefined) throw new HxError(`usage: ${MCP_USAGE}`, 2);
       const flags = parseMcpFlags(top.rest.slice(1));
@@ -291,8 +291,8 @@ export function usage(): string {
 
 usage:
   hx <command> [...]                        a built-in command (below)
-  hx [@<node>|@all] <module> <action> [...] run a module action a host serves (no @: the one node serving it)
-  hx [@<node>] <module>                     list a module's actions
+  hx [@<node>|@all] <plugin> <action> [...] run a plugin action a host serves (no @: the one node serving it)
+  hx [@<node>] <plugin>                     list a plugin's actions
   hx @<node>                                list everything a node serves
   hx @<node> version|auth|nodes             probe a node; nothing runs on it
 
@@ -305,16 +305,16 @@ ${SHORTHAND_USAGE.map((line) => `  ${line}`).join("\n")}
 options: --json  --full  --yes (confirm changes)  --help  --max-bytes N (run)
 ssh, run, cp and sync log in as the user from ${"`"}login${"`"} / ${"`"}logins${"`"} in the config file, else as you.
 
-more: hx help <command> | hx <module> <action> --help | hx plugin show <name> (offline)
+more: hx help <command> | hx <plugin> <action> --help | hx plugin show <name> (offline)
 `;
 }
 
-/** Short forms and client-side views of plugin commands, then plain module dispatch. */
-function moduleCommand(top: Top, deps: Deps): Promise<number> {
+/** Short forms and client-side views of plugin commands, then plain plugin dispatch. */
+function dispatchPlugin(top: Top, deps: Deps): Promise<number> {
   if (top.rest[0] === "health" && top.rest.length === 1 && (!top.selector || top.selector === "all")) return healthRollup(top, deps);
   const { top: expanded, preferSelf } = expand(top);
   if (expanded.rest[0] === "specs" && expanded.rest.includes("--diff")) return specsDiff(expanded, deps);
-  return runModule(expanded, deps, preferSelf);
+  return runPlugin(expanded, deps, preferSelf);
 }
 
 /** Commands that never start a background automatic update. */
@@ -346,7 +346,7 @@ export async function publicMain(argv: string[], deps: Deps): Promise<number> {
   if (top.globals.maxBytes !== undefined && first !== "run") throw new HxError("--max-bytes applies to run only", 2);
   const command = commands.find((c) => c.name === first);
   if (!command || !PASSIVE_SKIP.has(command.name)) await readClientConfig(deps).then((c) => scheduleAutoUpdate(deps, c.update), () => false);
-  if (!command) return moduleCommand(top, deps);
+  if (!command) return dispatchPlugin(top, deps);
   if (top.globals.help && command.name !== "help") {
     commandHelp(command, deps);
     return 0;

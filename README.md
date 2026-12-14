@@ -29,12 +29,12 @@ Then, on each machine signed in to Tailscale as you: `hx host` to serve it, `hx 
 
 ```console
 $ hx nodes
-NODE           ADDRESS     STATUS      VERSION             MODULES
+NODE           ADDRESS     STATUS      VERSION             PLUGINS
 laptop (this)  100.64.0.1  no hx host  -                   -
 nas            100.64.0.2  ok          X.Y.Z               disk
 
 $ hx @nas
-MODULE  ACTION  NODES  SUMMARY
+PLUGIN  ACTION  NODES  SUMMARY
 disk    usage   nas    Filesystems, pools and physical disks of this machine
 
 $ hx @nas disk usage
@@ -44,16 +44,16 @@ $ hx @nas disk usage
 
 Official plugins are compiled into hx and add commands to a host. With no config, a host serves the read-only ones. The [plugin catalog](https://hamadtheironside.github.io/hx/plugins/) lists each one with its commands, risk and how to enable it.
 
-You can also write your own module in TypeScript with [`@hx-exec/sdk`](packages/sdk/). The [examples gallery](packages/cli/examples/) has ready host configs, local modules and MCP client entries. Plugins and modules are not sandboxed.
+You can also write your own plugin in TypeScript with [`@hx-exec/sdk`](packages/sdk/). The [examples gallery](packages/cli/examples/) has ready host configs, local plugins and MCP client entries. No plugin is sandboxed.
 
 ## Links
 
 - [Website](https://hamadtheironside.github.io/hx/), [docs](https://hamadtheironside.github.io/hx/docs/) and [plugin catalog](https://hamadtheironside.github.io/hx/plugins/)
-- [Quickstart](https://hamadtheironside.github.io/hx/docs/quickstart/), [configuration](https://hamadtheironside.github.io/hx/docs/configuration/) and [writing a module](https://hamadtheironside.github.io/hx/docs/writing-a-module/)
+- [Quickstart](https://hamadtheironside.github.io/hx/docs/quickstart/), [configuration](https://hamadtheironside.github.io/hx/docs/configuration/) and [writing a plugin](https://hamadtheironside.github.io/hx/docs/writing-a-plugin/)
 - [Updates](https://hamadtheironside.github.io/hx/docs/updates/) and the [update channel design](docs/update-channel.md)
 - [Trust model](https://hamadtheironside.github.io/hx/security/) and [reporting security issues](SECURITY.md)
 - [Contributing](CONTRIBUTING.md): issues welcome, no SLA. [Releasing](docs/releasing.md)
 
 ## License
 
-[MIT](LICENSE). Your modules are yours, on any terms.
+[MIT](LICENSE). Your plugins are yours, on any terms.

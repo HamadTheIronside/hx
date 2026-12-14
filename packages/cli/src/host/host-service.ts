@@ -1,7 +1,7 @@
 // `hx host install | uninstall | status` in the public build: run `hx host` at boot as a systemd service.
 // The unit runs as a dedicated system user (`hx`) when tailscaled's socket lets any local user ask whois (the
 // gate's only need), else as root. A dedicated install first proves, as that user, that it can run this hx and
-// read the config and its modules (`--check-config`), so a file only you can read fails here, not at boot.
+// read the config and its plugins (`--check-config`), so a file only you can read fails here, not at boot.
 // The unit is `WantedBy=multi-user.target` and enabled, so it comes back after a reboot. Install refuses to
 // replace a unit it did not write (the fleet's `hx init` writes the same name).
 import { readFile, stat } from "node:fs/promises";
@@ -96,7 +96,7 @@ PrivateTmp=yes
 ` : "";
   return `${MARKER}
 [Unit]
-Description=hx host: this machine's plugins and modules for your tailnet devices
+Description=hx host: this machine's plugins for your tailnet devices
 After=network-online.target tailscaled.service
 Wants=network-online.target tailscaled.service
 
@@ -193,7 +193,7 @@ async function install(deps: Deps, options: Extract<ServiceOptions, { action: "i
   try { await runAll(deps, probe); }
   catch (error) {
     if (prepare.length) await deps.exec(["userdel", user!]); // the user exists for this host only; nothing was installed
-    throw new HxError(`${(error as Error).message}\n${user} cannot run this hx or read its config and modules; make them readable by ${user} (outside a private home), or pass --user root. Nothing was installed.`, 1);
+    throw new HxError(`${(error as Error).message}\n${user} cannot run this hx or read its config and plugin files; make them readable by ${user} (outside a private home), or pass --user root. Nothing was installed.`, 1);
   }
   await runAll(deps, apply);
   const enabled = (await deps.exec(["systemctl", "is-enabled", `${HOST_SERVICE}.service`])).stdout.trim();

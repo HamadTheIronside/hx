@@ -19,7 +19,7 @@ export function hostConfigPath(deps: Pick<Deps, "env" | "homedir" | "isRoot">): 
 /** The file's own keys; `schemaVersion`, `allowedLogins` and `operator` are kept as written, so a rewrite keeps its version. */
 export interface HostConfigFile { schemaVersion?: number; plugins: string[]; modules?: string[]; settings?: Record<string, unknown>; allowedLogins?: AllowedLogins; operator?: Operator }
 
-/** The file as written (no module is imported); undefined when there is none. */
+/** The file as written (no plugin is imported); undefined when there is none. */
 export async function readHostConfigFile(path: string): Promise<HostConfigFile | undefined> {
   let text: string;
   try { text = await readFile(path, "utf8"); }
@@ -53,7 +53,7 @@ export async function loadPublicConfig(path: string,
 }
 
 /**
- * Validate `next` beside the target (module paths resolve from there), then rename it into place. A rejected
+ * Validate `next` beside the target (plugin paths resolve from there), then rename it into place. A rejected
  * config leaves the old file untouched. Symlinks are refused: whatever manages one owns its content.
  */
 export async function writeHostConfigFile(path: string, next: HostConfigFile, deps: Pick<Deps, "isRoot" | "now">, catalog?: PluginCatalog) {

@@ -1,6 +1,6 @@
 // What `specs --diff` compares: identity and static hardware only. Shared by the dashboard server (which keeps
 // the snapshots) and the public client (which keeps them on this device).
-import { SPECS_SECTIONS, type SpecRow, type Specs, type SpecsSectionName } from "../modules/specs/wire.ts";
+import { SPECS_SECTIONS, type SpecRow, type Specs, type SpecsSectionName } from "../plugins/specs/wire.ts";
 
 export interface SpecChange {
   section: SpecsSectionName;

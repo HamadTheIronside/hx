@@ -1,6 +1,6 @@
 // `hx plugin show <name>`: everything this build knows about an official plugin, without asking a host: what it
 // does, its risk, whether this device's host serves it, how to enable it, the settings it takes, and each command
-// with its flags (from the schemas compiled into this client, the same ones `hx <module> <action> --help` shows).
+// with its flags (from the schemas compiled into this client, the same ones `hx <plugin> <action> --help` shows).
 import { openApiDocument } from "../host/define.ts";
 import { officialPlugins, pluginNames, type PluginCatalog } from "../host/plugins.ts";
 import { riskOf } from "../plugin-list.ts";

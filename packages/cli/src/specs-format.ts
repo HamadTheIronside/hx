@@ -1,5 +1,5 @@
 import { siteStamp } from './format';
-import { SPECS_SECTIONS, type Specs, type SpecRow, type SpecValue } from '../modules/specs/wire';
+import { SPECS_SECTIONS, type Specs, type SpecRow, type SpecValue } from '../plugins/specs/wire';
 
 export type Report = { nodes: { node: string; error?: string; inventory?: Specs; baselineAt?: number;
   changes?: (Pick<SpecRow, 'id' | 'kind'> & { section: string; change: string; before?: SpecRow['values']; after?: SpecRow['values'] })[] }[] };

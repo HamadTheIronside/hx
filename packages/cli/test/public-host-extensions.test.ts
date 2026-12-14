@@ -1,4 +1,4 @@
-// What the public host gives trusted local modules beyond procedures: an operator account for operator-only
+// What the public host gives trusted local plugins beyond procedures: an operator account for operator-only
 // procedures, raw routes, per-route timeout and body limits, and background work stopped on shutdown.
 import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -52,7 +52,7 @@ function startPublic(configFile: string, deps: Partial<Deps> = {}) {
   return { send, state, log, served, done, stop: () => stop.abort() };
 }
 
-const operatorModule = `
+const operatorPlugin = `
   import { defineModule } from "@hx-exec/sdk";
   export const procedures = defineModule("whoami", [{
     action: "show", summary: "Who runs operator work", method: "GET", path: "/whoami", operatorOnly: true, timeoutSeconds: 240,
@@ -66,7 +66,7 @@ const operatorModule = `
 
 test("an operator-only procedure needs an operator account in the config", async () => {
   const dir = tempDir();
-  file(dir, "whoami.ts", operatorModule);
+  file(dir, "whoami.ts", operatorPlugin);
   const k = kit();
   await expect(publicHostCommand(k.deps, { config: config(dir, { modules: ["./whoami.ts"] }), check: true }))
     .rejects.toThrow(`whoami.show is operator-only; name the account it runs as in "operator"`);
@@ -88,7 +88,7 @@ test("the operator account must exist, not be root, match its home, and the host
 // Runs `id` and `pwd` as this test's own account: the host runs as the operator, so nothing changes identity.
 test.skipIf(process.getuid?.() === 0)("operator work runs as the operator account, for the node owner only, checked fresh on every call", async () => {
   const dir = tempDir();
-  file(dir, "whoami.ts", operatorModule);
+  file(dir, "whoami.ts", operatorPlugin);
   const me = userInfo().username;
   const home = lookupAccount(me)!.home;
   const host = startPublic(config(dir, { schemaVersion: 3, modules: ["./whoami.ts"], operator: { user: me, home }, allowedLogins: { "friend@example.test": "write" } }));
@@ -112,12 +112,12 @@ test.skipIf(process.getuid?.() === 0)("operator work runs as the operator accoun
 
 test("a host whose operator account does not exist refuses to start", async () => {
   const dir = tempDir();
-  file(dir, "whoami.ts", operatorModule);
+  file(dir, "whoami.ts", operatorPlugin);
   const host = startPublic(config(dir, { schemaVersion: 3, modules: ["./whoami.ts"], operator: { user: "hx-no-such-user", home: "/nonexistent" } }));
   await expect(host.done).rejects.toThrow("operator hx-no-such-user: no such account");
 });
 
-const relayModule = `
+const relayPlugin = `
   import { defineModule } from "@hx-exec/sdk";
   export const procedures = defineModule("relay", [{
     action: "status", summary: "Relay status", method: "GET", path: "/relay/status",
@@ -136,7 +136,7 @@ const relayModule = `
 
 test("raw routes: unadvertised, behind procedures, write ceiling only, with their own body limit and timeout", async () => {
   const dir = tempDir();
-  file(dir, "relay.ts", relayModule);
+  file(dir, "relay.ts", relayPlugin);
   const configFile = config(dir, { schemaVersion: 3, modules: ["./relay.ts"], allowedLogins: { "reader@example.test": "read" } });
   const k = kit();
   expect(await publicHostCommand(k.deps, { config: configFile, check: true })).toBe(0);
@@ -179,7 +179,7 @@ test("a body is never held to a limit when no route accepts more than the host's
   expect(await (await app(new Request("http://x/echo", { method: "POST", body: "hi" }))).json()).toEqual({ text: "hi" });
 });
 
-test("module files: routes and start are checked when the config loads", async () => {
+test("plugin files: routes and start are checked when the config loads", async () => {
   const dir = tempDir();
   let n = 0;
   // A fresh file name each time: an imported path is cached for the life of the process.

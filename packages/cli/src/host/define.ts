@@ -52,8 +52,8 @@ export function contractHash(doc: OpenApiDoc): string {
   return new Bun.CryptoHasher("sha256").update(JSON.stringify(doc)).digest("hex").slice(0, 16);
 }
 
-/** The document restricted to the named modules, keeping order (the hash depends on it). */
-export function withModules(doc: OpenApiDoc, modules: ReadonlySet<string>): OpenApiDoc {
+/** The document restricted to the named plugins, keeping order (the hash depends on it). */
+export function withPlugins(doc: OpenApiDoc, modules: ReadonlySet<string>): OpenApiDoc {
   const paths = Object.entries(doc.paths ?? {}).flatMap(([path, item]) => {
     const kept = Object.entries(item).filter(([, op]) => modules.has(String((op as { operationId?: unknown }).operationId).split(".")[0]!));
     return kept.length ? [[path, Object.fromEntries(kept)]] : [];
@@ -61,7 +61,7 @@ export function withModules(doc: OpenApiDoc, modules: ReadonlySet<string>): Open
   return { ...doc, paths: Object.fromEntries(paths) };
 }
 
-/** One module's share of a host document, independent of the node name and of the other modules. */
-export function moduleHash(doc: OpenApiDoc, module: string): string {
-  return new Bun.CryptoHasher("sha256").update(JSON.stringify(withModules(doc, new Set([module])).paths)).digest("hex").slice(0, 16);
+/** One plugin's share of a host document, independent of the node name and of the other plugins. */
+export function pluginHash(doc: OpenApiDoc, module: string): string {
+  return new Bun.CryptoHasher("sha256").update(JSON.stringify(withPlugins(doc, new Set([module])).paths)).digest("hex").slice(0, 16);
 }

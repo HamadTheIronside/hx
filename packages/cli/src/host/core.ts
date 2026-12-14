@@ -3,7 +3,7 @@
 // LAN or any other interface can reach it). Fleet-only routes live in serve.ts; nothing here knows the site.
 import { isProcedureError, type Procedure, type Route } from "@hx-exec/sdk";
 import { HX_CONTRACT_GENERATION } from "../../../contract/src/generation.ts";
-import { contractHash, moduleHash, openApiDocument, WELL_KNOWN } from "./define.ts";
+import { contractHash, pluginHash, openApiDocument, WELL_KNOWN } from "./define.ts";
 import type { Ceiling } from "./gate.ts";
 import { tailscaleIPv4, type LocalApi } from "./localapi.ts";
 
@@ -26,9 +26,9 @@ export interface HostIO {
   log: (line: string) => void;
 }
 
-/** Where a module comes from: compiled into this build, an official plugin enabled by name, or a local file. */
-export type ModuleOrigin = "builtin" | "plugin" | "module";
-export interface ModuleEntry { name: string; origin: ModuleOrigin; hash: string }
+/** Where a plugin comes from: compiled into this build, an official plugin enabled by name, or a local file. */
+export type PluginOrigin = "builtin" | "plugin" | "module";
+export interface PluginEntry { name: string; origin: PluginOrigin; hash: string }
 
 export const json = (status: number, body: unknown) => Response.json(body, { status });
 
@@ -100,8 +100,8 @@ export interface CoreOptions {
   node: string;
   version: string;
   procedures: Procedure[];
-  /** Module name -> origin; unlisted modules are builtin. */
-  origins?: ReadonlyMap<string, ModuleOrigin>;
+  /** Plugin name -> origin; unlisted plugins are builtin. */
+  origins?: ReadonlyMap<string, PluginOrigin>;
   /** The official plugins compiled into this build, with versions and whether they are enabled. */
   plugins?: readonly { name: string; version: string; access: string; enabled: boolean }[];
   /** `METHOD /path` of a route that exists but is switched off -> what to tell the caller. */
@@ -119,7 +119,7 @@ export interface CoreOptions {
 export function hostCore(opts: CoreOptions) {
   const doc = openApiDocument(opts.procedures, opts.node);
   const names = [...new Set(opts.procedures.filter(p => !(p as { transportOnly?: boolean }).transportOnly).map(p => p.module))];
-  const modules: ModuleEntry[] = names.map(name => ({ name, origin: opts.origins?.get(name) ?? "builtin", hash: moduleHash(doc, name) }));
+  const modules: PluginEntry[] = names.map(name => ({ name, origin: opts.origins?.get(name) ?? "builtin", hash: pluginHash(doc, name) }));
   const wellKnown = { node: opts.node, version: opts.version, contractGeneration: HX_CONTRACT_GENERATION, contractHash: contractHash(doc),
     openapi: `${WELL_KNOWN}/openapi.json`, modules, ...(opts.plugins ? { plugins: opts.plugins } : {}) };
   const routes = new Map(opts.procedures.map((p) => [`${p.method} ${p.path}`, p]));

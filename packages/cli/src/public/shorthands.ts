@@ -1,4 +1,4 @@
-// Short forms of official plugin commands. Syntax only: the result goes to the normal module dispatch, so the
+// Short forms of official plugin commands. Syntax only: the result goes to the normal plugin dispatch, so the
 // host's schema still validates every flag and a write still asks for confirmation.
 import type { Top } from "../args.ts";
 import { logsArgs, svcArgs } from "../shorthand.ts";
