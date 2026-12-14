@@ -17,7 +17,7 @@ $ hx @nas rootfs usage
 
 ## Status
 
-**Pre-release. You can't install hx from this repository yet.** It holds documentation and the license. The source, the SDK package and an installer are not published here.
+**Pre-release. You can't install hx from this repository yet.** It holds documentation, the license and the [SDK source](packages/sdk/). The client, the host and an installer are not published here.
 
 | | What it does today |
 | --- | --- |
@@ -38,7 +38,7 @@ hx @nas rootfs usage        # call one command
 
 ## Write a module
 
-A module is a TypeScript file that exports `procedures`. This one reports disk space, in the style of the built-in `disk.usage` reference module.
+A module is a TypeScript file that exports `procedures`, typed by [`@hx/sdk`](packages/sdk/). This one reports disk space, in the style of the built-in `disk.usage` reference module.
 
 ```ts
 // rootfs.ts
@@ -88,7 +88,7 @@ hx is [MIT](LICENSE) licensed: the CLI, the host, `@hx/sdk` and this documentati
 
 Not shipped yet, in no promised order and with no dates.
 
-- Publish the core and `@hx/sdk` source.
+- Publish the core source.
 - A checksum-verified installer with a pinned Bun.
 - Hosting from a public build.
 - A stable module API.

@@ -1,0 +1,26 @@
+# @hx/sdk
+
+Dependency-free TypeScript package for hx host modules. Licensed under
+[MIT](LICENSE). It is pre-release and not published to a package registry.
+
+```ts
+import { defineModule } from "@hx/sdk";
+
+export const procedures = defineModule("weather", [{
+  action: "reading", summary: "Read the temperature", method: "GET", path: "/temperature",
+  hx: { readOnly: true, scope: "read" },
+  response: { type: "object", properties: { degrees: { type: "number" } } },
+  handler: async () => ({ degrees: 21 }),
+}]);
+```
+
+Pass the returned procedures to the host registry. For one procedure with an
+explicit `module` field, use `defineProcedure`. The host validates operation IDs
+and routes when registering procedures. Handlers must validate their inputs.
+
+`Procedure` describes a route and its handler. `ProcedureContext` supplies the
+request, URL, node, peer and count of other active writes via `otherWrites()`.
+`HxExtension` describes operation metadata and `Schema` holds plain JSON Schema.
+
+See [Writing a module](../../docs/writing-a-module.md) for the fields, the loading
+rules and how to keep a module testable.
