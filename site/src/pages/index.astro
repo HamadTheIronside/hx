@@ -27,7 +27,7 @@ hx @all disk usage --json`,
   {
     label: 'MCP',
     who: 'For your agents',
-    body: '<code>hx mcp</code> serves each host command as a tool over stdio. Writes need <code>confirm: true</code>, and <code>--read-only</code> serves reads only.',
+    body: '<code>hx mcp</code> serves each host command as a tool over stdio. Writes need <code>confirm: true</code>, and <code>--read-only</code> serves reads only. Remote shell access stays off unless you pass <code>--allow-run</code>.',
     code: `{"mcpServers": {"hx": {
   "command": "hx",
   "args": ["mcp", "--read-only"]
@@ -46,18 +46,16 @@ curl nas:7710/disk`,
 
 const readOnly = plugins.filter((p) => p.defaultOn).length;
 
-const features: { title: string; body: string; code: string; wide?: boolean }[] = [
+const features: { title: string; body: string; code: string }[] = [
   {
     title: 'Discovery',
-    body: 'A host publishes its commands as an OpenAPI document. The client reads it, so a new command shows up without rebuilding the client. Output is readable by default, JSON with --json.',
+    body: 'A host publishes its commands as an OpenAPI document. The client reads it, so a new command shows up without rebuilding the client.',
     code: 'GET /.well-known/hx',
-    wide: true,
   },
   {
     title: `${plugins.length} official plugins`,
-    body: `Compiled into hx. A host serves the ones its config names, or the ${readOnly} read-only ones without a config. Services, containers, timers, journals and power stay off until you name them, and act only on what you list.`,
+    body: `Compiled into hx. Without a config a host serves the ${readOnly} read-only ones. Services, containers, timers, journals and power stay off until you name them.`,
     code: 'hx plugin enable svc',
-    wide: true,
   },
   {
     title: 'SDK modules',
@@ -93,12 +91,6 @@ const features: { title: string; body: string; code: string; wide?: boolean }[] 
     title: 'Shell and files',
     body: 'Set up a device, open a session, run a command on every node, and copy or sync files over Tailscale SSH, never as root unless you ask.',
     code: 'hx @all run -- uptime',
-    wide: true,
-  },
-  {
-    title: 'MCP',
-    body: 'Node status and module commands, served to agents over MCP stdio. Read-only and per-plugin filters; remote shell access stays off unless you start it with --allow-run.',
-    code: 'hx mcp',
   },
 ];
 ---
@@ -181,7 +173,7 @@ const features: { title: string; body: string; code: string; wide?: boolean }[] 
     <h2 id="features">Features</h2>
     <ul class="cards">
       {features.map((f) => (
-        <li class:list={['card', { wide: f.wide }]}>
+        <li class="card">
           <h3>{f.title}</h3>
           <p>{f.body}</p>
           <code>{f.code}</code>
