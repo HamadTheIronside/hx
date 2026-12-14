@@ -449,3 +449,38 @@ describe("release-sign next: sequence and keyring come from the live channel", (
     await expect(nextRelease(BASE, "stable", "0.3.0", V1, async () => new Response("down", { status: 503 }))).rejects.toThrow("HTTP 503");
   });
 });
+
+describe("the boot service after an update", () => {
+  async function updated(program: (execPath: string) => string) {
+    const s = setup();
+    const exec = s.k.deps.exec;
+    s.k.deps.exec = async (argv, opts) => argv[0] !== "systemctl" ? exec(argv, opts)
+      : { code: 0, stdout: argv[1] === "cat" ? `[Service]\nExecStart=${program(s.k.deps.execPath)} host\n` : "", stderr: "" };
+    publish(s.ch, { version: "0.2.0", sequence: 2 });
+    expect((await s.update()).code).toBe(0);
+    return s;
+  }
+
+  test("restarts when it runs the replaced executable", async () => {
+    const s = await updated((execPath) => execPath);
+    expect(s.k.spawned).toEqual([["sudo", "systemctl", "restart", "hx-host"]]);
+    expect(await rollback({ ...s.k.deps, version: "0.2.0" })).toBe(0);
+    expect(s.k.spawned).toHaveLength(2);
+  });
+
+  test("is left alone when it runs another hx", async () => {
+    const s = await updated(() => "/usr/local/bin/hx");
+    expect(s.k.spawned).toEqual([]);
+    expect(s.k.out()).toContain("hx-host runs /usr/local/bin/hx, not this hx; not restarted");
+  });
+
+  test("the install --auto-update timer needs no update.auto, but keeps the check interval", async () => {
+    const due = setup();
+    await publicMain(["__auto-update", "--timer"], due.k.deps).catch(() => {});
+    expect((await readChannelState(due.k.deps)).checkedAt).toBe(NOW);
+    const recent = setup({ state: { checkedAt: NOW - 3600_000 } });
+    expect(await publicMain(["__auto-update", "--timer"], recent.k.deps)).toBe(0);
+    expect((await readChannelState(recent.k.deps)).checkedAt).toBe(NOW - 3600_000);
+    expect(recent.ch.hits).toEqual([]);
+  });
+});

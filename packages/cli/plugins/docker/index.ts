@@ -361,12 +361,8 @@ export function dockerPlugin(deps: DockerDeps, settings?: unknown) {
       throw error;
     }
   };
-  const one = (url: URL, key: string) => {
-    const values = url.searchParams.getAll(key);
-    return values.length > 1 ? fail(400, `Repeated ${key}`) : values[0];
-  };
   const containerId = (url: URL) => {
-    const id = one(url, "id");
+    const id = url.searchParams.get("id") ?? undefined;
     return id !== undefined && CONTAINER.test(id) ? id : fail(400, "Invalid container name or ID");
   };
 
@@ -378,7 +374,7 @@ export function dockerPlugin(deps: DockerDeps, settings?: unknown) {
     { action: "logs", method: "GET", path: "/docker/logs", summary: "Tail of a container log, credentials redacted", hx: read,
       query: { id: container, tail: { ...string, pattern: "^[0-9]{1,4}$" } }, requiredQuery: ["id"],
       response: { type: "object", properties: { lines: { type: "array", items: string } } },
-      handler: ({ url, request }) => answer(() => logs(containerId(url), one(url, "tail"), request.signal)) },
+      handler: ({ url, request }) => answer(() => logs(containerId(url), url.searchParams.get("tail") ?? undefined, request.signal)) },
     { action: "action", method: "POST", path: "/docker/action", summary: "Start, stop or restart a container in this host's allowlist", hx: change,
       body: { type: "object", properties: { id: container, action: { type: "string", enum: [...DOCKER_ACTIONS] }, confirm: { type: "boolean" } }, required: ["id", "action"] },
       response: { type: "object", properties: { ok: { type: "boolean" }, id: string, name: string, action: string, changed: { type: "boolean" }, state: string, health: string } },

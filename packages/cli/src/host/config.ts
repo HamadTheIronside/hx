@@ -1,4 +1,5 @@
-import { defineModule, defineProcedure, fail, isProcedureError, ProcedureError, type PluginStart, type Procedure, type Route } from "@hx-exec/sdk";
+import * as sdk from "@hx-exec/sdk";
+import type { PluginStart, Procedure, Route } from "@hx-exec/sdk";
 import { readFile, stat } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { HxError } from "../discovery.ts";
@@ -53,7 +54,7 @@ function provideSdk() {
   if (sdkRegistered) return;
   Bun.plugin({ name: "hx-sdk", setup(build) {
     for (const specifier of SDK_SPECIFIERS) {
-      build.module(specifier, () => ({ loader: "object", exports: { defineModule, defineProcedure, ProcedureError, fail, isProcedureError } }));
+      build.module(specifier, () => ({ loader: "object", exports: { ...sdk } }));
     }
   } });
   sdkRegistered = true;

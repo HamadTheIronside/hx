@@ -189,18 +189,14 @@ export function svcPlugin(deps: SvcDeps, settings?: unknown) {
       throw error;
     }
   };
-  const one = (url: URL, key: string) => {
-    const values = url.searchParams.getAll(key);
-    return values.length > 1 ? fail(400, `Repeated ${key}`) : values[0];
-  };
 
   return defineModule("svc", [
     { action: "list", method: "GET", path: "/svc", summary: "List systemd services loaded by the manager", hx: read,
       query: { pattern }, response: { type: "array", items: status },
-      handler: ({ url, request }) => answer(() => list(one(url, "pattern"), request.signal)) },
+      handler: ({ url, request }) => answer(() => list(url.searchParams.get("pattern") ?? undefined, request.signal)) },
     { action: "status", method: "GET", path: "/svc/status", summary: "Get the state of a systemd unit", hx: read,
       query: { unit }, requiredQuery: ["unit"], response: status,
-      handler: ({ url, request }) => answer(async () => (await show(unitName(one(url, "unit")), request.signal)).status) },
+      handler: ({ url, request }) => answer(async () => (await show(unitName(url.searchParams.get("unit") ?? undefined), request.signal)).status) },
     ...(["start", "stop", "restart"] as const).map((action) => ({
       action, method: "POST" as const, path: `/svc/${action}`, summary: `${action[0]!.toUpperCase()}${action.slice(1)} a systemd unit`, hx: actions,
       body: { type: "object", properties: { unit, confirm: { type: "boolean" } }, required: ["unit"] },

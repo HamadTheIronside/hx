@@ -34,8 +34,11 @@ const stub = (procedures: Procedure[], handler: (p: Procedure, url: URL) => unkn
 function fleet(serve: Partial<Record<Node, Procedure[]>>) {
   const hits: string[] = [];
   const offline = new Set<Node>();
+  /** Discovery answers, then the plugin request itself fails. */
+  const dropped = new Set<Node>();
   const kit: Kit = makeKit({
     status: tsStatus([{ name: "lab", self: true, ip: "100.64.0.1" }, { name: "shed", ip: "100.64.0.2" }]),
+    env: { HX_UPDATE_URL: "https://updates.example.test" },
     exec: (argv) => argv[0] === "logger" ? { code: 0, stdout: "", stderr: "" } : undefined,
   });
   cleanups.push(kit.cleanup);
@@ -46,6 +49,7 @@ function fleet(serve: Partial<Record<Node, Procedure[]>>) {
     const { hostname, pathname, search } = new URL(url);
     const node = NODES[hostname as keyof typeof NODES];
     if (offline.has(node)) throw new Error("connection refused");
+    if (dropped.has(node) && !pathname.startsWith("/.well-known")) throw new Error("connection reset");
     if (!pathname.startsWith("/.well-known")) hits.push(`${node} ${init?.method ?? "GET"} ${pathname}${search}`);
     return apps[hostname]!(new Request(url, init));
   };
@@ -54,7 +58,7 @@ function fleet(serve: Partial<Record<Node, Procedure[]>>) {
     const code = await publicMain(argv, kit.deps);
     return { code, out: kit.out().slice(out), err: kit.err().slice(err) };
   };
-  return { kit, hits, offline, run };
+  return { kit, hits, offline, dropped, run };
 }
 
 test("logs, svc, disk and audit short forms reach the plugin's own routes", async () => {
@@ -120,7 +124,86 @@ test("a node that served health and no longer answers is unknown; one that never
   expect(only.code).toBe(0);
   expect(only.out).toContain("(1 of 2 nodes checked)");
   expect(only.out).toMatch(/shed +skipped +no health plugin/);
-  await expect(fleet({}).run("health")).rejects.toThrow("no node serves health");
+  const none = await fleet({}).run("health");
+  expect(none.code).toBe(1);
+  expect(none.out).toContain("Health: warn (0 of 2 nodes checked)");
+  expect(none.out).toContain("no node serves health");
+  expect(none.out).toContain("fix: on a node: hx plugin enable health");
+});
+
+test("hx health takes a subset, and a named node that cannot answer is unknown even if never seen", async () => {
+  const f = fleet({ lab: checks("ok"), shed: checks("fail") });
+  expect((await f.run("@lab,lab", "health")).out).toContain("(1 of 1 nodes checked)");
+  await expect(f.run("@lab,typo", "health")).rejects.toThrow("unknown node @typo");
+  f.offline.add("shed");
+  const named = await f.run("@lab,shed", "health");
+  expect(named.code).toBe(1);
+  expect(named.out).toMatch(/shed +unknown +no hx host/);
+});
+
+const services = stub(svc, () => ({ ok: true }));
+const served = { ok: true, status: 200, data: { ok: true } };
+
+test("a failed read on one @all node keeps the other nodes' results", async () => {
+  const f = fleet({ lab: services, shed: services });
+  f.dropped.add("shed");
+  const json = await f.run("@all", "svc", "status", "nginx", "--json");
+  expect(json.code).toBe(1);
+  expect(JSON.parse(json.out)).toEqual({ lab: served,
+    shed: { ok: false, status: 0, error: expect.stringContaining("connection to @shed dropped") } });
+  const text = await f.run("@all", "svc", "status", "nginx");
+  expect(text.out).toContain("@lab");
+  expect(text.out).toContain("@shed  error: the connection to @shed dropped");
+  await expect(f.run("@shed", "svc", "status", "nginx")).rejects.toThrow("connection to @shed dropped");
+});
+
+test("@all lists every node, and fails only for one that served the plugin before", async () => {
+  const f = fleet({ lab: services, shed: services });
+  f.offline.add("shed");
+  const unseen = await f.run("@all", "svc", "status", "nginx", "--json");
+  expect(unseen.code).toBe(0);
+  expect(JSON.parse(unseen.out)).toEqual({ lab: served, shed: { ok: false, status: 0, error: "no hx host", skipped: true } });
+  expect(unseen.err).toBe("hx: @shed: no hx host, skipped\n");
+
+  f.offline.delete("shed");
+  expect((await f.run("@all", "svc", "status", "nginx")).code).toBe(0);
+  f.offline.add("shed");
+  const gone = await f.run("@all", "svc", "status", "nginx", "--json");
+  expect(gone.code).toBe(1);
+  expect(JSON.parse(gone.out)).toEqual({ lab: served, shed: { ok: false, status: 0, error: "no hx host" } });
+  const text = await f.run("@all", "svc", "status", "nginx");
+  expect(text.out).toContain("@shed  error: no hx host");
+  expect(text.err).toBe("");
+
+  f.hits.length = 0;
+  expect((await f.run("@all", "svc", "restart", "nginx", "--yes")).code).toBe(1);
+  expect(f.hits).toEqual(["lab POST /svc/restart"]);
+});
+
+test("@all reports the only serving node when it is down instead of calling the plugin unknown", async () => {
+  const f = fleet({ shed: services });
+  expect((await f.run("@all", "svc", "status", "nginx")).code).toBe(0);
+  f.offline.add("shed");
+  const gone = await f.run("@all", "svc", "status", "nginx", "--json");
+  expect(gone.code).toBe(1);
+  expect(JSON.parse(gone.out)).toEqual({ shed: { ok: false, status: 0, error: "no hx host" } });
+});
+
+test("@all streams and specs --diff also fail for a node that served the plugin and is gone", async () => {
+  const stubs = [
+    ...stub(logs, () => new Response("data: {}\n\n", { headers: { "content-type": "text/event-stream" } })),
+    ...stub(specs, () => inventory(1024)),
+  ];
+  const f = fleet({ lab: stubs, shed: stubs });
+  expect((await f.run("@all", "specs", "--diff")).code).toBe(0);
+  expect((await f.run("@all", "logs", "nginx", "-f")).code).toBe(0);
+  f.offline.add("shed");
+  const followed = await f.run("@all", "logs", "nginx", "-f");
+  expect(followed.code).toBe(1);
+  expect(followed.err).toContain("hx: @shed: no hx host\n");
+  const diff = await f.run("@all", "specs", "--diff", "--json");
+  expect(diff.code).toBe(1);
+  expect(JSON.parse(diff.out).nodes).toMatchObject([{ node: "lab" }, { node: "shed", error: "no hx host" }]);
 });
 
 const inventory = (ram: number, cpu = "A100"): Specs => ({ node: "lab", collectedAt: 1_700_000_000_000 + ram, sections: {

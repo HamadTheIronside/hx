@@ -112,9 +112,11 @@ export const officialPlugins: OfficialCatalog = {
     changelog: "apps/hx/cli/plugins/specs/CHANGELOG.md", procedures: settings => (specsSettings(settings), specsPlugin(realSpecsDeps())) },
   gpu: { summary: "GPU cards: model, driver, utilization, memory, temperature, power and NVIDIA processes", access: "read",
     changelog: "apps/hx/cli/plugins/gpu/CHANGELOG.md", procedures: settings => (gpuSettings(settings), gpuPlugin(realGpuDeps())) },
-  health: { summary: "Health checks: load, memory, swap, filesystems, failed units, clock sync, reboot", access: "read",
+  health: { summary: "Health checks: load, CPU temperature, memory, swap, filesystems, failed units, clock sync, reboot", access: "read",
     settings: {
       loadPerCpuWarn: "1-minute load average per CPU that warns (default 2)",
+      cpuTempWarnC: "CPU temperature in °C that warns (default 85)",
+      cpuTempFailC: "CPU temperature in °C that fails (default 95)",
       memoryAvailableWarnPct: "available memory % below which it warns (default 10)",
       diskWarnPct: "filesystem use % that warns (default 90)",
       diskFailPct: "filesystem use % that fails (default 97)",

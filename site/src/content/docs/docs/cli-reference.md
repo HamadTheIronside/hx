@@ -20,6 +20,8 @@ Plugin commands come from the hosts, not from the client.
 | `hx @all <plugin> <action>` | Calls it on every node that serves it, in parallel. |
 | `hx <plugin> <action> --help` | Describes it without calling it. |
 
+Wherever `@all` works, use `@a,b` for two named hosts or `@tag:server` for hosts with that Tailscale tag. For example, `hx @a,b version` reports both host versions.
+
 Command flags come from the host, such as `--all` for `disk usage`. A command that changes state asks first on a terminal, and needs `--yes` without one. Streaming commands print one event per line until the host closes the stream or you press Ctrl-C. A secret value is read from a hidden prompt or stdin, never a flag, and secret commands never run on `@all`.
 
 The official commands are listed in the [plugin reference](/hx/docs/plugin-reference/).
@@ -45,7 +47,7 @@ The official commands are listed in the [plugin reference](/hx/docs/plugin-refer
 | `hx host [--config <file>] [--check-config]` | Serves this machine. Linux only. See [Host setup](/hx/docs/host-setup/). |
 | `hx host install\|uninstall\|status` | Runs the host at boot with systemd. |
 | `hx update [--dry-run] [--rollback] [--status] [--auto]` | [Signed updates](/hx/docs/updates/) from this project's GitHub Releases. |
-| `hx [@all] health [--json]` | One verdict over every node serving `health`: exit 0 ok, 1 warn, 2 fail. A node that answered before and now doesn't is `unknown`. |
+| `hx [@all] health [--json]` | Checks this device and suggests fixes for setup problems. Combines results from every node serving `health`: exit 0 ok, 1 warn, 2 fail. A node that answered before and now doesn't is `unknown`. |
 | `hx [@<node>\|@all] specs --diff [--section <name>]` | What hardware changed since your previous `--diff`, from a snapshot kept on this device (no serials, MACs or sensor readings). |
 | `hx mcp [--allow-run]` | Serves tools to agents over MCP stdio. |
 

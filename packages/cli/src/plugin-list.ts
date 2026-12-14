@@ -56,7 +56,7 @@ export async function pluginCommand(args: { selector?: string; rest: string[]; j
     return 0;
   }
   const client = new Map(installed.map(p => [p.plugin, p.version]));
-  const nodes = await discover(deps, args.selector === "all" ? undefined : args.selector, args.direct);
+  const nodes = await discover(deps, args.selector, args.direct);
   const rows = nodes.flatMap(info => nodePlugins(info, client));
   if (args.json) { deps.out(JSON.stringify(rows) + "\n"); return 0; }
   const listed = rows.filter((row): row is NodePlugin => !("status" in row));

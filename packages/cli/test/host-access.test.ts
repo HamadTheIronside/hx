@@ -8,7 +8,7 @@ import { createCoreApp, type HostFetch, type HostIO } from "../src/host/core.ts"
 import { HOST_CONFIG_SCHEMA, migrateHostConfig } from "../src/host/config-schema.ts";
 import { loadHostConfig } from "../src/host/config.ts";
 import { createGate, type AllowedLogins } from "../src/host/gate.ts";
-import { hostService, hostUnit, MARKER, parseUnit, serviceOptions, systemdWord, USER_COMMENT, type ServiceIO } from "../src/host/host-service.ts";
+import { hostService, hostUnit, MARKER, parseUnit, serviceOptions, systemdWord, UPDATE_SERVICE_PATH, UPDATE_TIMER_PATH, USER_COMMENT, type ServiceIO } from "../src/host/host-service.ts";
 import { callerIdentity, selfIdentity, type LocalApi, type LocalStatus, type Whois } from "../src/host/localapi.ts";
 import { publicHostCommand } from "../src/host/public-host.ts";
 import { UNIT_PATH } from "../src/host/service.ts";
@@ -279,7 +279,7 @@ describe("hx host install / uninstall / status", () => {
       }
       throw new Error(`unexpected command: ${argv.join(" ")}`);
     };
-    const io: ServiceIO = { readUnit: async () => files.get(UNIT_PATH), socketMode: async () => o.socket };
+    const io: ServiceIO = { readUnit: async (path = UNIT_PATH) => files.get(path), socketMode: async () => o.socket };
     const reboot = () => { active.clear(); for (const unit of wants) if (wantedBy(files.get(`/etc/systemd/system/${unit}.service`))) active.add(unit); };
     return { files, users, wants, active, runs, exec, io, reboot };
   }
@@ -393,11 +393,42 @@ describe("hx host install / uninstall / status", () => {
     await run(m, ["install"]).done;
     const after = run(m, ["status", "--json"], { isRoot: false });
     expect(await after.done).toBe(0);
-    expect(JSON.parse(after.kit.out())).toEqual({ installed: true, managed: true, user: "hx", exec: `${BIN} host`, enabled: "enabled", active: "active" });
+    expect(JSON.parse(after.kit.out())).toEqual({ installed: true, managed: true, user: "hx", exec: `${BIN} host`, enabled: "enabled", active: "active", autoUpdate: false });
     m.active.clear();
     const stopped = run(m, ["status"], { isRoot: false });
     expect(await stopped.done).toBe(3);
     expect(stopped.kit.out()).toContain("  active   inactive\n");
+  });
+
+  test("--auto-update adds an hourly root timer for signed releases; uninstall removes it", async () => {
+    const m = machine({ socket: 0o666 });
+    const { kit, done } = run(m, ["install", "--auto-update"]);
+    expect(await done).toBe(0);
+    expect(m.files.get(UPDATE_SERVICE_PATH)).toContain(`\nType=oneshot\nEnvironment=XDG_CONFIG_HOME=/etc\nExecStart=${BIN} __auto-update --timer\n`);
+    expect(m.files.get(UPDATE_SERVICE_PATH)).not.toContain("User=");
+    expect(m.files.get(UPDATE_TIMER_PATH)).toContain("\nOnCalendar=hourly\n");
+    expect(m.runs).toContainEqual(["systemctl", "enable", "--now", "hx-host-update.timer"]);
+    expect(kit.out()).toContain("hx-host-update.timer checks for signed releases hourly");
+
+    const status = run(m, ["status", "--json"], { isRoot: false });
+    await status.done;
+    expect(JSON.parse(status.kit.out()).autoUpdate).toBe(true);
+    m.wants.delete("hx-host-update.timer");
+    const disabled = run(m, ["status"], { isRoot: false });
+    await disabled.done;
+    expect(disabled.kit.out()).toContain("  updates  manual (hx update)\n");
+    m.wants.add("hx-host-update.timer");
+
+    await run(m, ["uninstall"]).done;
+    expect([...m.files.keys()]).toEqual([]);
+    expect(m.runs).toContainEqual(["systemctl", "disable", "--now", "hx-host-update.timer"]);
+  });
+
+  test("--auto-update is refused for a build that cannot replace itself, before anything is installed", async () => {
+    const m = machine({ socket: 0o666 });
+    await expect(run(m, ["install", "--auto-update"], { version: "dev" }).done).rejects.toThrow("--auto-update: a development build");
+    expect(m.runs).toEqual([]);
+    expect(m.files.size).toBe(0);
   });
 
   test("the bundle runs through its runtime; a bare runtime is refused; odd paths are quoted for systemd", async () => {
@@ -411,7 +442,7 @@ describe("hx host install / uninstall / status", () => {
   });
 
   test("flags are per action", () => {
-    expect(serviceOptions(["install", "--config", "/a.json", "--dry-run"])).toEqual({ action: "install", config: "/a.json", dryRun: true });
+    expect(serviceOptions(["install", "--config", "/a.json", "--dry-run"])).toEqual({ action: "install", config: "/a.json", autoUpdate: false, dryRun: true });
     for (const args of [["install", "--purge"], ["status", "--dry-run"], ["uninstall", "--config", "/a"], ["restart"], ["install", "--user", "Bad User"]]) {
       expect(() => serviceOptions(args)).toThrow();
     }

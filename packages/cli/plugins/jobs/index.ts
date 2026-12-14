@@ -231,10 +231,6 @@ export function jobsPlugin(deps: JobsDeps, settings?: unknown) {
       throw error;
     }
   };
-  const one = (url: URL, key: string) => {
-    const values = url.searchParams.getAll(key);
-    return values.length > 1 ? fail(400, `Repeated ${key}`) : values[0];
-  };
 
   const string = { type: "string" } as const;
   const at = { type: ["integer", "null"] } as const;
@@ -249,13 +245,13 @@ export function jobsPlugin(deps: JobsDeps, settings?: unknown) {
       hx: { readOnly: true, scope: "read" }, query: { pattern: { ...string, pattern: PATTERN.source } },
       response: { type: "array", items: { type: "object", properties: jobProps } },
       handler: ({ url, request }) => answer(async () => {
-        const pattern = one(url, "pattern");
+        const pattern = url.searchParams.get("pattern") ?? undefined;
         if (pattern !== undefined && !PATTERN.test(pattern)) fail(400, "Invalid timer pattern");
         return (await collect(request.signal, pattern)).map((row) => row.job);
       }) },
     { action: "status", method: "GET", path: "/jobs/status", summary: "Get a systemd timer, its service's state and whether jobs run allows it",
       hx: { readOnly: true, scope: "read" }, query: { timer }, requiredQuery: ["timer"], response: statusSchema,
-      handler: ({ url, request }) => answer(async () => visible(await status(timerName(one(url, "timer")), request.signal))) },
+      handler: ({ url, request }) => answer(async () => visible(await status(timerName(url.searchParams.get("timer") ?? undefined), request.signal))) },
     { action: "run", method: "POST", path: "/jobs/run", summary: "Run an allowlisted timer's oneshot service now (never retried)",
       hx: { readOnly: false, scope: "actions", confirm: true },
       body: { type: "object", properties: { timer, confirm: { type: "boolean" } }, required: ["timer"] },

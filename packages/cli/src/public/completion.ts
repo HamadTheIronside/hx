@@ -3,7 +3,7 @@ import { parseTop } from "../args.ts";
 import { cachedCommands, cachedPeers } from "../command-cache.ts";
 import { generateCompletion } from "../completion-stubs.ts";
 import { OFFICIAL_PLUGINS } from "../plugin-names.ts";
-import { selectPeer } from "../tailnet-inventory.ts";
+import { selectPeers } from "../tailnet-inventory.ts";
 import type { Deps } from "../types.ts";
 
 export const SHELL_NAMES = ["bash", "zsh", "fish"];
@@ -40,8 +40,8 @@ export async function complete(argv: string[], deps: Deps, table: CompletionTabl
     if (current.startsWith("@") && !top.selector) candidates = [...names, "all"].map((n) => "@" + n);
     else {
       let selected = peers;
-      if (top.selector && top.selector !== "all") {
-        try { selected = [selectPeer(peers, top.selector, (p) => p)]; } catch { selected = []; }
+      if (top.selector) {
+        try { selected = selectPeers(peers, top.selector, (p) => p); } catch { selected = []; }
       }
       const modules = (await cachedCommands(deps, selected).catch(() => [])).flatMap(({ data }) => data?.modules ?? []);
       candidates = [...(top.selector ? table.selected : table.local), ...new Set(modules)];

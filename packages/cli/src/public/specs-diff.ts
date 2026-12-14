@@ -9,7 +9,7 @@ import { compareSpecs, snapshotSpecs } from "../specs-diff.ts";
 import { renderSpecs, specsHasErrors, type Report } from "../specs-format.ts";
 import { HxError } from "../tailnet-inventory.ts";
 import type { Deps } from "../types.ts";
-import { callOnce, hostsFor, selectTargets, type Target } from "./dispatch.ts";
+import { callOnce, hostsFor, selectTargets, unreachable, type Target } from "./dispatch.ts";
 
 export const SPECS_DIFF_USAGE = "hx [@<node>|@all] specs --diff [--section <name>] [--json]";
 const MAX_SNAPSHOT_BYTES = 4 * 1024 * 1024;
@@ -68,8 +68,10 @@ export async function specsDiff(top: Top, deps: Deps): Promise<number> {
   if (top.passthrough || top.globals.yes || top.globals.maxBytes !== undefined) throw new HxError(`usage: ${SPECS_DIFF_USAGE}`, 2);
   const { section } = parseArgs(args);
   const nodes = await hostsFor(deps, top.selector);
-  const targets = selectTargets(nodes, "specs", "collect", top.selector, deps, true);
-  const report: Report = { nodes: await Promise.all(targets.map((t) => compareNode(t, section, deps))) };
+  const down = await unreachable(nodes, "specs", "collect", top.selector, deps);
+  const targets = selectTargets(nodes, "specs", "collect", top.selector, deps, true, down);
+  const report: Report = { nodes: [...await Promise.all(targets.map((t) => compareNode(t, section, deps))),
+    ...down.map((d) => ({ node: d.name, error: d.error, ...(d.skipped ? { skipped: true as const } : {}) }))] };
   deps.out((top.globals.json ? jsonValue(report, deps) : renderSpecs(report)!) + "\n");
   return specsHasErrors(report) ? 1 : 0;
 }

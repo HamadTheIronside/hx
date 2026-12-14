@@ -1,7 +1,7 @@
 // CLI-only: Tailscale verifies the peer and OpenSSH owns the terminal and forwarding.
 import { SSH_VALUE_FLAGS } from "./global-syntax.ts";
 import type { Top } from "./args.ts";
-import { HxError, MAC_APP_CLI, selectPeer, tailscaleState } from "./discovery.ts";
+import { HxError, isGroup, MAC_APP_CLI, selectPeer, tailscaleState } from "./discovery.ts";
 import { sshCommandArgs, sshTarget } from "./remote.ts";
 import type { Deps } from "./types.ts";
 
@@ -22,7 +22,7 @@ function parseSsh(top: Top) {
   const args = top.rest.slice(1);
   const node = top.selector ?? args.shift();
   const invalid = () => new HxError(SSH_USAGE, 2);
-  if (!node || node === "all" || node.startsWith("-") || top.passthrough?.length === 0 ||
+  if (!node || isGroup(node) || node.startsWith("-") || top.passthrough?.length === 0 ||
       top.globals.json || top.globals.yes || top.globals.full || top.globals.maxBytes !== undefined) throw invalid();
   let user: string | undefined;
   const forwards: string[] = [];

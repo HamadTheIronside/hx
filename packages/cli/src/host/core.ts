@@ -1,7 +1,7 @@
 // The generic light host, shared by the fleet and public builds: the well-known documents, procedure
 // dispatch, and a listener that follows this node's Tailscale IPv4 address (never 0.0.0.0, so nothing on the
 // LAN or any other interface can reach it). Fleet-only routes live in serve.ts; nothing here knows the site.
-import { isProcedureError, type Procedure, type Route } from "@hx-exec/sdk";
+import { checkRequest, errorResponse, type Procedure, type Route } from "@hx-exec/sdk";
 import { HX_CONTRACT_GENERATION } from "../../../contract/src/generation.ts";
 import { contractHash, pluginHash, openApiDocument, WELL_KNOWN } from "./define.ts";
 import type { Ceiling } from "./gate.ts";
@@ -184,15 +184,13 @@ export function hostCore(opts: CoreOptions) {
       const caller = procedure.hx.access === "secret" && login ? { caller: login } : {};
       return tracked(write, async () => {
         try {
-          const result = await procedure.handler({ url, request, node: opts.node, peer, ...caller, ...(opts.audit ? { audit: opts.audit } : {}),
-            otherWrites: () => activeWrites - n });
+          const result = await procedure.handler(await checkRequest(procedure, { url, request, node: opts.node, peer, ...caller,
+            ...(opts.audit ? { audit: opts.audit } : {}), otherWrites: () => activeWrites - n }));
           after?.(procedure, result);
           return result instanceof Response ? result : json(200, result);
         } catch (e) {
-          if (isProcedureError(e)) {
-            const status = Number.isInteger(e.status) && e.status >= 400 && e.status <= 599 ? e.status : 500;
-            return json(status, { error: e.message, ...(typeof e.hint === "string" && e.hint ? { hint: e.hint } : {}) });
-          }
+          const refused = errorResponse(e);
+          if (refused) return refused;
           const status = opts.errorStatus?.(e);
           if (status) return json(status, { error: (e as Error).message });
           opts.onError(e);

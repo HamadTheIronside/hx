@@ -36,6 +36,7 @@ function toPeer(value: unknown, self: boolean): Peer {
     online: self || raw.Online === true,
     self,
     os: text(raw.OS),
+    ...(Array.isArray(raw.Tags) && raw.Tags.length ? { tags: raw.Tags.filter((tag): tag is string => typeof tag === "string").map((tag) => tag.toLowerCase()) } : {}),
   };
 }
 
@@ -148,6 +149,38 @@ export function selectPeer<T>(items: readonly T[], selector: string, peerOf: (it
     throw new HxError(`ambiguous node @${selector}: ${candidates.join("; ")}. Use an exact DNS name or IP.`, 2);
   }
   return chosen[0]!;
+}
+
+/** `all`, `a,b` and `tag:x` fan out, whatever they match; a single name, DNS name or IP picks one node. */
+export const isGroup = (selector: string | undefined): boolean =>
+  !!selector && (selector === "all" || selector.includes(",") || selector.startsWith("tag:"));
+
+/** The peers a selector names, once each, in inventory order. An unknown name or an unused tag is an error. */
+export function selectPeers<T>(items: readonly T[], selector: string, peerOf: (item: T) => Peer): T[] {
+  const chosen = new Set<T>();
+  for (const part of selector.split(",")) {
+    if (!part) throw new HxError(`empty node name in @${selector}`, 2);
+    if (part === "all") for (const item of items) chosen.add(item);
+    else if (part.startsWith("tag:")) {
+      const tagged = items.filter((item) => peerOf(item).tags?.includes(part.toLowerCase()));
+      if (!tagged.length) {
+        const known = [...new Set(items.flatMap((item) => peerOf(item).tags ?? []))].sort();
+        throw new HxError(`no node has ${part}. Tags: ${known.join(", ") || "(none)"}`, 2);
+      }
+      for (const item of tagged) chosen.add(item);
+    } else chosen.add(selectPeer(items, part, peerOf));
+  }
+  return items.filter((item) => chosen.has(item));
+}
+
+/**
+ * The nodes a group writes out by name. `all` and tags take whatever matches, but a named node is expected:
+ * it is never skipped quietly, and a change that cannot reach it is sent to no node.
+ */
+export function namedPeers<T>(items: readonly T[], selector: string | undefined, peerOf: (item: T) => Peer): T[] {
+  if (!isGroup(selector)) return [];
+  const names = selector!.split(",").filter((part) => part !== "all" && !part.startsWith("tag:"));
+  return [...new Set(names.map((name) => selectPeer(items, name, peerOf)))];
 }
 
 /** Use the complete inventory, including peers that are offline or don't serve hx. */

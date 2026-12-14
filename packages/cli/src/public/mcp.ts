@@ -4,19 +4,20 @@
 // read-only by default, so an agent never handles a secret value unless the owner chose that.
 // --read-only serves no write tool and refuses one by name; --plugin / --exclude-plugin narrow the plugin
 // tools (and the disk builtin, which follows the disk plugin). Filters hold for tools/list and tools/call.
-import { assembleRequest } from "../args.ts";
+import { assembleRequest, type BuiltRequest } from "../args.ts";
+import { nodeResult } from "../call-result.ts";
 import { nodeReport } from "../nodes.ts";
 import { peerArgv } from "../remote.ts";
 import { isOfficialPlugin } from "../plugin-names.ts";
-import { HxError, selectPeer, tailscaleState } from "../tailnet-inventory.ts";
+import { HxError, isGroup, selectPeer, tailscaleState } from "../tailnet-inventory.ts";
 import type { Deps, Flag, NodeInfo, Operation, Schema } from "../types.ts";
 import { validate } from "../validate.ts";
-import { callOnce, hostsFor, operationsOf, type Outcome, type Target } from "./dispatch.ts";
+import { clip, DEFAULT_MAX_BYTES, MAX_BYTES_SCHEMA } from "./clip.ts";
+import { callOnce, hostsFor, operationsOf, unreachable, type Outcome, type Target } from "./dispatch.ts";
 
 type Obj = Record<string, unknown>;
 type Id = number | string;
 const PROTOCOL = "2025-11-25";
-const MAX_TEXT = 256 * 1024;
 const MAX_NAME = 64 - "mcp__hx__".length;
 const isObj = (v: unknown): v is Obj => v !== null && typeof v === "object" && !Array.isArray(v);
 const isId = (v: unknown): v is Id => typeof v === "string" || Number.isSafeInteger(v);
@@ -91,15 +92,17 @@ const CONFIRM = { type: "boolean", const: true, description: "Set true to declar
 interface Tool { name: string; description: string; inputSchema: Schema; annotations: { readOnlyHint: boolean; destructiveHint: boolean } }
 const tool = (name: string, description: string, properties: Record<string, Schema>, required: string[], readOnly: boolean): Tool => ({
   name, description: readOnly ? description : `${description} Changes state; pass confirm=true. hx sends it once and never retries a lost response.`,
-  inputSchema: { type: "object", properties, ...(required.length ? { required } : {}), additionalProperties: false },
+  inputSchema: { type: "object", properties: { ...properties, max_bytes: MAX_BYTES_SCHEMA }, ...(required.length ? { required } : {}), additionalProperties: false },
   annotations: { readOnlyHint: readOnly, destructiveHint: !readOnly },
 });
 
-function result(value: unknown, isError = false): Obj {
-  let text = typeof value === "string" ? value : JSON.stringify(value, null, 2);
-  if (text.length > MAX_TEXT) text = text.slice(0, MAX_TEXT) + `\n[${text.length - MAX_TEXT} characters omitted]`;
-  const structured = typeof value === "string" ? { [isError ? "error" : "text"]: value } : isObj(value) ? value : { data: value };
-  return { content: [{ type: "text", text }], ...(text.length <= MAX_TEXT ? { structuredContent: structured } : {}), ...(isError ? { isError: true } : {}) };
+interface Answer { value: unknown; isError: boolean }
+const result = (value: unknown, isError = false): Answer => ({ value, isError });
+
+function render({ value, isError }: Answer, maxBytes: number): Obj {
+  const { value: kept, text } = clip(value, maxBytes);
+  const structured = typeof kept === "string" ? { [isError ? "error" : "text"]: kept } : isObj(kept) ? kept : { data: kept };
+  return { content: [{ type: "text", text }], structuredContent: structured, ...(isError ? { isError: true } : {}) };
 }
 
 const toolName = (op: Operation) => `${op.module}_${op.action}`.replace(/[^a-zA-Z0-9_]/g, "_").slice(0, MAX_NAME);
@@ -109,7 +112,7 @@ function argumentFlags(op: Operation): Map<string, Flag> {
   for (const f of op.flags) {
     if (f.in === "local" || (!op.readOnly || op.confirm) && f.in === "body" && f.prop === "confirm") continue;
     let name = f.name;
-    if (["node", "confirm", "body"].includes(name) || fields.has(name)) name = `${f.in}-${name}`;
+    if (["node", "confirm", "body", "max_bytes"].includes(name) || fields.has(name)) name = `${f.in}-${name}`;
     fields.set(name, f);
   }
   return fields;
@@ -118,6 +121,8 @@ function argumentFlags(op: Operation): Map<string, Flag> {
 interface PluginTool { tool: Tool; targets: Target[] }
 /** A write for --read-only: not marked read-only, or read-only but asking for confirm. */
 const isWrite = (op: Operation) => !op.readOnly || op.confirm;
+/** node "all" is for reads every node may answer: never a write, never secrets (as the CLI's @all). */
+const fansOut = ({ targets }: PluginTool) => targets.every(({ op }) => !isWrite(op) && op.access !== "secret");
 type PluginFilter = (module: string) => boolean;
 
 function pluginTools(nodes: NodeInfo[], served: PluginFilter, allowSecretWrites = false): Map<string, PluginTool> {
@@ -131,7 +136,9 @@ function pluginTools(nodes: NodeInfo[], served: PluginFilter, allowSecretWrites 
   }
   for (const [name, entry] of tools) {
     const { op } = entry.targets[0]!;
-    const properties: Record<string, Schema> = { node: { type: "string", enum: entry.targets.map((t) => t.node.peer.name), description: "Tailnet node name (without @)." } };
+    const all = fansOut(entry);
+    const properties: Record<string, Schema> = { node: { type: "string", enum: [...entry.targets.map((t) => t.node.peer.name), ...(all ? ["all"] : [])],
+      description: `Tailnet node name (without @)${all ? ', or "all" to read every node that serves this' : ""}.` } };
     const required = ["node"];
     for (const [field, f] of argumentFlags(op)) {
       properties[field] = { ...f.schema, ...(f.description ? { description: f.description } : {}) };
@@ -146,7 +153,7 @@ function pluginTools(nodes: NodeInfo[], served: PluginFilter, allowSecretWrites 
 
 const builtins = (allowRun: boolean, disk: boolean): Tool[] => [
   tool("nodes", "List tailnet nodes, hx host status, versions and plugins.", {}, [], true),
-  ...!disk ? [] : [tool("disk", "Disk usage of one node (its disk plugin).", { node: { type: "string", description: "Tailnet node name (without @)." }, all: { type: "boolean", description: "Include pseudo filesystems." } }, ["node"], true)],
+  ...!disk ? [] : [tool("disk", "Disk usage of one node or all of them (their disk plugin).", { node: { type: "string", description: 'Tailnet node name (without @), or "all".' }, all: { type: "boolean", description: "Include pseudo filesystems." } }, ["node"], true)],
   ...(allowRun ? [tool("run", "Run a command over Tailscale SSH as the configured login.", {
     node: { type: "string", description: "Tailnet node name (without @)." },
     command: { type: "array", items: { type: "string" }, minItems: 1, description: "argv; quoted for the remote shell." },
@@ -154,16 +161,12 @@ const builtins = (allowRun: boolean, disk: boolean): Tool[] => [
   }, ["node", "command", "confirm"], false)] : []),
 ];
 
-async function callPlugin(entry: PluginTool, args: Obj, deps: Deps, readOnly: boolean): Promise<Obj> {
-  if (readOnly && entry.targets.some((t) => isWrite(t.op))) return result(READ_ONLY_REFUSAL, true);
-  const target = entry.targets.find((t) => t.node.peer.name === args.node);
-  if (!target) return result(`node must be one of ${entry.targets.map((t) => t.node.peer.name).join(", ")}`, true);
-  const { op } = target;
-  if (!op.readOnly && args.confirm !== true) return result("confirm=true is required; nothing was sent", true);
+/** The request these arguments make of one node's operation, or why they do not fit it. */
+function requestFor(op: Operation, args: Obj): BuiltRequest | string {
   const fields = argumentFlags(op);
   const known = new Set(["node", "confirm", ...(op.rawBody ? ["body"] : []), ...fields.keys()]);
   const unknown = Object.keys(args).find((k) => !known.has(k));
-  if (unknown) return result(`unknown argument ${unknown}`, true);
+  if (unknown) return `unknown argument ${unknown}`;
   const typed = new Map<Flag, unknown>();
   const errors: string[] = [];
   for (const [field, f] of fields) {
@@ -171,9 +174,29 @@ async function callPlugin(entry: PluginTool, args: Obj, deps: Deps, readOnly: bo
     errors.push(...validate(args[field], f.schema, field));
     typed.set(f, args[field]);
   }
-  if (errors.length) return result(errors.join("; "), true);
-  const req = assembleRequest(op, typed, args.body, !op.readOnly);
-  const outcome: Outcome = await callOnce(target, req, deps).catch((e: unknown) => ({ ok: false, status: 0, error: (e as Error).message }));
+  return errors.length ? errors.join("; ") : assembleRequest(op, typed, args.body, !op.readOnly);
+}
+
+async function send(target: Target, args: Obj, deps: Deps): Promise<Outcome> {
+  const req = requestFor(target.op, args);
+  return typeof req === "string" ? { ok: false, status: 0, error: req } : callOnce(target, req, deps);
+}
+
+/** One read on every serving node. Every node is reported, the unreachable ones too; an error only if none answered. */
+async function readAll({ targets }: PluginTool, args: Obj, nodes: NodeInfo[], deps: Deps): Promise<Answer> {
+  const replies = await Promise.all(targets.map(async (t) => [t.node.peer.name, nodeResult(await send(t, args, deps))] as const));
+  const down = (await unreachable(nodes, targets[0]!.op.module, targets[0]!.op.action, "all", deps))
+    .map((d) => [d.name, { ok: false, status: 0, error: d.error, ...(d.skipped ? { skipped: true } : {}) }] as const);
+  return result(Object.fromEntries([...replies, ...down]), !replies.some(([, r]) => r.ok));
+}
+
+async function callPlugin(entry: PluginTool, args: Obj, nodes: NodeInfo[], deps: Deps, readOnly: boolean): Promise<Answer> {
+  if (readOnly && entry.targets.some((t) => isWrite(t.op))) return result(READ_ONLY_REFUSAL, true);
+  if (args.node === "all" && fansOut(entry)) return readAll(entry, args, nodes, deps);
+  const target = entry.targets.find((t) => t.node.peer.name === args.node);
+  if (!target) return result(`node must be one of ${entry.targets.map((t) => t.node.peer.name).join(", ")}`, true);
+  if (!target.op.readOnly && args.confirm !== true) return result("confirm=true is required; nothing was sent", true);
+  const outcome = await send(target, args, deps);
   return outcome.ok ? result(outcome.data) : result({ error: outcome.error, ...(outcome.uncertain ? { outcome: "uncertain" } : {}) }, true);
 }
 
@@ -197,7 +220,14 @@ export function createPublicMcpSession(deps: Deps, send: (msg: Obj) => void | Pr
   const reply = (id: Id, value: Obj) => send({ jsonrpc: "2.0", id, result: value });
   const error = (id: Id | null, code: number, message: string) => send({ jsonrpc: "2.0", id, error: { code, message } });
 
-  async function call(name: string, args: Obj, callDeps: Deps): Promise<Obj> {
+  async function call(name: string, args: Obj, callDeps: Deps): Promise<Answer> {
+    // One named node is all a call has to probe; "all" (or a missing name) takes the fleet.
+    const named = typeof args.node === "string" && args.node !== "" && args.node !== "all" ? args.node : undefined;
+    if (named && isGroup(named)) return result('node takes one node name or "all"', true);
+    const toolsOn = async (selector: string) => {
+      const nodes = await hostsFor(callDeps, selector);
+      return { nodes, tools: pluginTools(nodes, served, allowSecretWrites) };
+    };
     if (name === "nodes") return result(nodeReport(await hostsFor(callDeps, "all")).data);
     if (name === "run") {
       if (readOnly) return result(READ_ONLY_REFUSAL, true);
@@ -211,15 +241,22 @@ export function createPublicMcpSession(deps: Deps, send: (msg: Obj) => void | Pr
       return result({ exitCode: r.code, stdout: r.stdout, stderr: r.stderr }, r.code !== 0);
     }
     if (name === "disk" && served("disk")) {
-      if (typeof args.node !== "string") return result("node is required", true);
-      const tools = pluginTools(await hostsFor(callDeps, args.node), served, allowSecretWrites);
+      if (typeof args.node !== "string" || !args.node) return result("node is required", true);
+      const { nodes, tools } = await toolsOn(args.node);
       const entry = tools.get("disk_usage");
-      if (!entry) return result(`@${args.node} does not serve the disk plugin`, true);
-      return callPlugin(entry, { node: entry.targets[0]!.node.peer.name, ...(args.all === true ? { all: true } : {}) }, callDeps, readOnly);
+      if (!entry) return result(named ? `@${named} does not serve the disk plugin` : "no reachable node serves the disk plugin", true);
+      return callPlugin(entry, { node: named ? nodes[0]!.peer.name : "all", ...(args.all === true ? { all: true } : {}) }, nodes, callDeps, readOnly);
     }
-    const entry = pluginTools(await hostsFor(callDeps, "all"), served, allowSecretWrites).get(name);
+    let { nodes, tools } = await toolsOn(named ?? "all");
+    let node = args.node;
+    if (named) {
+      if (tools.has(name)) node = nodes[0]!.peer.name;
+      // Not on that node: look at the fleet, so the error can say which nodes do serve it.
+      else ({ nodes, tools } = await toolsOn("all"));
+    }
+    const entry = tools.get(name);
     if (!entry) return result(`unknown tool ${name}`, true);
-    return callPlugin(entry, args, callDeps, readOnly);
+    return callPlugin(entry, node === undefined ? args : { ...args, node }, nodes, callDeps, readOnly);
   }
 
   async function receive(line: string): Promise<void> {
@@ -258,11 +295,13 @@ export function createPublicMcpSession(deps: Deps, send: (msg: Obj) => void | Pr
       const cancellation = new AbortController();
       active.set(id, cancellation);
       const callDeps: Deps = { ...deps, signal: AbortSignal.any([deps.signal, cancellation.signal]), tty: { stdin: false, stdout: false, stderr: false } };
-      let value: Obj;
-      try { value = await call(params.name, params.arguments ?? {}, callDeps); }
-      catch (e) { value = result(e instanceof Error ? e.message : "Tool failed", true); }
+      const { max_bytes: maxBytes = DEFAULT_MAX_BYTES, ...args } = (params.arguments ?? {}) as Obj;
+      const badSize = validate(maxBytes, MAX_BYTES_SCHEMA, "max_bytes");
+      let answer: Answer;
+      try { answer = badSize.length ? result(badSize.join("; "), true) : await call(params.name, args, callDeps); }
+      catch (e) { answer = result(e instanceof Error ? e.message : "Tool failed", true); }
       finally { active.delete(id); }
-      if (!cancellation.signal.aborted) return reply(id, value);
+      if (!cancellation.signal.aborted) return reply(id, render(answer, badSize.length ? DEFAULT_MAX_BYTES : maxBytes as number));
       return;
     }
     return error(id, -32601, "Method not found");

@@ -1,10 +1,10 @@
 import { siteStamp } from './format';
 import { SPECS_SECTIONS, type Specs, type SpecRow, type SpecValue } from '../plugins/specs/wire';
 
-export type Report = { nodes: { node: string; error?: string; inventory?: Specs; baselineAt?: number;
+export type Report = { nodes: { node: string; error?: string; skipped?: true; inventory?: Specs; baselineAt?: number;
   changes?: (Pick<SpecRow, 'id' | 'kind'> & { section: string; change: string; before?: SpecRow['values']; after?: SpecRow['values'] })[] }[] };
 const report = (value: unknown) => value && typeof value === 'object' && 'nodes' in value && Array.isArray(value.nodes) ? value as Report : undefined;
-export const specsHasErrors = (value: unknown) => report(value)?.nodes.some(node => node.error) === true;
+export const specsHasErrors = (value: unknown) => report(value)?.nodes.some(node => node.error && !node.skipped) === true;
 const display = (key: string, value: SpecValue): string => {
   if (Array.isArray(value)) return value.join(', ') || 'none';
   if (typeof value === 'boolean') return value ? 'yes' : 'no';
@@ -20,7 +20,7 @@ const display = (key: string, value: SpecValue): string => {
 const clean = (s: string) => s.replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ');
 export function renderSpecs(value: unknown, timeZone?: string): string | undefined {
   const r = report(value);
-  return r?.nodes.map(n => {
+  return r?.nodes.filter(n => !n.skipped).map(n => {
     const lines = [`== ${n.node} ==`];
     if (n.error) lines.push(n.error);
     if (n.changes) {

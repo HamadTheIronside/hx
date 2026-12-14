@@ -3,6 +3,7 @@
 // leaves a note and marks its section incomplete instead of failing the inventory.
 import { defineModule, type Schema } from "@hx-exec/sdk";
 import { collectHardware, type DiskInventory } from '../disk/hardware.ts';
+import { cpuTemperature } from '../health/cpu-temp.ts';
 import { realSpecsDeps } from './io.ts';
 import { collectSpd, spdSpeeds } from './spd.ts';
 import { revealSpecsDescription, sectionSpecsDescription, SPECS_SECTIONS, type Specs, type SpecRow, type SpecSection, type SpecsSectionName,
@@ -63,9 +64,10 @@ function cpuSet(raw: string | undefined) {
 }
 async function cpu(d: SpecsDeps, physical: boolean) {
   const prefix = '/sys/devices/system/cpu/cpufreq';
-  const [raw, topo, cores, atoms, info, policies] = await Promise.all([
+  const [raw, topo, cores, atoms, info, policies, temperature] = await Promise.all([
     d.run(['lscpu', '-J']), physical ? d.run(['lscpu', '-p=CPU,SOCKET,CORE']) : undefined,
     d.read('/sys/devices/cpu_core/cpus'), d.read('/sys/devices/cpu_atom/cpus'), d.read('/proc/cpuinfo'), d.list(prefix),
+    cpuTemperature(d),
   ]);
   let attrs: Record<string, string | undefined> = {};
   try { const l = JSON.parse(raw ?? 'null') as { lscpu: { field: string; data: string }[] }; attrs = Object.fromEntries(l.lscpu.map(x => [x.field.replace(/:$/, ''), x.data])); } catch { /* /proc fallback */ }
@@ -92,6 +94,7 @@ async function cpu(d: SpecsDeps, physical: boolean) {
     virtualizationFlags: (counters.flags ?? attrs.Flags ?? '').split(/\s+/).filter(x => ['vmx', 'svm', 'ept', 'npt', 'vpid', 'hypervisor'].includes(x)),
     microcode: attrs['Microcode version'] ?? counters.microcode,
     governor: [...new Set(frequencies.flatMap(f => f.governor ? [f.governor] : []))],
+    tempC: temperature?.tempC,
   });
   return section([overview], raw ? [] : [unavailable(d, 'lscpu')], Boolean(raw || info));
 }

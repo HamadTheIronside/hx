@@ -1,13 +1,14 @@
 // Public plugin dispatch: discover the selected hosts, validate everywhere, confirm writes once,
 // send each request exactly once. A lost write response is reported as uncertain, never retried.
-import { buildRequest, distance, parseOpArgs, type BuiltRequest, type Top } from "../args.ts";
+import { buildRequest, distance, parseOpArgs, readWriteOnly, type BuiltRequest, type Top } from "../args.ts";
 import { jsonValue } from "../call-result.ts";
+import { cachedCommands } from "../command-cache.ts";
 import { discover } from "../discovery.ts";
 import { eventLine, format, nodeSection, table, terminalSafe, type FormatOpts } from "../format.ts";
 import { enableHint, isOfficialPlugin } from "../plugin-names.ts";
 import { parseOperations } from "../spec.ts";
 import { parseSse } from "../sse.ts";
-import { HxError } from "../tailnet-inventory.ts";
+import { HxError, isGroup, namedPeers } from "../tailnet-inventory.ts";
 import { fetchDirect } from "../tailnet-transport.ts";
 import type { Deps, NodeInfo, Operation } from "../types.ts";
 import { describeSchema } from "../validate.ts";
@@ -24,7 +25,12 @@ export interface Outcome {
   error?: string;
   /** Writes only: the request may have applied. Inspect the target before retrying. */
   uncertain?: true;
+  /** Groups only: an unreachable, unnamed node never seen serving the plugin. Listed, but not a failure. */
+  skipped?: true;
 }
+
+/** A group's node that nothing is sent to. `answered`: it is up, it just does not serve what was asked. */
+export interface Unreachable { name: string; self: boolean; error: string; skipped: boolean; named: boolean; answered: boolean }
 
 export const operationsOf = (node: NodeInfo): Operation[] => node.doc ? parseOperations(node.doc, true) : [];
 const route = (req: BuiltRequest) => req.path + (req.query ? "?" + req.query : "");
@@ -34,10 +40,10 @@ export function formatOptions(deps: Deps, full: boolean): FormatOpts {
   return { width: deps.tty.stdout && deps.columns ? deps.columns : 120, color, now: deps.now(), full };
 }
 
-/** Hosts reachable with the selector; offline or broken nodes are reported, not fatal, under @all. */
+/** Hosts reachable with the selector; offline or broken nodes are reported, not fatal, in a group. */
 export async function hostsFor(deps: Deps, selector: string | undefined): Promise<NodeInfo[]> {
-  const nodes = await discover(deps, selector === "all" ? undefined : selector, true);
-  if (selector && selector !== "all") {
+  const nodes = await discover(deps, selector, true);
+  if (selector && !isGroup(selector)) {
     const [node] = nodes;
     if (!node?.doc || !node.baseUrl) throw new HxError(`@${node?.peer.name ?? selector}: ${node?.error ?? statusText(node)}`);
     return [node];
@@ -47,13 +53,31 @@ export async function hostsFor(deps: Deps, selector: string | undefined): Promis
 
 const statusText = (node?: NodeInfo) => node?.status === "offline" ? "offline" : node?.status === "no-host" ? "no hx host" : node?.error ?? "unreachable";
 
-export function selectTargets(nodes: NodeInfo[], module: string, action: string, selector: string | undefined, deps: Deps, preferSelf = false): Target[] {
+/**
+ * The group's nodes that cannot answer, and named ones that do not serve the operation. A named node, one that
+ * served the plugin before, or a broken hx host counts as a failure.
+ */
+export async function unreachable(nodes: NodeInfo[], module: string, action: string, selector: string | undefined, deps: Deps): Promise<Unreachable[]> {
+  if (!isGroup(selector)) return [];
+  const named = new Set(namedPeers(nodes, selector, (n) => n.peer));
+  const serves = (n: NodeInfo) => operationsOf(n).some((op) => op.module === module && op.action === action);
+  const down = nodes.filter((n) => n.status !== "ok" || named.has(n) && !serves(n));
+  const cached = await cachedCommands(deps, down.map((n) => n.peer)).catch(() => []);
+  const served = new Set(cached.filter(({ data }) => data!.modules.includes(module)).map(({ peer }) => peer.name));
+  return down.map((n) => ({ name: n.peer.name, self: n.peer.self, named: named.has(n), answered: n.status === "ok",
+    error: n.status === "ok" ? `does not serve "${module} ${action}"` : statusText(n),
+    skipped: !named.has(n) && n.status !== "error" && !served.has(n.peer.name) }));
+}
+
+export function selectTargets(nodes: NodeInfo[], module: string, action: string, selector: string | undefined, deps: Deps, preferSelf = false, down: Unreachable[] = []): Target[] {
   const ready = nodes.filter((n) => n.doc && n.baseUrl);
   const serving = ready.flatMap((node) => operationsOf(node).filter((op) => op.module === module && op.action === action).map((op) => ({ node, op })));
-  if (!serving.length) {
-    const known = ready.some((node) => operationsOf(node).some((op) => op.module === module));
-    const where = selector && selector !== "all" ? ` on @${nodes[0]!.peer.name}` : "";
-    if (!known && where && isOfficialPlugin(module)) throw new HxError(`@${nodes[0]!.peer.name}: ${enableHint(module)}`, 2);
+  const known = ready.some((node) => operationsOf(node).some((op) => op.module === module));
+  // When every node that served the plugin is down, a group reports them instead of calling the plugin unknown.
+  if (!serving.length && (known || !down.some((d) => !d.skipped && !d.answered))) {
+    const at = selector && selector !== "all" ? (isGroup(selector) ? selector : nodes[0]!.peer.name) : undefined;
+    const where = at ? ` on @${at}` : "";
+    if (!known && at && isOfficialPlugin(module)) throw new HxError(`@${at}: ${enableHint(module)}`, 2);
     if (!known && !where && isOfficialPlugin(module)) throw new HxError(`plugin "${module}" is not enabled on any reachable host; add "${module}" to "plugins" in a host config and restart hx host`, 2);
     const ops = ready.flatMap(operationsOf);
     const near = known ? closest(action, ops.filter((op) => op.module === module).map((op) => op.action))
@@ -63,10 +87,10 @@ export function selectTargets(nodes: NodeInfo[], module: string, action: string,
   }
   if (serving.some((t) => t.op.access === "secret")) {
     // Secrets live on one operator host: never fan out, never guess between two.
-    if (selector === "all") throw new HxError(`"${module} ${action}" handles secrets and runs on one host only; choose @node`, 2);
+    if (isGroup(selector)) throw new HxError(`"${module} ${action}" handles secrets and runs on one host only; choose @node`, 2);
   }
-  if (selector === "all") {
-    for (const n of nodes) if (!n.peer.self && n.status !== "ok") deps.err(`hx: @${n.peer.name}: ${statusText(n)}, skipped\n`);
+  if (isGroup(selector)) {
+    for (const d of down) if (d.skipped && !d.self) deps.err(`hx: @${d.name}: ${d.error}, skipped\n`);
     return serving;
   }
   if (!selector && preferSelf) {
@@ -206,7 +230,7 @@ export async function callOnce({ node, op }: Target, req: BuiltRequest, deps: De
     res = await pending;
   } catch (e) {
     if (write) return uncertain(`response lost: ${(e as Error).message}`);
-    throw new HxError(transportText(e, node.peer.name, CALL_TIMEOUT_MS));
+    return { ok: false, status: 0, error: transportText(e, node.peer.name, CALL_TIMEOUT_MS) };
   }
   if (!res.ok) {
     const [error, ...hint] = (await errorText(res)).split("\n");
@@ -219,7 +243,7 @@ export async function callOnce({ node, op }: Target, req: BuiltRequest, deps: De
   let text: string;
   try { text = await res.text(); } catch (e) {
     if (write) return { ...uncertain(`response lost: ${(e as Error).message}`), status: res.status };
-    throw new HxError(transportText(e, node.peer.name, CALL_TIMEOUT_MS));
+    return { ok: false, status: res.status, error: transportText(e, node.peer.name, CALL_TIMEOUT_MS) };
   }
   if (!text) return { ok: true, status: res.status, data: { ok: true } };
   try { return { ok: true, status: res.status, data: JSON.parse(text) }; }
@@ -309,22 +333,6 @@ async function confirmWrites(targets: Target[], module: string, action: string, 
   return deps.prompt(`${module} ${action} changes state on ${names}. Continue? [y/N] `);
 }
 
-/**
- * A write-only field (a secret) comes from a hidden terminal prompt or stdin, once, after the other flags parsed.
- * Nothing about the value reaches an error message.
- */
-async function readWriteOnly(targets: Target[], parsed: ReturnType<typeof parseOpArgs>[], deps: Deps): Promise<void> {
-  const names = new Set(targets.flatMap((t) => t.op.flags.filter((f) => f.secret).map((f) => f.name)));
-  if (!names.size || parsed.some((p) => p.errors.length)) return;
-  if (names.size > 1) throw new HxError(`this operation has more than one write-only field (${[...names].map((n) => "--" + n).join(", ")}); hx reads only one`, 2);
-  const [name] = names;
-  if (!deps.readSecret) throw new HxError(`--${name} is write-only and this client cannot read a hidden value`, 2);
-  let value: string | undefined;
-  try { value = await deps.readSecret(); } catch { value = undefined; }
-  if (!value) throw new HxError(`expected --${name} from a hidden prompt or stdin (non-empty UTF-8); nothing was sent`, 2);
-  for (const p of parsed) p.values.set(name!, [value]);
-}
-
 /** `hx [@node|@all] <plugin> <action> [flags]`. */
 export async function runPlugin(top: Top, deps: Deps, preferSelf = false): Promise<number> {
   const [module, action, ...flags] = top.rest;
@@ -332,7 +340,9 @@ export async function runPlugin(top: Top, deps: Deps, preferSelf = false): Promi
   if (top.passthrough) throw new HxError(`${module} does not take arguments after --`, 2);
   if (!action) return listCommands(top, deps);
   const nodes = await hostsFor(deps, top.selector);
-  const targets = selectTargets(nodes, module, action, top.selector, deps, preferSelf);
+  const down = top.globals.help ? [] : await unreachable(nodes, module, action, top.selector, deps);
+  const targets = selectTargets(nodes, module, action, top.selector, deps, preferSelf, down);
+  const failed = down.filter((d) => !d.skipped);
   if (top.globals.help) {
     deps.out(operationHelp(targets[0]!.op, targets.map((t) => t.node.peer.name)));
     return 0;
@@ -340,23 +350,29 @@ export async function runPlugin(top: Top, deps: Deps, preferSelf = false): Promi
   const built: { target: Target; req: BuiltRequest }[] = [];
   const problems = new Set<string>();
   const parsed = targets.map((target) => parseOpArgs(target.op, flags));
-  await readWriteOnly(targets, parsed, deps);
+  await readWriteOnly(targets.map((t) => t.op), parsed, deps);
   for (const [i, target] of targets.entries()) {
     const { req, errors } = buildRequest(target.op, parsed[i]!, !target.op.readOnly);
     if (req) built.push({ target, req });
     for (const e of errors) problems.add(targets.length > 1 ? `@${target.node.peer.name}: ${e}` : e);
   }
   if (problems.size) throw new HxError([...problems].join("\nhx: ") + `\nTry: hx ${module} ${action} --help`, 2);
+  const missed = down.filter((d) => d.named);
+  if (missed.length && targets.some((t) => !t.op.readOnly)) {
+    throw new HxError(`${missed.map((d) => `@${d.name}: ${d.error}`).join("; ")}; nothing was sent`);
+  }
   if (!await confirmWrites(targets, module, action, top, deps)) {
     deps.err("aborted\n");
     return 1;
   }
-  const fan = built.length > 1 || top.selector === "all";
+  const fan = built.length > 1 || isGroup(top.selector);
   const opts = formatOptions(deps, top.globals.full);
 
   if (built.some((b) => b.target.op.stream)) {
     if (!built.every((b) => b.target.op.stream)) throw new HxError("targets disagree on whether this operation streams; choose one node", 2);
-    return streamAll(built, fan, top.globals.json, opts, deps);
+    for (const d of failed) deps.err(`hx: @${d.name}: ${d.error}\n`);
+    const code = await streamAll(built, fan, top.globals.json, opts, deps);
+    return failed.length ? 1 : code;
   }
 
   const results = await Promise.all(built.map(({ target, req }) => callOnce(target, req, deps)));
@@ -366,22 +382,22 @@ export async function runPlugin(top: Top, deps: Deps, preferSelf = false): Promi
     deps.out(top.globals.json ? jsonValue(r.data, deps) + "\n" : format(r.data, built[0]!.target.op.response, opts) + "\n");
     return 0;
   }
+  const rows: { name: string; op?: Operation; r: Outcome }[] = [
+    ...built.map((b, i) => ({ name: b.target.node.peer.name, op: b.target.op, r: results[i]! })),
+    ...down.map((d) => ({ name: d.name, r: { ok: false, status: 0, error: d.error, ...(d.skipped ? { skipped: true as const } : {}) } })),
+  ];
   if (top.globals.json) {
-    deps.out(jsonValue(Object.fromEntries(built.map((b, i) => {
-      const r = results[i]!;
-      return [b.target.node.peer.name, r.ok ? { ok: true, status: r.status, data: r.data ?? null }
-        : { ok: false, status: r.status, error: r.error, ...(r.uncertain ? { outcome: "uncertain" } : {}) }];
-    })), deps) + "\n");
+    deps.out(jsonValue(Object.fromEntries(rows.map(({ name, r }) => [name, r.ok ? { ok: true, status: r.status, data: r.data ?? null }
+      : { ok: false, status: r.status, error: r.error, ...(r.uncertain ? { outcome: "uncertain" } : {}), ...(r.skipped ? { skipped: true } : {}) }])), deps) + "\n");
   } else {
     const inner = { ...opts, width: Math.max(20, opts.width - 2) };
-    deps.out(built.map((b, i) => {
-      const r = results[i]!;
-      const name = b.target.node.peer.name;
+    // Skipped nodes are already named on stderr.
+    deps.out(rows.filter(({ r }) => !r.skipped).map(({ name, op, r }) => {
       // The section names the node; the error need not repeat `@node: plugin action:`.
-      const label = `@${name}: ${b.target.op.module} ${b.target.op.action}: `;
-      return nodeSection(name, r.ok ? { ok: true, body: format(r.data, b.target.op.response, inner) }
+      const label = `@${name}: ${op?.module} ${op?.action}: `;
+      return nodeSection(name, r.ok ? { ok: true, body: format(r.data, op!.response, inner) }
         : { ok: false, error: r.error!.startsWith(label) ? r.error!.slice(label.length) : r.error! }, opts);
     }).join("\n\n") + "\n");
   }
-  return results.every((r) => r.ok) ? 0 : 1;
+  return rows.every(({ r }) => r.ok || r.skipped) ? 0 : 1;
 }

@@ -1,8 +1,9 @@
-// Plugin `health`: the lightweight machine health check. Generic Linux signals (load, memory, swap, filesystems,
-// failed systemd units, clock sync, uptime, pending reboot), each bounded and independent: a reader that fails
+// Plugin `health`: the lightweight machine health check. Generic Linux signals (load, CPU temperature, memory, swap,
+// filesystems, failed systemd units, clock sync, uptime, pending reboot), each bounded and independent: a reader that fails
 // or hangs makes its own check "unknown", never the whole answer.
 import { defineModule } from "@hx-exec/sdk";
 import { diskUsage, type DiskDeps } from "../disk/index.ts";
+import { cpuTemperature } from "./cpu-temp.ts";
 import { realHealthDeps } from "./io.ts";
 
 export type CheckStatus = "ok" | "warn" | "fail" | "unknown";
@@ -26,6 +27,8 @@ export interface HealthDeps {
   /** A whole file; throws when it cannot be read. */
   read: (path: string) => Promise<string>;
   exists: (path: string) => Promise<boolean>;
+  /** Names in a directory; empty when there is no such directory. */
+  list: (path: string) => Promise<string[]>;
   cpuCount: () => number;
   /** A command's stdout; undefined when the program is not installed; throws when it fails. */
   run: (argv: string[]) => Promise<string | undefined>;
@@ -37,6 +40,10 @@ export interface HealthDeps {
 export interface HealthSettings {
   /** 1-minute load average per CPU at or above which `load` warns. Default 2. */
   loadPerCpuWarn?: number;
+  /** CPU temperature (°C) at or above which `cpu-temp` warns. Default 85. */
+  cpuTempWarnC?: number;
+  /** CPU temperature (°C) at or above which `cpu-temp` fails. Default 95. */
+  cpuTempFailC?: number;
   /** MemAvailable share of MemTotal (%) below which `memory` warns. Default 10. */
   memoryAvailableWarnPct?: number;
   /** Filesystem use (%) at or above which `filesystems` warns. Default 90. */
@@ -47,7 +54,7 @@ export interface HealthSettings {
   ignoreUnits?: string[];
 }
 
-export const HEALTH_DEFAULTS = { loadPerCpuWarn: 2, memoryAvailableWarnPct: 10, diskWarnPct: 90, diskFailPct: 97 } as const;
+export const HEALTH_DEFAULTS = { loadPerCpuWarn: 2, cpuTempWarnC: 85, cpuTempFailC: 95, memoryAvailableWarnPct: 10, diskWarnPct: 90, diskFailPct: 97 } as const;
 /** Swap use (%) at or above which `swap` warns. */
 export const SWAP_WARN_PCT = 80;
 /** Deadline of each check. */
@@ -59,7 +66,7 @@ export function healthSettings(value: unknown): Required<HealthSettings> {
   if (value === undefined) return { ...HEALTH_DEFAULTS, ignoreUnits: [] };
   if (typeof value !== "object" || value === null || Array.isArray(value)) throw new Error("health settings must be an object");
   const input = value as Record<string, unknown>;
-  const known = ["loadPerCpuWarn", "memoryAvailableWarnPct", "diskWarnPct", "diskFailPct", "ignoreUnits"];
+  const known = ["loadPerCpuWarn", "cpuTempWarnC", "cpuTempFailC", "memoryAvailableWarnPct", "diskWarnPct", "diskFailPct", "ignoreUnits"];
   const unknown = Object.keys(input).filter((key) => !known.includes(key));
   if (unknown.length) throw new Error(`health settings: unknown key ${unknown.join(", ")} (known: ${known.join(", ")})`);
   const num = (key: keyof typeof HEALTH_DEFAULTS, min: number, max: number, minExclusive = false): number => {
@@ -71,11 +78,14 @@ export function healthSettings(value: unknown): Required<HealthSettings> {
   };
   const settings = {
     loadPerCpuWarn: num("loadPerCpuWarn", 0, 1000, true),
+    cpuTempWarnC: num("cpuTempWarnC", 0, 150, true),
+    cpuTempFailC: num("cpuTempFailC", 0, 150, true),
     memoryAvailableWarnPct: num("memoryAvailableWarnPct", 0, 100),
     diskWarnPct: num("diskWarnPct", 0, 100),
     diskFailPct: num("diskFailPct", 0, 100),
     ignoreUnits: [] as string[],
   };
+  if (settings.cpuTempWarnC > settings.cpuTempFailC) throw new Error("health settings: cpuTempWarnC must be <= cpuTempFailC");
   if (settings.diskWarnPct > settings.diskFailPct) throw new Error("health settings: diskWarnPct must be <= diskFailPct");
   const units = input.ignoreUnits;
   if (units !== undefined) {
@@ -120,6 +130,14 @@ const probes: [string, Probe][] = [
     const perCpu = round(load / cpus, 2);
     return { status: perCpu >= s.loadPerCpuWarn ? "warn" : "ok", value: perCpu,
       detail: `1-min load ${load} on ${cpus} CPU${cpus === 1 ? "" : "s"} (${perCpu} per CPU, warn at ${s.loadPerCpuWarn})` };
+  }],
+  ["cpu-temp", async (deps, s) => {
+    const found = await cpuTemperature({ list: deps.list, read: (path) => deps.read(path).catch(() => undefined) });
+    if (!found) return { status: "ok", detail: "no CPU temperature sensor" };
+    if (found.tempC === undefined) throw new Error(`unreadable CPU sensor ${found.sensor}`);
+    const value = round(found.tempC);
+    return { status: value >= s.cpuTempFailC ? "fail" : value >= s.cpuTempWarnC ? "warn" : "ok", value,
+      detail: `${value} °C (${found.sensor}; warn at ${s.cpuTempWarnC} °C, fail at ${s.cpuTempFailC} °C)` };
   }],
   ["memory", async (deps, s) => {
     const info = parseMeminfo(await deps.read("/proc/meminfo"));

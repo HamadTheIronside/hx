@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { chmod, copyFile, mkdir, open, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { cacheDir } from "../cache.ts";
+import { bootService, HOST_SERVICE, restartHostService } from "../host/service.ts";
 import { isRuntime } from "../init.ts";
 import { HxError } from "../tailnet-inventory.ts";
 import type { Deps } from "../types.ts";
@@ -212,6 +213,14 @@ async function writable(dir: string): Promise<void> {
 
 export interface Outcome { code: number; from: string; to?: string; restored?: boolean }
 
+/** A boot service keeps running the replaced executable until it restarts. */
+async function restartServing(deps: Deps, target: string): Promise<void> {
+  const service = await bootService(deps);
+  if (!service) return;
+  if (service.program === target) await restartHostService(deps);
+  else deps.out(`${HOST_SERVICE} runs ${service.program}, not this hx; not restarted\n`);
+}
+
 /** Update this executable from the signed channel. */
 export async function updateFromChannel(deps: Deps, opts: UpdateOptions): Promise<Outcome> {
   const blocker = selfUpdateBlocker(deps);
@@ -267,6 +276,7 @@ export async function updateFromChannel(deps: Deps, opts: UpdateOptions): Promis
   }
   await record({ ...accepted, failed: undefined });
   deps.out(`hx updated: ${summary}\n`);
+  await restartServing(deps, target);
   return { code: 0, from: deps.version, to: manifest.version };
 }
 
@@ -293,6 +303,7 @@ export async function rollback(deps: Deps): Promise<number> {
     await writeChannelState(deps, { ...state, failed: { sequence: state.sequence, version: deps.version, at: deps.now(), reason: "rolled back by hand" } });
   }
   deps.out(`hx rolled back: ${deps.version} -> ${old}; automatic updates skip ${deps.version}\n`);
+  await restartServing(deps, target);
   return 0;
 }
 

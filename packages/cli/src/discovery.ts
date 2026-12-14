@@ -5,12 +5,12 @@ import { contractHash, pluginHash, withPlugins } from "./host/define.ts";
 import { parseOperations } from "./spec.ts";
 import { embeddedDocuments, embeddedFor } from "./embedded.ts";
 import { rememberHost, rememberPeers } from "./command-cache.ts";
-import { selectOperator, selectPeer, tailscaleState, type TailscaleState } from "./tailnet-inventory.ts";
+import { selectOperator, selectPeers, tailscaleState, type TailscaleState } from "./tailnet-inventory.ts";
 import { fetchDirect, peerOrigin } from "./tailnet-transport.ts";
 import { join } from "node:path";
 import type { Deps, NodeInfo, OpenApiDoc, Peer, WellKnown } from "./types.ts";
 
-export { HxError, MAC_APP_CLI, matchesNode, parseTailscaleStatus, selectOperator, selectPeer, tailscaleState, type TailscaleState } from "./tailnet-inventory.ts";
+export { HxError, isGroup, MAC_APP_CLI, matchesNode, namedPeers, parseTailscaleStatus, selectOperator, selectPeer, selectPeers, tailscaleState, type TailscaleState } from "./tailnet-inventory.ts";
 
 export { cacheDir };
 
@@ -140,7 +140,7 @@ function reason(e: unknown): string {
   return err?.message ?? String(e);
 }
 
-/** Discover peers and probe them in parallel. `only` limits probing to one node. */
+/** Discover peers and probe them in parallel. `only` is a selector that limits which are probed. */
 export async function discover(deps: Deps, only?: string, direct = false): Promise<NodeInfo[]> {
   return (await discoverWithInventory(deps, only, direct)).nodes;
 }
@@ -148,7 +148,7 @@ export async function discover(deps: Deps, only?: string, direct = false): Promi
 /** Probes may be scoped to a selector; the inventory returned alongside them never is. */
 export async function discoverWithInventory(deps: Deps, only?: string, direct = false) {
   const inventory = await tailscaleState(deps);
-  const peers = only && only !== "all" ? [selectPeer(inventory.peers, only, (p) => p)] : inventory.peers;
+  const peers = only ? selectPeers(inventory.peers, only, (p) => p) : inventory.peers;
   const [, nodes] = await Promise.all([rememberPeers(deps, inventory.peers), Promise.all(peers.map(peer => probeAndRemember(peer, deps, direct)))]);
   return { nodes, inventory };
 }

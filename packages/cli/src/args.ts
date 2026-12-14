@@ -1,7 +1,8 @@
 declare const HX_PUBLIC: boolean | undefined;
 // Argument parsing: top-level routing prefix, per-operation flags, request building.
 import { globalSyntax as flag } from "./global-syntax.ts";
-import type { Flag, Operation } from "./types.ts";
+import type { Deps, Flag, Operation } from "./types.ts";
+import { HxError } from "./tailnet-inventory.ts";
 import { coerce, isArraySchema, isBooleanSchema, validate } from "./validate.ts";
 
 export interface Globals {
@@ -226,4 +227,20 @@ export function assembleRequest(op: Operation, typed: Map<Flag, unknown>, rawBod
   }
   if (typeof HX_PUBLIC === "undefined" && ((op.id === "nextcloud.upload" || op.id === "media.intakeStage") && confirmed)) { query.set("confirm", "true"); finalBody = undefined; }
   return { path, query: query.toString(), body: finalBody, ...(file === undefined ? {} : { file }) };
+}
+
+/**
+ * A write-only field (a secret) comes from a hidden terminal prompt or stdin, once, after the other flags parsed.
+ * Nothing about the value reaches an error message.
+ */
+export async function readWriteOnly(ops: readonly Operation[], parsed: ReturnType<typeof parseOpArgs>[], deps: Pick<Deps, "readSecret">): Promise<void> {
+  const names = new Set(ops.flatMap((op) => op.flags.filter((f) => f.secret).map((f) => f.name)));
+  if (!names.size || parsed.some((p) => p.errors.length)) return;
+  if (names.size > 1) throw new HxError(`this operation has more than one write-only field (${[...names].map((n) => "--" + n).join(", ")}); hx reads only one`, 2);
+  const [name] = names;
+  if (!deps.readSecret) throw new HxError(`--${name} is write-only and this client cannot read a hidden value`, 2);
+  let value: string | undefined;
+  try { value = await deps.readSecret(); } catch { value = undefined; }
+  if (!value) throw new HxError(`expected --${name} from a hidden prompt or stdin (non-empty UTF-8); nothing was sent`, 2);
+  for (const p of parsed) p.values.set(name!, [value]);
 }

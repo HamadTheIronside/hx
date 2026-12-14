@@ -203,6 +203,7 @@ export interface PeerSpec {
   online?: boolean;
   self?: boolean;
   ip?: string;
+  tags?: string[];
 }
 
 export function tsStatus(peers: PeerSpec[], backend = "Running") {
@@ -213,6 +214,7 @@ export function tsStatus(peers: PeerSpec[], backend = "Running") {
     Online: p.online ?? true,
     OS: "linux",
     UserID: 1,
+    ...(p.tags ? { Tags: p.tags } : {}),
   });
   const self = peers.find((p) => p.self) ?? peers[0]!;
   return {

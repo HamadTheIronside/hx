@@ -11,7 +11,7 @@ import { detectPlatform, normalizeName, runInit, tailscaleLogin } from "./init.t
 import { nodeReport } from "./nodes.ts";
 import { resolvePeers, runOnPeers } from "./remote.ts";
 import { sshSession, SSH_USAGE } from "./ssh.ts";
-import { HxError, selectPeer, tailscaleState } from "./tailnet-inventory.ts";
+import { HxError, isGroup, selectPeer, tailscaleState } from "./tailnet-inventory.ts";
 import { transferCommand } from "./transfer.ts";
 import { pluginCommand, PLUGIN_USAGE } from "./plugin-list.ts";
 import { hostPlugins, initHostSetup, managePlugin, MANAGE_USAGE } from "./plugin-manage.ts";
@@ -22,6 +22,7 @@ import type { Deps } from "./types.ts";
 export { publicHostCommand };
 import { complete, completionScript } from "./public/completion.ts";
 import { listCommands, runPlugin } from "./public/dispatch.ts";
+import { remoteHx } from "./public/remote-manage.ts";
 import { healthRollup } from "./public/health.ts";
 import { expand, SHORTHAND_USAGE } from "./public/shorthands.ts";
 import { specsDiff } from "./public/specs-diff.ts";
@@ -29,9 +30,9 @@ import { configPath, loginResolver, readClientConfig } from "./public/login.ts";
 import { MCP_HELP, MCP_USAGE, parseMcpFlags, publicMcp } from "./public/mcp.ts";
 import { PLUGIN_SHOW_USAGE, showPlugin } from "./public/plugin-show.ts";
 import { autoUpdate, channelBase, readChannelState, rollback, scheduleAutoUpdate, selfUpdateBlocker, updateFromChannel } from "./update-channel/apply.ts";
-import { DAYS, type UpdatePolicy } from "./update-channel/policy.ts";
+import { autoDue, DAYS, type UpdatePolicy } from "./update-channel/policy.ts";
 
-export const UPDATE_USAGE = "hx update [--dry-run] [--channel <name>] | hx update --auto | hx update --rollback | hx update --status [--json]";
+export const UPDATE_USAGE = "hx update [--dry-run] [--channel <name>] | hx update --auto | hx update --rollback | hx update --status [--json] | hx @<node>|@all update";
 
 /** Where a command may run: on this device only, or also probed / executed against @node (and @all). */
 type Reach = "local" | "node" | "all" | "required";
@@ -54,7 +55,8 @@ const PLUGIN_DETAILS = () => `  list     every official plugin in this build, it
   risk     read-only reads the machine; mutating changes it; sensitive handles secrets or the audit log (node owner only)
   enable   a read-only plugin switches on at once; a mutating or sensitive one prints what it allows and needs a yes;
            a plugin with required settings is added to the host config by hand
-  apply    enable and disable edit the host config only: restart the host to apply
+  apply    enable and disable edit the host config; --restart also restarts the hx-host service that reads it
+  remote   hx @<node> plugin enable|disable runs on that node over Tailscale SSH, as your login, with --restart
 `;
 
 const HOST_DETAILS = (deps: Deps) => `  config   without --config: ${hostConfigPath(deps)} for you, ${SYSTEM_HOST_CONFIG} for root and the installed service;
@@ -64,12 +66,14 @@ const HOST_DETAILS = (deps: Deps) => `  config   without --config: ${hostConfigP
            (default: only this node's own user); operator: {"user", "home"}, the account operator-only procedures run
            as (the host must run as root or as that account: hx host install --user root)
   modules  each file is one of your plugins: it exports procedures built with @hx-exec/sdk (npm i -D @hx-exec/sdk for types; the host supplies it).
+           The host checks requests against your declared schemas; its testHost runs your procedures in tests.
            Your plugins run with the host's privileges, unsandboxed: load only code you trust
   install  runs the host at boot with systemd (needs root); --dry-run prints the unit and commands first;
            --user picks the account it runs as; status exits 0 when enabled and active.
            sudo may not find a per-user hx (run sudo "$(command -v hx)"), and that account must be able to read hx,
            the config and your plugin files: keep them out of a private home, or pick --user
   apply    restart the host after changing its config or a plugin file
+  updates  hx update restarts the service; --auto-update adds a timer that updates it from the signed channel
 `;
 
 const INIT_DETAILS = () => `  installs Tailscale if missing, enables it at boot, names this device and signs in (opens a browser); uses sudo.
@@ -120,7 +124,7 @@ const commands: Command[] = [
         deps.out(top.globals.json ? jsonValue({ version: deps.version, platform: deps.platform, arch: deps.arch }, deps) + "\n" : `hx ${deps.version} (${deps.platform}-${deps.arch})\n`);
         return 0;
       }
-      const nodes = await discover(deps, top.selector === "all" ? undefined : top.selector, true);
+      const nodes = await discover(deps, top.selector, true);
       const rows = nodes.map((n) => ({ node: n.peer.name, status: n.status, version: n.host?.version }));
       deps.out(top.globals.json ? jsonValue(rows, deps) + "\n" : rows.map((r) => `${r.node}  ${r.version ?? r.status}\n`).join(""));
       return 0;
@@ -142,21 +146,28 @@ const commands: Command[] = [
   { name: "nodes", usage: "hx [@<node>|@all] nodes [--json]", summary: "tailnet nodes, hx host status, versions and plugins", reach: "all",
     run: async (top, deps) => {
       noExtras(top, "hx [@<node>|@all] nodes [--json]");
-      const report = nodeReport(await discover(deps, top.selector === "all" ? undefined : top.selector, true));
+      const report = nodeReport(await discover(deps, top.selector, true));
       deps.out((top.globals.json ? jsonValue(report.data, deps) : report.text) + "\n");
       return 0;
     } },
-  { name: "plugin", usage: PLUGIN_USAGES, summary: "official plugins: list or show them, enable or disable them on this device's host", reach: "all",
+  { name: "plugin", usage: PLUGIN_USAGES, summary: "official plugins: list or show them, enable or disable them on a host", reach: "all",
     details: PLUGIN_DETAILS,
     run: async (top, deps) => {
       const usage = PLUGIN_USAGES;
       const { value: config, rest } = takeOption(top.rest.slice(1), "--config", usage);
-      const [action, name, ...extra] = rest;
+      const restart = rest.includes("--restart");
+      const [action, name, ...extra] = rest.filter((arg) => arg !== "--restart");
+      if (restart && action !== "enable" && action !== "disable") throw new HxError(`usage: ${usage}`, 2);
       if (top.passthrough || top.globals.full || top.globals.maxBytes !== undefined) throw new HxError(`usage: ${usage}`, 2);
       if (action === "enable" || action === "disable") {
         if (!name || extra.length || top.globals.json) throw new HxError(`usage: ${MANAGE_USAGE}`, 2);
-        if (top.selector) throw new HxError(`plugin ${action} changes this device only; run it there: hx @${top.selector} run -- hx plugin ${action} ${name}`, 2);
-        return managePlugin(action, name, deps, { ...(config ? { config } : {}), yes: top.globals.yes });
+        if (isGroup(top.selector)) throw new HxError(`plugin ${action} changes one node at a time; choose @node`, 2);
+        if (top.selector) {
+          if (name.startsWith("-")) throw new HxError(`usage: ${MANAGE_USAGE}`, 2);
+          const args = ["plugin", action, name, "--restart", ...(config ? ["--config", config] : []), ...(top.globals.yes ? ["--yes"] : [])];
+          return remoteHx(top.selector, args, deps, { need: "service", login: await login(deps) });
+        }
+        return managePlugin(action, name, deps, { ...(config ? { config } : {}), restart, yes: top.globals.yes });
       }
       if (action === "show") {
         if (!name || extra.length || top.globals.yes || top.selector) throw new HxError(`usage: ${PLUGIN_SHOW_USAGE}`, 2);
@@ -189,7 +200,7 @@ const commands: Command[] = [
       if (!top.selector || !top.passthrough?.length || top.rest.length !== 1 || top.globals.yes || top.globals.full) throw new HxError("usage: hx @<node>|@all run -- <command...>", 2);
       const loginFor = await login(deps);
       return runOnPeers(await resolvePeers(top.selector, deps), top.passthrough, deps,
-        { json: top.selector === "all" && top.globals.json, maxBytes: top.globals.maxBytes, login: (peer) => loginFor(peer.name) });
+        { json: isGroup(top.selector) && top.globals.json, maxBytes: top.globals.maxBytes, login: (peer) => loginFor(peer.name) });
     } },
   { name: "cp", usage: "hx cp <src> <dst> [--as <user>] [--checksum]   (paths may be @node:/path)", summary: "copy a file or directory between this device and nodes", reach: "local",
     run: async (top, deps) => transferCommand("cp", top, deps, transferLogin(await login(deps))) },
@@ -202,7 +213,7 @@ const commands: Command[] = [
       deps.out(completionScript(shell));
       return 0;
     } },
-  { name: "update", usage: UPDATE_USAGE, summary: "install the newest signed release (opt-in automatic updates: update in the config file)", reach: "local",
+  { name: "update", usage: UPDATE_USAGE, summary: "install the newest signed release here, on a node or on every host", reach: "all",
     run: async (top, deps) => updateCommand(top, deps) },
   { name: "host", usage: HOST_USAGE, summary: "serve this machine's plugins to your tailnet devices (Linux); install runs it at boot", reach: "local",
     details: HOST_DETAILS,
@@ -235,6 +246,12 @@ function updateCommand(top: Top, deps: Deps): Promise<number> | number {
       (channel !== undefined && !/^[a-z][a-z0-9-]{0,31}$/.test(channel)) || (mode.length && (channel !== undefined || flags.includes("--dry-run"))) ||
       (top.globals.json && mode[0] !== "--status")) throw usageError();
   return (async () => {
+    if (top.selector) {
+      // --auto is this device's own policy; a host gets one from hx host install --auto-update.
+      if (mode[0] === "--auto" || (isGroup(top.selector) && mode[0] === "--rollback")) throw usageError();
+      return remoteHx(top.selector, ["update", ...args, ...(top.globals.json ? ["--json"] : [])], deps,
+        { need: "binary", login: await login(deps), json: isGroup(top.selector) && top.globals.json });
+    }
     const { update: policy } = await readClientConfig(deps);
     if (mode[0] === "--status") return updateStatus(deps, policy, Boolean(top.globals.json));
     if (mode[0] === "--rollback") return rollback(deps);
@@ -277,6 +294,8 @@ function transferLogin(loginFor: (node: string) => string) {
 const local = commands.map((c) => c.name);
 const selectable = commands.filter((c) => c.reach !== "local").map((c) => c.name);
 export const completionTable = { local, selected: selectable };
+/** Every built-in's usage and summary, for the generated command table in the CLI README. */
+export const commandTable = commands.map(({ usage, summary }) => ({ usage, summary }));
 
 /** A command's usage line and, when it has them, its details. */
 function commandHelp(command: Command, deps: Deps) {
@@ -295,6 +314,7 @@ usage:
   hx [@<node>] <plugin>                     list a plugin's actions
   hx @<node>                                list everything a node serves
   hx @<node> version|auth|nodes             probe a node; nothing runs on it
+  @a,b  @tag:<name>                         several nodes, wherever @all works (tags are Tailscale's)
 
 commands:
 ${rows}
@@ -311,7 +331,7 @@ more: hx help <command> | hx <plugin> <action> --help | hx plugin show <name> (o
 
 /** Short forms and client-side views of plugin commands, then plain plugin dispatch. */
 function dispatchPlugin(top: Top, deps: Deps): Promise<number> {
-  if (top.rest[0] === "health" && top.rest.length === 1 && (!top.selector || top.selector === "all")) return healthRollup(top, deps);
+  if (top.rest[0] === "health" && top.rest.length === 1 && (!top.selector || isGroup(top.selector))) return healthRollup(top, deps);
   const { top: expanded, preferSelf } = expand(top);
   if (expanded.rest[0] === "specs" && expanded.rest.includes("--diff")) return specsDiff(expanded, deps);
   return runPlugin(expanded, deps, preferSelf);
@@ -334,7 +354,13 @@ export async function publicMain(argv: string[], deps: Deps): Promise<number> {
     });
   }
   if (argv[0] === "host") return publicHostCommand(deps, publicHostOptions(argv.slice(1)));
-  if (argv[0] === "__auto-update") return autoUpdate(deps, (await readClientConfig(deps)).update);
+  if (argv[0] === "__auto-update") {
+    const { update: policy } = await readClientConfig(deps);
+    if (argv[1] !== "--timer") return autoUpdate(deps, policy);
+    // The timer hx host install --auto-update wrote: installing it is the opt-in; window and interval still hold.
+    const on = { ...policy, auto: true };
+    return autoDue(on, (await readChannelState(deps)).checkedAt, deps.now()) ? autoUpdate(deps, on) : 0;
+  }
   const top = parseTop(argv);
   if (top.error) throw new HxError(top.error, 2);
   const [first] = top.rest;
@@ -352,7 +378,7 @@ export async function publicMain(argv: string[], deps: Deps): Promise<number> {
     return 0;
   }
   if (top.selector && command.reach === "local") throw new HxError(`${command.name} runs on this device only; drop @${top.selector}`, 2);
-  if (top.selector === "all" && command.reach === "node") throw new HxError(`usage: ${command.usage}`, 2);
+  if (isGroup(top.selector) && command.reach === "node") throw new HxError(`usage: ${command.usage}`, 2);
   return command.run(top, deps);
 }
 

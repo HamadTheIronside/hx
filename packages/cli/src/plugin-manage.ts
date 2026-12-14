@@ -1,21 +1,22 @@
 // `hx plugin enable|disable` and `hx init`'s host setup (public client): edit the host config on this device.
-// Nothing is restarted: a running host keeps its plugins until the owner restarts it.
+// A running host keeps its plugins until it restarts: `--restart` does that for the boot service.
+import { resolve } from "node:path";
 import { enablePlugins } from "./host/config.ts";
 import { hostConfigPath, readHostConfigFile, SYSTEM_HOST_CONFIG, writeHostConfigFile, type HostConfigFile } from "./host/config-file.ts";
 import { officialPlugins, pluginNames, readOnlyPreset, type PluginCatalog } from "./host/plugins.ts";
-import { HOST_SERVICE } from "./host/service.ts";
+import { bootService, HOST_SERVICE, restartHostService } from "./host/service.ts";
 import { HxError } from "./discovery.ts";
 import { riskOf } from "./plugin-list.ts";
 import { noDefaultsHint } from "./plugin-names.ts";
 import type { Deps } from "./types.ts";
 
-export const MANAGE_USAGE = "hx plugin enable|disable <name> [--config <file>] [--yes]";
+export const MANAGE_USAGE = "hx plugin enable|disable <name> [--config <file>] [--restart] [--yes] | hx @<node> plugin enable|disable <name>";
 
-export interface ManageOptions { config?: string; yes?: boolean; catalog?: PluginCatalog }
+export interface ManageOptions { config?: string; yes?: boolean; restart?: boolean; catalog?: PluginCatalog }
 
-/** The plugins this device's host serves: its config, else the read-only preset. */
-export async function hostPlugins(deps: Deps, options: ManageOptions = {}) {
-  const path = options.config ?? hostConfigPath(deps);
+/** The plugins this device's host serves: its config (`fallback` when none is named), else the read-only preset. */
+export async function hostPlugins(deps: Deps, options: ManageOptions = {}, fallback?: string) {
+  const path = options.config ?? fallback ?? hostConfigPath(deps);
   const file = await readHostConfigFile(path);
   if (!file && options.config) throw new HxError(`host config ${path}: cannot read file`, 2);
   return { path, file, plugins: file?.plugins ?? readOnlyPreset(options.catalog ?? officialPlugins) };
@@ -88,14 +89,20 @@ async function restartHint(deps: Deps, path: string): Promise<string> {
 
 export async function managePlugin(action: "enable" | "disable", name: string, deps: Deps, options: ManageOptions = {}): Promise<number> {
   const catalog = options.catalog ?? officialPlugins;
-  const { path, file, plugins } = await hostPlugins(deps, options);
+  // --restart applies the change to the boot service, so it is that service's file that must change.
+  const service = options.restart ? await bootService(deps) : undefined;
+  if (service && options.config && resolve(options.config) !== service.config) {
+    throw new HxError(`the ${HOST_SERVICE} service reads ${service.config}, not ${options.config}; nothing changed`, 2);
+  }
+  const { path, file, plugins } = await hostPlugins(deps, options, service?.config);
   const enabled = plugins.includes(name);
   // A stale name the catalog no longer has can still be disabled out of the file.
   if (action === "enable" && !enabled) enablable(name, catalog);
   else if (!enabled) knownPlugin(name, catalog);
   if (enabled === (action === "enable")) {
     deps.out(`${name} is already ${action}d (${file ? path : "read-only preset; no config file"})\n`);
-    return 0;
+    // A rerun converges: the file may have changed without the service picking it up.
+    return service && !(await restartHostService(deps)) ? 1 : 0;
   }
   if (action === "enable") {
     // approve() prints what a mutating or sensitive plugin allows; a read-only one is printed here.
@@ -107,7 +114,9 @@ export async function managePlugin(action: "enable" | "disable", name: string, d
     return 1;
   }
   await writeHostConfigFile(path, next, deps, catalog);
-  deps.out(`${action}d ${name} in ${path}\n${await restartHint(deps, path)}`);
+  deps.out(`${action}d ${name} in ${path}\n`);
+  if (service) return (await restartHostService(deps)) ? 0 : 1;
+  deps.out(await restartHint(deps, path));
   return 0;
 }
 

@@ -83,6 +83,8 @@ that account's home. The host refuses such a plugin unless the config names the 
 | Plugin | Setting | Meaning |
 | --- | --- | --- |
 | `health` | `loadPerCpuWarn` | 1-minute load average per CPU that warns (default 2) |
+| `health` | `cpuTempWarnC` | CPU temperature in °C that warns (default 85) |
+| `health` | `cpuTempFailC` | CPU temperature in °C that fails (default 95) |
 | `health` | `memoryAvailableWarnPct` | available memory % below which it warns (default 10) |
 | `health` | `diskWarnPct` | filesystem use % that warns (default 90) |
 | `health` | `diskFailPct` | filesystem use % that fails (default 97) |

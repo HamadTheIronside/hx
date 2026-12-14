@@ -43,12 +43,13 @@ afterEach(() => {
   current = configDir = undefined;
 });
 
-function fixture(opts: { env?: Record<string, string>; tty?: boolean; columns?: number; signal?: AbortSignal; extra?: Procedure[] } = {}): Fixture {
+function fixture(opts: { env?: Record<string, string>; tty?: boolean; columns?: number; signal?: AbortSignal; extra?: Procedure[]; offline?: string } = {}): Fixture {
   const fx = { hits: [], dropWrites: false, refuse: false } as unknown as Fixture;
   const apps = Object.fromEntries(Object.entries(NODES).map(([ip, node]) => [ip, createCoreApp({ node, version: `v-${node}`,
     procedures: [...greenhouse(fx), ...(opts.extra ?? [])], onError: (e) => { throw e; } })]));
   fx.kit = makeKit({
-    status: tsStatus([{ name: "lab", self: true, ip: "100.64.0.1" }, { name: "shed", ip: "100.64.0.2" }]),
+    status: tsStatus([{ name: "lab", self: true, ip: "100.64.0.1" }, { name: "shed", ip: "100.64.0.2" },
+      ...(opts.offline ? [{ name: opts.offline, online: false, ip: "100.64.0.3" }] : [])]),
     env: { USER: "casey", ...opts.env }, tty: opts.tty, columns: opts.columns, signal: opts.signal,
     exec: (argv) => argv[0] === "logger" ? { code: 0, stdout: "", stderr: "" } : undefined,
   });
@@ -498,6 +499,74 @@ test("MCP --plugin and --exclude-plugin filter plugin tools and the disk builtin
   expect(await typo.names()).toEqual(["nodes"]);
   await typo.names();
   expect(fx.kit.err()).toBe("hx: warning: no node serves greenhose and it is not an official plugin\n");
+});
+
+test("MCP probes only the node a call names", async () => {
+  const fx = fixture();
+  const mcp = await mcpSession(fx);
+  expect((await mcp.call("greenhouse_reading", { node: "shed" })).structuredContent).toEqual({ degrees: 21 });
+  expect([...new Set(fx.hits.map((h) => h.node))]).toEqual(["shed"]);
+});
+
+test('MCP node "all" reads every node, reports the failed and unreachable ones, and never writes', async () => {
+  const fx = fixture({ offline: "attic" });
+  const send = fx.kit.deps.fetch;
+  const down = new Set(["lab"]);
+  fx.kit.deps.fetch = async (url, init) => {
+    const { hostname, pathname } = new URL(url);
+    if (pathname === "/temperature" && down.has(NODES[hostname as keyof typeof NODES])) throw new Error("connection reset");
+    return send(url, init);
+  };
+  const mcp = await mcpSession(fx);
+  const partial = await mcp.call("greenhouse_reading", { node: "all" });
+  expect(partial.isError).toBeUndefined();
+  expect(partial.structuredContent).toMatchObject({
+    shed: { ok: true, status: 200, data: { degrees: 21 } },
+    lab: { ok: false, status: 0, error: expect.stringContaining("@lab dropped") },
+    attic: { ok: false, status: 0, error: "offline", skipped: true },
+  });
+  down.add("shed");
+  expect((await mcp.call("greenhouse_reading", { node: "all" })).isError).toBe(true);
+
+  const water = await mcp.call("greenhouse_water", { node: "all", litres: 2, confirm: true });
+  expect(water).toMatchObject({ isError: true, content: [{ text: expect.stringContaining("node must be one of") }] });
+  expect(writes(fx)).toEqual([]);
+});
+
+test('MCP disk takes node "all", and probes one node when one is named', async () => {
+  const disk = defineModule("disk", [{ action: "usage", summary: "Disk usage", method: "GET", path: "/disk",
+    hx: { readOnly: true, scope: "read" }, response: { type: "object" }, handler: async () => ({ used: 1 }) }]);
+  const fx = fixture({ extra: disk });
+  const mcp = await mcpSession(fx);
+  expect((await mcp.call("disk", { node: "shed" })).structuredContent).toEqual({ used: 1 });
+  expect([...new Set(fx.hits.map((h) => h.node))]).toEqual(["shed"]);
+  expect((await mcp.call("disk", { node: "all" })).structuredContent)
+    .toEqual({ lab: { ok: true, status: 200, data: { used: 1 } }, shed: { ok: true, status: 200, data: { used: 1 } } });
+});
+
+test("MCP cuts a large result to max_bytes as valid JSON, sharing it between nodes", async () => {
+  const rows = defineModule("ledger", [{ action: "rows", summary: "Many rows", method: "GET", path: "/rows",
+    hx: { readOnly: true, scope: "read" }, response: { type: "object" },
+    handler: async () => ({ total: 500, rows: Array.from({ length: 500 }, (_, id) => ({ id, note: "é".repeat(20) })) }) }]);
+  const fx = fixture({ extra: rows });
+  const mcp = await mcpSession(fx);
+  const cut = await mcp.call("ledger_rows", { node: "all", max_bytes: 4096 });
+  const text = cut.content[0]!.text;
+  expect(Buffer.byteLength(text)).toBeLessThanOrEqual(4096);
+  const value = JSON.parse(text) as { truncated: boolean; cuts: { path: string; of: number }[]; data: Record<string, { ok: boolean; data: { total: number; rows: { id: number }[] } }> };
+  expect(value).toEqual(cut.structuredContent as typeof value);
+  expect(value.truncated).toBe(true);
+  expect(value.cuts).toContainEqual(expect.objectContaining({ path: "$.shed.data.rows", of: 500 }));
+  for (const node of ["lab", "shed"]) {
+    expect(value.data[node]).toMatchObject({ ok: true, data: { total: 500 } });
+    expect(value.data[node]!.data.rows.length).toBeGreaterThan(5);
+  }
+
+  const whole = await mcp.call("ledger_rows", { node: "shed" });
+  expect((whole.structuredContent as { rows: unknown[] }).rows).toHaveLength(500);
+  const before = fx.hits.length;
+  expect(await mcp.call("greenhouse_water", { node: "shed", litres: 2, confirm: true, max_bytes: 10 })).toMatchObject({ isError: true });
+  expect(fx.hits.length).toBe(before);
 });
 
 test("hx mcp flag parsing: filters, the --allow-run conflict and usage errors", async () => {

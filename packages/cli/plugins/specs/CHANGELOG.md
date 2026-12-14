@@ -6,6 +6,8 @@ below is the date part of the first build that carries the change.
 
 ## 2026.12.14
 
+- The CPU row carries `tempC`, the CPU package temperature, where the machine
+  exposes a CPU sensor.
 - Official plugin `specs`, read-only, in the public host's read-only preset: the
   hardware inventory of this machine (system, CPU, memory, GPU, storage,
   network, PCI, USB, sensors, displays, battery) as rows of values per section.

@@ -1,7 +1,7 @@
 // The real machine behind the health plugin: /proc, statfs, systemctl and timedatectl. Self-contained (node: and
 // Bun only, plus the disk plugin's own IO), so the plugin loads by file path on any light host.
 import { availableParallelism } from "node:os";
-import { access, readFile } from "node:fs/promises";
+import { access, readdir, readFile } from "node:fs/promises";
 import { realDiskDeps, spawnLines, type LineRunner } from "../disk/io.ts";
 import type { HealthDeps } from "./index.ts";
 
@@ -21,6 +21,10 @@ export function realHealthDeps(options: RealHealthOptions = {}): HealthDeps {
     now: () => Date.now(),
     read: (path) => readFile(path, "utf8"),
     exists: (path) => access(path).then(() => true, () => false),
+    list: (path) => readdir(path).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === "ENOENT") return [];
+      throw error;
+    }),
     cpuCount: () => availableParallelism(),
     run: async (argv) => {
       if (!which(argv[0]!)) return undefined;

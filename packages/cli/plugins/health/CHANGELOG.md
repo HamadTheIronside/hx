@@ -6,6 +6,9 @@ each heading below is the date part of the first build that carries the change.
 
 ## 2026.12.14
 
+- `cpu-temp` check: the CPU package temperature from hwmon (`coretemp`,
+  `k10temp`, `zenpower`) or a CPU thermal zone; warns at 85 °C and fails at 95 °C
+  (`cpuTempWarnC`, `cpuTempFailC`). A machine without a CPU sensor is `ok`.
 - Official plugin `health`, the lightweight machine health check: read-only, in
   the public host's read-only preset.
 - Generic Linux checks of load per CPU, available memory, swap, storage

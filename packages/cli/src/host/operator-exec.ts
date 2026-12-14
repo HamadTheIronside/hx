@@ -28,7 +28,7 @@ export function operatorIdentity(operator: Operator, account: Account | undefine
 
 /** `exec` for {@link OperatorContext}: a minimal environment, the operator's home as working directory, 30 s unless a signal says otherwise. */
 export function operatorExec(home: string, identity: { uid: number; gid: number } | undefined): OperatorContext["exec"] {
-  const env = { PATH: "/usr/local/bin:/usr/bin:/bin", HOME: home, LANG: "C.UTF-8" };
+  const env = { PATH: "/usr/local/bin:/usr/bin:/bin:/run/current-system/sw/bin", HOME: home, LANG: "C.UTF-8" };
   const argv = (args: string[]) => identity ? ["/usr/bin/setpriv", `--reuid=${identity.uid}`, `--regid=${identity.gid}`, "--init-groups", "--", ...args] : args;
   return async (args, options) => {
     let child;

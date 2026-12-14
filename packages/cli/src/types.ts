@@ -34,6 +34,8 @@ export interface Peer {
   online: boolean;
   self: boolean;
   os?: string;
+  /** Tailscale ACL tags (`tag:server`); absent on user-owned devices. */
+  tags?: string[];
 }
 
 export interface Deps {

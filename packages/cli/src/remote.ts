@@ -1,7 +1,7 @@
 // `hx @node run -- <cmd>` over Tailscale SSH (root@<peer> unless a login is given), and the ssh plumbing the built-ins share.
 import { HX_SSH_TAG } from "./ssh-tag.ts";
 import { jsonValue, nodeResult } from "./call-result.ts";
-import { HxError, selectPeer, tailscaleState } from "./discovery.ts";
+import { HxError, isGroup, namedPeers, selectPeers, tailscaleState } from "./discovery.ts";
 import type { Deps, Peer } from "./types.ts";
 
 export function shQuote(s: string): string {
@@ -46,8 +46,8 @@ export function sshArgv(peer: Peer, command: string[], opts: { tty?: boolean; us
  * only answers connections arriving over the tailnet, so SSH to your own node would hit plain sshd),
  * every other node through Tailscale SSH. Both get the same shell-quoted command line.
  */
-export function peerArgv(peer: Peer, command: string[], user?: string): string[] {
-  return peer.self ? ["sh", "-c", command.map(shQuote).join(" ")] : sshArgv(peer, command, { user });
+export function peerArgv(peer: Peer, command: string[], user?: string, tty?: boolean): string[] {
+  return peer.self ? ["sh", "-c", command.map(shQuote).join(" ")] : sshArgv(peer, command, { user, tty });
 }
 
 /** Buffers chunks and writes whole lines, each starting with `prefix`. */
@@ -86,21 +86,23 @@ function chunkLineWriter(write: (s: string) => void, prefix: string) {
   };
 }
 
-/** The nodes `@<sel>` names (all peers for `all`); offline ones are reported and dropped. Throws on unknown or all-offline. */
+/** The nodes `@<sel>` names; offline `all` and tag matches are reported and dropped. Throws on unknown, a named offline node or none online. */
 export async function resolvePeers(sel: string, deps: Deps): Promise<Peer[]> {
   // ssh does not need an hx host: any online tailnet peer is a valid target.
   const all = (await tailscaleState(deps)).peers;
-  const chosen = sel === "all" ? all : [selectPeer(all, sel, (p) => p)];
+  const chosen = selectPeers(all, sel, (p) => p);
   const peers = chosen.filter((p) => p.online);
-  if (sel !== "all" && !peers.length) throw new HxError(`@${chosen[0]!.name} is offline`);
+  if (!isGroup(sel) && !peers.length) throw new HxError(`@${chosen[0]!.name} is offline`);
+  const missed = namedPeers(chosen, sel, (p) => p).filter((p) => !p.online);
+  if (missed.length) throw new HxError(`${missed.map((p) => `@${p.name} is offline`).join("; ")}; nothing was run`);
   for (const p of chosen) if (!p.online) deps.err(`hx: skipping offline node ${p.name}\n`);
   if (!peers.length) throw new HxError("no online nodes");
   return peers;
 }
 
 /** Run on every peer; `prefix` labels lines when more than one node is involved. Returns the worst exit code. */
-export async function runOnPeers(peers: Peer[], command: string[], deps: Deps, opts: { json?: boolean; maxBytes?: number; login?: (peer: Peer) => string } = {}): Promise<number> {
-  const argv = (peer: Peer) => peerArgv(peer, command, opts.login?.(peer));
+export async function runOnPeers(peers: Peer[], command: string[], deps: Deps, opts: { json?: boolean; maxBytes?: number; login?: (peer: Peer) => string; tty?: boolean } = {}): Promise<number> {
+  const argv = (peer: Peer) => peerArgv(peer, command, opts.login?.(peer), opts.tty);
   if (opts.json) {
     let captured = 0;
     let overflow = false;
@@ -125,6 +127,11 @@ export async function runOnPeers(peers: Peer[], command: string[], deps: Deps, o
     return results.find(([, r]) => r.status !== 0)?.[1].status ?? 0;
   }
   const fan = peers.length > 1;
+  if (opts.tty && !fan) {
+    const code = await deps.spawn(argv(peers[0]!), { stdin: "inherit" });
+    if (code === 255 && !peers[0]!.self) deps.err(`ssh to ${sshTarget(peers[0]!, opts.login?.(peers[0]!))} failed (exit 255). Is Tailscale SSH enabled on that node?\n`);
+    return code;
+  }
   const results = await Promise.all(
     peers.map(async (p) => {
       const prefix = fan ? `[${p.name}] ` : "";
