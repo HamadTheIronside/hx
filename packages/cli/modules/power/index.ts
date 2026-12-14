@@ -1,7 +1,7 @@
 // Module `power`: suspend, reboot or power off this machine through logind, as a previewed, one-time-token write.
 // power.plan inspects and hands out a token; power.apply rechecks, audits, then schedules the action a few seconds
 // out with systemd-run, so the reply reaches the caller before the machine goes away.
-import { defineModule } from "@hx/sdk";
+import { defineModule } from "@hx-exec/sdk";
 import { realPowerDeps } from "./io.ts";
 
 export const POWER_ACTIONS = ["suspend", "reboot", "poweroff"] as const;

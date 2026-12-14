@@ -1,6 +1,6 @@
 // Module `wake`: a Wake-on-LAN relay. A sleeping machine cannot answer hx, so an always-on host on the same LAN
 // sends magic packets for it. Callers name a target the host owner configured; they never supply a MAC or address.
-import { defineModule } from "@hx/sdk";
+import { defineModule } from "@hx-exec/sdk";
 import { realWakeDeps, SEND_TIMEOUT_MS } from "./io.ts";
 
 export { SEND_TIMEOUT_MS };

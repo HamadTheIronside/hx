@@ -4,14 +4,16 @@ description: Build a command and load it on a host.
 ---
 
 :::caution[Pre-release]
-The API may change. `@hx/sdk` is not on a package registry yet: use the `hx-sdk` tarball from the [latest release](https://github.com/HamadTheIronside/hx/releases/latest) or the [source](https://github.com/HamadTheIronside/hx/tree/main/packages/sdk).
+The API may change. `@hx-exec/sdk` is not on a package registry yet: use the SDK tarball from the [latest release](https://github.com/HamadTheIronside/hx/releases/latest) or the [source](https://github.com/HamadTheIronside/hx/tree/main/packages/sdk).
+
+The package was named `@hx/sdk`. With hx v0.1.0, import `@hx/sdk`: its host supplies only that name. Later builds supply `@hx-exec/sdk` and still accept the old name.
 :::
 
 ## A complete module
 
 ```ts
 // rootfs.ts
-import { defineModule } from "@hx/sdk";
+import { defineModule } from "@hx-exec/sdk";
 import { statfs } from "node:fs/promises";
 
 const bytes = { type: "number", "x-hx-format": "bytes" };
@@ -80,7 +82,7 @@ Restart the host after editing a module.
 - Each `module.action` and each method and path must be unique, including against enabled plugins.
 - Paths under `/.well-known/hx` are reserved.
 - Don't name a module after a [built-in command](/hx/docs/cli-reference/#built-in-commands), or the client can't reach it.
-- The host supplies `@hx/sdk`. Bundle any other dependency locally.
+- The host supplies `@hx-exec/sdk`. Bundle any other dependency locally.
 - `--check-config` and `hx host` both execute module initializers with the host's privileges. Load only code you trust.
 
 ## Commands that change state

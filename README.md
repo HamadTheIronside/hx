@@ -38,7 +38,7 @@ $ hx @nas disk usage
 
 ## Plugins
 
-Official plugins add commands to a host; with no config, a host serves the read-only ones. `disk` ships in every binary; more are planned. You can also write your own module in TypeScript with [`@hx/sdk`](packages/sdk/). Plugins and modules are not sandboxed. See the [plugin catalog](https://hamadtheironside.github.io/hx/plugins/).
+Official plugins add commands to a host; with no config, a host serves the read-only ones. `disk` ships in every binary; more are planned. You can also write your own module in TypeScript with [`@hx-exec/sdk`](packages/sdk/). Plugins and modules are not sandboxed. See the [plugin catalog](https://hamadtheironside.github.io/hx/plugins/).
 
 ## Links
 

@@ -1,7 +1,7 @@
 // Module `specs`: hardware inventory of this machine from sysfs, /proc and standard tools (lscpu, dmidecode,
 // lspci, lsusb, lsblk, guarded smartctl, nvidia-smi, ethtool, iw). Every source is optional: a missing tool
 // leaves a note and marks its section incomplete instead of failing the inventory.
-import { defineModule, type Schema } from "@hx/sdk";
+import { defineModule, type Schema } from "@hx-exec/sdk";
 import { collectHardware, type DiskInventory } from '../disk/hardware.ts';
 import { realSpecsDeps } from './io.ts';
 import { collectSpd, spdSpeeds } from './spd.ts';

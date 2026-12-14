@@ -1,6 +1,6 @@
 // Module `disk`: filesystem usage of this machine, from /proc/mounts + statfs (what `df` does, as data).
 import { allDiskDescription, type DiskGroup, type DiskView, type Filesystem } from "./wire.ts";
-import { defineModule, type Schema } from "@hx/sdk";
+import { defineModule, type Schema } from "@hx-exec/sdk";
 import { collectHardware, type HardwareDeps } from "./hardware.ts";
 import { realDiskDeps, STATFS_TIMEOUT_MS } from "./io.ts";
 

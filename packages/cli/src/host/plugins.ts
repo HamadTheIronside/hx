@@ -12,7 +12,7 @@
 //   3. Only `access: "read"` joins the read-only preset. "write" and "secret" plugins are explicit opt-in.
 //   4. Start modules/<name>/CHANGELOG.md and point `changelog` at it. Leave `version` unset: the plugin ships in
 //      lockstep with the core build version until it is released on its own.
-import type { Procedure } from "@hx/sdk";
+import type { Procedure } from "@hx-exec/sdk";
 import { diskModule } from "../../modules/disk/index.ts";
 import { realDiskDeps, type RealDiskOptions } from "../../modules/disk/io.ts";
 import { specsModule, specsSettings } from "../../modules/specs/index.ts";

@@ -1,7 +1,7 @@
 // Module `health`: the lightweight machine health check. Generic Linux signals (load, memory, swap, filesystems,
 // failed systemd units, clock sync, uptime, pending reboot), each bounded and independent: a reader that fails
 // or hangs makes its own check "unknown", never the whole answer.
-import { defineModule } from "@hx/sdk";
+import { defineModule } from "@hx-exec/sdk";
 import { diskUsage, type DiskDeps } from "../disk/index.ts";
 import { realHealthDeps } from "./io.ts";
 

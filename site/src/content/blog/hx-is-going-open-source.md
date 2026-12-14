@@ -24,7 +24,7 @@ The rule I build to is that **anything a host does to the machine is a plugin or
 - the host runtime
 - the identity gate
 
-Official plugins are compiled into hx, so there is nothing extra to download. A host with no config serves the read-only ones. A plugin that changes a machine or handles secrets has to be switched on by name. Your own commands are modules: local TypeScript files typed by `@hx/sdk`.
+Official plugins are compiled into hx, so there is nothing extra to download. A host with no config serves the read-only ones. A plugin that changes a machine or handles secrets has to be switched on by name. Your own commands are modules: local TypeScript files typed by `@hx-exec/sdk`.
 
 ## Where it stands
 
@@ -34,7 +34,7 @@ Official plugins are compiled into hx, so there is nothing extra to download. A 
 - A public host with the plugin catalog. `disk` is the first plugin, and `hx plugin list` shows which nodes have it on.
 - A gate that accepts only your own devices and refuses browser cross-origin requests.
 
-**Public today:** the [documentation](/hx/docs/), this website, the license and the [`@hx/sdk` source](https://github.com/HamadTheIronside/hx/tree/main/packages/sdk). The SDK is not on a package registry.
+**Public today:** the [documentation](/hx/docs/), this website, the license and the [`@hx-exec/sdk` source](https://github.com/HamadTheIronside/hx/tree/main/packages/sdk). The SDK is not on a package registry.
 
 **Not published yet:** the client and host source, and any build of them. Until the source is public, you can't audit how they behave from the repository.
 
@@ -42,7 +42,7 @@ Official plugins are compiled into hx, so there is nothing extra to download. A 
 
 ## License
 
-hx is MIT licensed: the CLI, the host, `@hx/sdk` and the documentation. Your modules are yours, and you can keep them private.
+hx is MIT licensed: the CLI, the host, `@hx-exec/sdk` and the documentation. Your modules are yours, and you can keep them private.
 
 ## What comes next
 
@@ -50,7 +50,7 @@ In no promised order:
 
 - publish the core source
 - ship compiled binaries and a checksum-verified installer
-- publish `@hx/sdk` to npm
+- publish `@hx-exec/sdk` to npm
 - stabilise the module API
 
 To follow along, watch the [repository](https://github.com/HamadTheIronside/hx) or subscribe to the [feed](/hx/blog/rss.xml).

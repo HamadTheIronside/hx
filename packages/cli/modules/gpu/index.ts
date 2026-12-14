@@ -1,6 +1,6 @@
 // Module `gpu` (official plugin): GPU inventory and live telemetry of this machine, from sysfs and nvidia-smi.
 // Generic and site-free; `gpu.devices` (`GET /gpu`) never collides with a host's own gpu routes such as /gpu/status.
-import { defineModule, type Schema } from "@hx/sdk";
+import { defineModule, type Schema } from "@hx-exec/sdk";
 import { realGpuDeps } from "./io.ts";
 
 /** The machine, injected so tests are pure. Every function answers "not there" instead of throwing, except `run`. */

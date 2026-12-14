@@ -15,7 +15,7 @@
     "release": "bun scripts/public-build.ts --release dist/release"
   },
   "dependencies": {
-    "@hx/sdk": "workspace:*"
+    "@hx-exec/sdk": "workspace:*"
   },
   "devDependencies": {
     "@types/bun": "^1.3.14",

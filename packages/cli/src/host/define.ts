@@ -1,4 +1,4 @@
-import type { Procedure } from "@hx/sdk";
+import type { Procedure } from "@hx-exec/sdk";
 import type { OpenApiDoc } from "../types.ts";
 
 type HostProcedure = Procedure & { transportOnly?: boolean };

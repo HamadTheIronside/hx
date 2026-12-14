@@ -41,7 +41,7 @@ function fakeTailnet() {
 }
 
 const weather = `
-  import { defineModule } from "@hx/sdk";
+  import { defineModule } from "@hx-exec/sdk";
   export const procedures = defineModule("weather", [{
     action: "reading", summary: "Temperature", method: "GET", path: "/temperature",
     hx: { readOnly: true, scope: "read" }, response: { type: "object" },
@@ -57,6 +57,9 @@ test("public host bundle: plugins by name, config modules, whois gate, public cl
     const file = bundle(dir);
     const { publicMain, publicHostCommand } = await import(file) as typeof import("../src/public.ts");
     writeFileSync(join(dir, "weather.ts"), weather);
+    // A module written before the rename still loads through the old specifier.
+    writeFileSync(join(dir, "legacy.ts"), weather.replace("@hx-exec/sdk", "@hx/sdk").replaceAll("weather", "legacy").replace("/temperature", "/legacy"));
+    writeFileSync(join(dir, "legacy.json"), JSON.stringify({ modules: ["./legacy.ts"] }));
     const config = (name: string, body: object) => { writeFileSync(join(dir, name), JSON.stringify(body)); return join(dir, name); };
     const start = (path: string) => {
       const stop = new AbortController();
@@ -75,6 +78,9 @@ test("public host bundle: plugins by name, config modules, whois gate, public cl
     expect(outputs.join("")).toBe("Host config OK (plugins: disk; 1 local procedures)\n");
     await expect(publicMain(["host", "--config", config("typo.json", { plugins: ["dsk"] }), "--check-config"], deps))
       .rejects.toThrow(`unknown plugin "dsk"; official plugins: ${[...OFFICIAL_PLUGINS].sort().join(", ")}`);
+    outputs.length = 0;
+    expect(await publicMain(["host", "--config", join(dir, "legacy.json"), "--check-config"], deps)).toBe(0);
+    expect(outputs.join("")).toBe("Host config OK (plugins: none; 1 local procedures)\n");
     // No config: the read-only preset.
     outputs.length = 0;
     expect(await publicMain(["host", "--check-config"], deps)).toBe(0);
@@ -156,7 +162,7 @@ test("browser requests cannot reach the host: DNS rebinding and cross-origin req
   const base = makeKit();
   let calls = 0;
   writeFileSync(join(dir, "lamp.ts"), `
-    import { defineModule } from "@hx/sdk";
+    import { defineModule } from "@hx-exec/sdk";
     export const procedures = defineModule("lamp", [{
       action: "toggle", summary: "Toggle", method: "POST", path: "/lamp",
       hx: { readOnly: false, scope: "actions" }, response: { type: "object" },

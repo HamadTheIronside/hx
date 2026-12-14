@@ -1,7 +1,7 @@
 // The generic light host, shared by the fleet and public builds: the well-known documents, procedure
 // dispatch, and a listener that follows this node's Tailscale IPv4 address (never 0.0.0.0, so nothing on the
 // LAN or any other interface can reach it). Fleet-only routes live in serve.ts; nothing here knows the site.
-import type { Procedure } from "@hx/sdk";
+import type { Procedure } from "@hx-exec/sdk";
 import { HX_CONTRACT_GENERATION } from "../../../contract/src/generation.ts";
 import { contractHash, moduleHash, openApiDocument, WELL_KNOWN } from "./define.ts";
 import { tailscaleIPv4, type LocalApi } from "./localapi.ts";

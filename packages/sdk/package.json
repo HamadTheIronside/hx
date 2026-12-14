@@ -1,5 +1,5 @@
 {
-  "name": "@hx/sdk",
+  "name": "@hx-exec/sdk",
   "version": "0.1.0",
   "private": true,
   "license": "MIT",

@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, test } from "bun:test";
-import { defineModule } from "@hx/sdk";
+import { defineModule } from "@hx-exec/sdk";
 import { createCoreApp } from "../src/host/core.ts";
 import { publicMain } from "../src/public.ts";
 import { createPublicMcpSession } from "../src/public/mcp.ts";

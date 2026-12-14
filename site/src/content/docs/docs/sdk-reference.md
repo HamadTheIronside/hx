@@ -1,9 +1,9 @@
 ---
 title: SDK reference
-description: The types and helpers exported by @hx/sdk.
+description: The types and helpers exported by @hx-exec/sdk.
 ---
 
-`@hx/sdk` is a dependency-free TypeScript package, MIT licensed. It is not on a package registry yet (publishing to npm is planned), and the API may change. A host supplies it to the modules it loads. The [source](https://github.com/HamadTheIronside/hx/blob/main/packages/sdk/src/index.ts) is the authority.
+`@hx-exec/sdk` is a dependency-free TypeScript package, MIT licensed. It is not on a package registry yet (publishing to npm is planned), and the API may change. A host supplies it to the modules it loads. It was named `@hx/sdk`, which is the only name hx v0.1.0 supplies; later builds accept both. The [source](https://github.com/HamadTheIronside/hx/blob/main/packages/sdk/src/index.ts) is the authority.
 
 ## Helpers
 

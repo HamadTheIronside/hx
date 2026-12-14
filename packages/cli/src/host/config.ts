@@ -1,4 +1,4 @@
-import { defineModule, defineProcedure, type Procedure } from "@hx/sdk";
+import { defineModule, defineProcedure, type Procedure } from "@hx-exec/sdk";
 import { readFile, stat } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { HxError } from "../discovery.ts";
@@ -36,11 +36,15 @@ function validProcedure(p: Procedure, reserved: readonly string[]) {
 }
 
 // Standalone hx has no node_modules. Supply the same SDK used by the built-ins.
+// @hx/sdk is the package's old name, kept so modules written against it still load.
+const SDK_SPECIFIERS = ["@hx-exec/sdk", "@hx/sdk"];
 let sdkRegistered = false;
 function provideSdk() {
   if (sdkRegistered) return;
   Bun.plugin({ name: "hx-sdk", setup(build) {
-    build.module("@hx/sdk", () => ({ loader: "object", exports: { defineModule, defineProcedure } }));
+    for (const specifier of SDK_SPECIFIERS) {
+      build.module(specifier, () => ({ loader: "object", exports: { defineModule, defineProcedure } }));
+    }
   } });
   sdkRegistered = true;
 }
