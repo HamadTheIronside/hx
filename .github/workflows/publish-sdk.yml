@@ -3,10 +3,14 @@ name: Publish SDK
 # Publishes packages/sdk to npm as @hx-exec/sdk through OIDC trusted publishing: no npm token is stored.
 # npmjs.com trusts this repository, this file name and the "npm" environment; renaming any of them breaks publishing.
 # The SDK ships in lockstep with hx and carries no version of its own: it is published at the release tag's
-# version. By hand, it publishes the given tag, else the latest GitHub release. A version already on npm is skipped.
+# version. It runs after the Release workflow succeeds for a tag push, never beside it, so npm cannot get a
+# version that has no GitHub release. Release's manual channel publishes (workflow_dispatch) are ignored.
+# By hand, it publishes the given tag, else the latest GitHub release. Either way the GitHub release must
+# exist. A version already on npm is skipped.
 on:
-  push:
-    tags: ["v*"]
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
   workflow_dispatch:
     inputs:
       tag:
@@ -17,12 +21,13 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: publish-sdk
-  cancel-in-progress: false
-
 jobs:
   tag:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
@@ -30,11 +35,20 @@ jobs:
       - id: tag
         env:
           GH_TOKEN: ${{ github.token }}
-          PUSHED: ${{ github.event_name == 'push' && github.ref_name || '' }}
+          # For a tag push, the triggering run's head_branch is the tag name.
+          RELEASED: ${{ github.event.workflow_run.head_branch }}
           INPUT: ${{ inputs.tag }}
         run: |
-          tag="${PUSHED:-${INPUT:-$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)}}"
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" = workflow_run ]; then
+            tag="$RELEASED"
+          else
+            tag="${INPUT:-$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)}"
+          fi
           [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || { echo "::error::not a release tag: $tag"; exit 1; }
+          draft="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" \
+            || { echo "::error::no GitHub release for $tag"; exit 1; }
+          [ "$draft" = false ] || { echo "::error::the GitHub release for $tag is a draft"; exit 1; }
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
   verify:
@@ -56,6 +70,10 @@ jobs:
   publish:
     needs: [tag, verify]
     runs-on: ubuntu-latest
+    # On the job, so runs skipped by the gate above never displace a queued publish.
+    concurrency:
+      group: publish-sdk
+      cancel-in-progress: false
     permissions:
       contents: read
       id-token: write
