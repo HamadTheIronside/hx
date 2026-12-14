@@ -4,7 +4,9 @@ name: Channel expiry
 # refuses it from then on. Signing is offline, so CI can only remind: once a week this reads the manifest on the
 # "channel" release and, when it expires within 14 days or already has, opens or updates one issue. It does
 # nothing until a channel manifest is published. The signature is not checked; only `expires` is read.
-# GitHub disables schedules in a public repository after 60 days without activity; re-enable it if that happens.
+# GitHub disables schedules in a public repository after 60 days without activity, which is sooner than the first
+# reminder (day 76 after signing). Each run therefore re-enables this workflow, which is meant to restart that
+# countdown. GitHub does not document the reset; if the schedule is disabled anyway, enable it in the Actions tab.
 on:
   schedule:
     - cron: "23 7 * * 1"
@@ -13,6 +15,7 @@ on:
 permissions:
   contents: read
   issues: write
+  actions: write # only to re-enable this workflow
 
 concurrency:
   group: channel-expiry
@@ -88,3 +91,9 @@ jobs:
           else
             gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --label "$label" --assignee "$GITHUB_REPOSITORY_OWNER" --body-file "$d/body.md"
           fi
+
+      - name: Keep this schedule enabled
+        if: ${{ !cancelled() }} # also after a failed check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/channel-expiry.yml/enable"
