@@ -58,6 +58,8 @@ mv -f "$dir/.hx.new" "$dir/hx"
 printf 'Installed %s to %s/hx\n' "$("$dir/hx" version 2>/dev/null || echo hx)" "$dir"
 case ":$PATH:" in
   *":$dir:"*) ;;
+  # The profile line must keep $PATH literal.
+  # shellcheck disable=SC2016
   *) printf '%s is not on your PATH. Add this line to your shell profile:\n  export PATH="%s:$PATH"\n' "$dir" "$dir" ;;
 esac
 printf 'Next: hx nodes, or hx host on a machine that should serve commands. Docs: https://hamadtheironside.github.io/hx/docs/quickstart/\n'
