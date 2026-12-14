@@ -4,8 +4,8 @@ title: hx documentation
 ---
 # hx documentation
 
-hx gives you a typed command line for machines on your tailnet. These guides describe the pre-release CLI.
+hx is one command line for the machines on your tailnet. It is pre-release, and the code is not published here yet.
 
-1. [Quickstart](quickstart.md) walks through a disk check across two machines.
-2. [Concepts](concepts.md) explains where commands run and how nodes establish identity.
-3. [Writing a module](writing-a-module.md) sketches the package contract and host implementation.
+1. [Quickstart](quickstart.md) shows what the public client does against a host.
+2. [Concepts](concepts.md) explains hosts, discovery and trust.
+3. [Writing a module](writing-a-module.md) builds a command and loads it on a host.
