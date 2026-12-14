@@ -3,7 +3,7 @@ title: SDK reference
 description: The types and helpers exported by @hx/sdk.
 ---
 
-`@hx/sdk` is a dependency-free TypeScript package, MIT licensed. It is not on a package registry, and the API may change. The [source](https://github.com/HamadTheIronside/hx/blob/main/packages/sdk/src/index.ts) is the authority.
+`@hx/sdk` is a dependency-free TypeScript package, MIT licensed. It is not on a package registry yet (publishing to npm is planned), and the API may change. A host supplies it to the modules it loads. The [source](https://github.com/HamadTheIronside/hx/blob/main/packages/sdk/src/index.ts) is the authority.
 
 ## Helpers
 
@@ -29,7 +29,7 @@ A module file exports the result as `procedures`.
 | `body` | `Schema` | Body of a `POST`. |
 | `response` | `Schema` | Body of a `200` response. |
 | `stream` | `boolean` | The response is server-sent events. |
-| `operatorOnly` | `boolean` | Used by the operator host. Leave it unset in your modules. |
+| `operatorOnly` | `boolean` | Needs a host with an operator. `hx host` refuses a module that sets it. |
 | `handler` | `(ctx) => Promise<unknown>` | Returns a JSON value or a `Response`. |
 
 ## `HxExtension`
@@ -38,7 +38,7 @@ A module file exports the result as `procedures`.
 | --- | --- | --- |
 | `readOnly` | `boolean` | The call changes nothing, whatever the method. |
 | `scope` | `string` | Such as `read` or `actions`. Informational. |
-| `confirm` | `boolean` | The full client asks before calling. |
+| `confirm` | `boolean` | The client sends `confirm: true` in the body. It asks before any call that isn't read-only, with or without this. |
 | `confirmToken` | `string` | Names the body field that carries a token from an earlier preview. |
 
 ## `ProcedureContext`
@@ -56,7 +56,7 @@ A module file exports the result as `procedures`.
 
 Plain JSON Schema. The host publishes it but does not validate against it.
 
-The full client uses two optional hints when it prints results:
+The client uses two optional hints when it prints results:
 
 | Hint | Values |
 | --- | --- |

@@ -7,7 +7,7 @@ import { base, repo } from '../data/nav';
   <section class="wrap intro">
     <h1>Security</h1>
     <p class="lede">Tailscale supplies identity. An hx host accepts the user its node is signed in as, and refuses everyone else.</p>
-    <p class="notice">This describes how hx behaves today. The host is <strong>not published yet</strong>, so you can’t audit it from the repository.</p>
+    <p class="notice">This describes how the built host and client behave. Their source is <strong>not published yet</strong>, so you can’t audit it from the repository.</p>
   </section>
 
   <section class="wrap prose">
@@ -28,26 +28,47 @@ import { base, repo } from '../data/nav';
     </div>
     <p>An accepted address is reused for up to 10 seconds before the host asks again.</p>
 
+    <h2>Browsers</h2>
+    <p>Identity proves which device opened a connection, not which program on it. A web page open in your browser can reach the same addresses you can. Before the identity check, a host therefore refuses what only a browser sends.</p>
+    <div class="table">
+      <table>
+        <thead><tr><th>Request</th><th>Result</th></tr></thead>
+        <tbody>
+          <tr><td><code>Host</code> header that doesn’t name this host (its Tailscale IP, node name or MagicDNS name, with the port)</td><td><code>421</code>, which blocks DNS rebinding</td></tr>
+          <tr><td>Any <code>Origin</code> header</td><td><code>403</code></td></tr>
+          <tr><td><code>Sec-Fetch-Site</code> other than <code>none</code></td><td><code>403</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>The hx client sends neither <code>Origin</code> nor <code>Sec-Fetch-Site</code>.</p>
+
     <h2>Network exposure</h2>
     <ul>
       <li>A host listens on its Tailscale IPv4 address only, never on <code>0.0.0.0</code>. Your LAN and other interfaces can’t reach it.</li>
       <li>The port is 7710 by default. Restrict it further with your tailnet policy.</li>
       <li>hx speaks plain HTTP to that address. Encryption comes from Tailscale.</li>
-      <li>The public client connects to direct tailnet addresses, and rejects a host that reports a different node name from the peer it dialled.</li>
+      <li>The client connects to direct tailnet addresses, and rejects a host that reports a different node name from the peer it dialled.</li>
       <li>The host logs each request’s method, path, status, duration and peer address.</li>
+    </ul>
+
+    <h2>Shell, file copy and agents</h2>
+    <ul>
+      <li><code>hx ssh</code>, <code>run</code>, <code>cp</code> and <code>sync</code> don’t go through the hx host. They use Tailscale SSH, so your tailnet’s SSH policy decides what they can do.</li>
+      <li>They log in as the user in your client config, else as you. Never as root unless you ask.</li>
+      <li><code>hx mcp</code> gives an agent your access to module commands. A write needs <code>confirm: true</code>, which the agent can set itself. The remote shell tool exists only with <code>--allow-run</code>.</li>
     </ul>
 
     <h2>What hx does not protect against</h2>
     <ul>
       <li><strong>Your own devices.</strong> Identity belongs to the device, not to the program or person using it. Anything running on a signed-in device can reach your hosts. Treat that access as privileged.</li>
-      <li><strong>Modules.</strong> A module is code running inside the host with the host’s privileges. There is no sandbox. Load only code you trust.</li>
+      <li><strong>Modules and plugins.</strong> They run inside the host with the host’s privileges. There is no sandbox. Load only code you trust.</li>
       <li><strong>Confirmation prompts.</strong> Asking before a write records intent. It is not access control, and the host does not enforce it for your modules.</li>
       <li><strong>Unchecked input.</strong> The host does not validate requests against your schemas. A handler must validate its own.</li>
     </ul>
 
     <h2>Writing safer commands</h2>
     <ul>
-      <li>Keep commands read-only where you can. The public client only calls those.</li>
+      <li>Keep commands read-only where you can, and mark the rest <code>readOnly: false</code> so the client asks first.</li>
       <li>In a <code>POST</code> handler, require <code>Content-Type: application/json</code>, then check the body and <code>confirm</code>.</li>
       <li>Never return credentials.</li>
       <li>Allowlist the things a command may touch, such as unit names or paths.</li>

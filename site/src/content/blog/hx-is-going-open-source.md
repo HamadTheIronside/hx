@@ -1,6 +1,6 @@
 ---
 title: hx is going open source
-description: A devlog on where hx stands. The core has been split out, the public host and plugins are in progress, and nothing is installable yet.
+description: A devlog on where hx stands. The public client, host and plugin catalog are built, and nothing is installable yet.
 date: 2026-12-14
 draft: true
 ---
@@ -17,24 +17,28 @@ Tailscale supplies identity. A host accepts devices signed in as the node's own 
 
 ## Thin core, plugins for the rest
 
-The rule I'm building to is that **anything that touches the machine is a plugin**. The core keeps four jobs:
+The rule I build to is that **anything a host does to the machine is a plugin or a module**. The host core keeps four jobs:
 
 - discovery
 - dispatch
 - the host runtime
 - the identity gate
 
-Official plugins are compiled into hx, so there is nothing extra to download. A plugin that changes a machine or handles secrets always has to be switched on by name. Your own commands are modules: local TypeScript files typed by `@hx/sdk`.
+Official plugins are compiled into hx, so there is nothing extra to download. A host with no config serves the read-only ones. A plugin that changes a machine or handles secrets has to be switched on by name. Your own commands are modules: local TypeScript files typed by `@hx/sdk`.
 
 ## Where it stands
 
-**Done:** the core has been split from the code that is specific to my own machines.
+**Built:**
+
+- A public client, split from the code that is specific to my own machines. It discovers commands, sends writes and streams, sets up devices, wraps Tailscale SSH and file sync, and serves MCP.
+- A public host with the plugin catalog. `disk` is the first plugin, and `hx plugin list` shows which nodes have it on.
+- A gate that accepts only your own devices and refuses browser cross-origin requests.
 
 **Public today:** the [documentation](/hx/docs/), this website, the license and the [`@hx/sdk` source](https://github.com/HamadTheIronside/hx/tree/main/packages/sdk). The SDK is not on a package registry.
 
-**In progress:** the public host and its plugins. `disk` is the first plugin, and it exists only in an unpublished build. The rest of the [catalog](/hx/plugins/) is planned.
+**Not published yet:** the client and host source, and any build of them. Until the source is public, you can't audit how they behave from the repository.
 
-**Not published yet:** the core source, the client, the host and an installer. Until the host is public, you can't audit how it behaves from the repository.
+**Planned:** more [plugins](/hx/plugins/), compiled binaries and an installer, and `hx plugin enable`.
 
 ## License
 
@@ -45,8 +49,8 @@ hx is MIT licensed: the CLI, the host, `@hx/sdk` and the documentation. Your mod
 In no promised order:
 
 - publish the core source
-- ship a checksum-verified installer with a pinned Bun
-- support hosting from a public build
+- ship compiled binaries and a checksum-verified installer
+- publish `@hx/sdk` to npm
 - stabilise the module API
 
 To follow along, watch the [repository](https://github.com/HamadTheIronside/hx) or subscribe to the [feed](/hx/blog/rss.xml).

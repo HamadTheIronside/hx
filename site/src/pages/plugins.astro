@@ -4,11 +4,11 @@ import { base } from '../data/nav';
 import { plugins, statusText } from '../data/plugins';
 ---
 
-<Page title="hx plugins" description="The official opt-in plugin catalog for hx: what each plugin does, how risky it is and whether it exists yet.">
+<Page title="hx plugins" description="The official plugin catalog for hx: what each plugin does, how risky it is and whether it exists yet.">
   <section class="wrap intro">
     <h1>Plugins</h1>
-    <p class="lede">Official plugins are first-party modules that come with hx and stay <strong>off until you name them</strong>.</p>
-    <p class="notice"><strong>Nothing here is installable yet.</strong> Only <code>disk</code> exists today, as a built-in reference module in an unpublished build. The rest is a plan, and names, commands and config may change.</p>
+    <p class="lede">Official plugins are first-party modules compiled into hx. A host serves the ones <strong>its config names</strong>. Without a config, it serves the read-only ones.</p>
+    <p class="notice"><strong>You can’t install hx yet.</strong> The catalog is built into the public build with one plugin, <code>disk</code>. The others are a plan, and their names and behaviour may change.</p>
   </section>
 
   <section class="wrap tight" aria-label="Plugin catalog">
@@ -17,14 +17,25 @@ import { plugins, statusText } from '../data/plugins';
         <li class="card">
           <div class="chips">
             <span class:list={['chip', `risk-${p.risk}`]}>{p.risk}</span>
-            <span class:list={['chip', p.status === 'building' ? 'unpublished' : 'planned']}>{statusText[p.status]}</span>
+            <span class:list={['chip', p.status]}>{statusText[p.status]}</span>
           </div>
           <h2>{p.name}</h2>
           <p>{p.description}</p>
           {p.guard && <p class="guard">{p.guard}</p>}
           <dl>
-            <dt>Enable command, planned</dt>
-            <dd><code>hx plugin enable {p.name}</code></dd>
+            {p.status === 'built' ? (
+              <>
+                <dt>Host config</dt>
+                <dd><code>{`{"plugins": ["${p.name}"]}`}</code></dd>
+                <dt>Version</dt>
+                <dd>Follows the hx build. Latest change {p.changed}.</dd>
+              </>
+            ) : (
+              <>
+                <dt>Host config</dt>
+                <dd>Not in the catalog yet</dd>
+              </>
+            )}
           </dl>
         </li>
       ))}
@@ -37,24 +48,30 @@ import { plugins, statusText } from '../data/plugins';
       <dt><span class="chip risk-read-only">read-only</span></dt>
       <dd>Changes nothing on the node.</dd>
       <dt><span class="chip risk-mutating">mutating</span></dt>
-      <dd>Changes the state of a machine. The full client asks before a write. That prompt records intent and is not access control.</dd>
+      <dd>Changes the state of a machine. The client asks before a write. That prompt records intent and is not access control.</dd>
       <dt><span class="chip risk-sensitive">sensitive</span></dt>
       <dd>Can expose private data or change credentials.</dd>
     </dl>
 
-    <h2>How plugins will work</h2>
-    <ul>
-      <li>Plugins are compiled into hx. There is nothing extra to download.</li>
-      <li>The host config names the ones to enable, next to your own <a href={`${base}docs/writing-a-module/`}>modules</a>.</li>
-    </ul>
+    <h2>Choosing what a host serves</h2>
+    <p>Name plugins in the host config, next to your own <a href={`${base}docs/writing-a-module/`}>modules</a>:</p>
     <pre><code>{'{"plugins": ["disk"], "modules": ["./rootfs.ts"]}'}</code></pre>
     <ul>
-      <li><code>plugins</code> holds names only, so editing that list can’t introduce new code. <code>modules</code> stays the way to load your own files.</li>
-      <li><code>hx plugin list</code>, <code>enable</code> and <code>disable</code> are planned as a convenience on top of the config.</li>
-      <li>Today a host still rejects a <code>plugins</code> key.</li>
+      <li><code>hx host</code> with no config serves the read-only preset: every plugin that only reads, today <code>disk</code>.</li>
+      <li>With a config, only the plugins it names run. A config that lists just <code>modules</code> turns <code>disk</code> off.</li>
+      <li>Plugins that change a machine or handle secrets are never on unless named.</li>
+      <li><code>plugins</code> holds names only, so editing that list can’t load new code. An unknown name fails the config check and lists the catalog.</li>
+      <li>Calling a plugin that a host hasn’t enabled returns <code>404</code>, and the client says how to enable it.</li>
     </ul>
 
+    <h2>Versions</h2>
+    <p>Each plugin keeps its own changelog. Today its version is the hx build version, such as <code>2026.12.14-abc1234</code>. A host advertises its whole catalog, so you can compare nodes:</p>
+    <pre><code>{`$ hx @all plugin list
+@nas  disk       2026.12.14-abc1234     enabled  read
+@vps  disk       2026.12.14-abc1234     disabled read`}</code></pre>
+    <p><code>hx plugin list</code> shows the plugins in the client you are running. <code>hx plugin enable</code> and <code>disable</code> are <span class="chip planned">planned</span>: today you edit the config and restart the host.</p>
+
     <h2>Not a sandbox</h2>
-    <p>Like any module, a plugin runs inside the host with the host’s privileges. Enabling one adds its commands to everyone who can reach that node. Read the <a href={`${base}security/`}>trust model</a> first.</p>
+    <p>Like any module, a plugin runs inside the host with the host’s privileges. Enabling one adds its commands for everyone who can reach that node. Read the <a href={`${base}security/`}>trust model</a> first.</p>
   </section>
 </Page>

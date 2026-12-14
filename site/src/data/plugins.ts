@@ -1,6 +1,6 @@
-// The official plugin catalog as planned. Nothing here is installable yet.
+// The official plugin catalog. `built` plugins are in the public build, which isn't downloadable yet.
 export type Risk = 'read-only' | 'mutating' | 'sensitive';
-export type Status = 'building' | 'planned';
+export type Status = 'built' | 'planned';
 
 export interface Plugin {
   name: string;
@@ -8,10 +8,12 @@ export interface Plugin {
   risk: Risk;
   status: Status;
   guard?: string;
+  /** Date heading of the latest changelog entry, for built plugins. */
+  changed?: string;
 }
 
 export const plugins: Plugin[] = [
-  { name: 'disk', description: 'Filesystems, pools and physical disks.', risk: 'read-only', status: 'building' },
+  { name: 'disk', description: 'Filesystems, pools and physical disks.', risk: 'read-only', status: 'built', changed: '2026-12-14' },
   { name: 'specs', description: 'Hardware inventory of a node.', risk: 'read-only', status: 'planned' },
   { name: 'gpu', description: 'What the GPU is doing.', risk: 'read-only', status: 'planned' },
   { name: 'logs', description: 'Read journal lines from units you allow.', risk: 'sensitive', status: 'planned', guard: 'Logs can contain secrets, so units are allowlisted.' },
@@ -22,6 +24,6 @@ export const plugins: Plugin[] = [
 ];
 
 export const statusText: Record<Status, string> = {
-  building: 'first up · unpublished',
+  built: 'built · not yet downloadable',
   planned: 'planned',
 };

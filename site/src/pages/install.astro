@@ -3,18 +3,31 @@ import Page from '../layouts/Page.astro';
 import { base, repo } from '../data/nav';
 ---
 
-<Page title="Install hx" description="hx is pre-release and can't be installed yet. What exists today, what you will need and what is planned.">
+<Page title="Install hx" description="hx is pre-release and can't be installed yet. What is built, what is published, what you will need and what is planned.">
   <section class="wrap intro">
     <h1>Install</h1>
-    <p class="lede">You can’t install hx yet. There is no installer, package or release.</p>
+    <p class="lede">You can’t install hx yet. There is no installer, binary, package or release.</p>
     <p class="notice">Don’t run an install command for hx that you found somewhere else. This project has not published one.</p>
   </section>
 
   <section class="wrap prose">
+    <h2>Where things stand</h2>
+    <div class="table">
+      <table>
+        <thead><tr><th>Part</th><th>Status</th></tr></thead>
+        <tbody>
+          <tr><td>Documentation, website, license</td><td><span class="chip published">published here</span></td></tr>
+          <tr><td><code>@hx/sdk</code> source</td><td><span class="chip published">published here</span> Not on a package registry.</td></tr>
+          <tr><td>Client, host and plugin catalog</td><td><span class="chip built">built</span> A single bundle run by Bun. Source and builds aren’t published.</td></tr>
+          <tr><td>Compiled binaries and installer</td><td><span class="chip planned">planned</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+
     <h2>What you can do today</h2>
     <ul>
       <li>Read the <a href={`${base}docs/`}>documentation</a>.</li>
-      <li>Read the <a href={`${repo}/tree/main/packages/sdk`}>SDK source</a> and the <a href={`${base}docs/sdk-reference/`}>SDK reference</a>. <code>@hx/sdk</code> is not on a package registry.</li>
+      <li>Read the <a href={`${repo}/tree/main/packages/sdk`}>SDK source</a> and the <a href={`${base}docs/sdk-reference/`}>SDK reference</a>.</li>
       <li>Watch the <a href={repo}>repository</a> for releases.</li>
     </ul>
 
@@ -26,8 +39,9 @@ import { base, repo } from '../data/nav';
           <tr><td>Tailscale</td><td>Your machines signed in as the same user. Tagged nodes can’t be used.</td></tr>
           <tr><td>Client platform</td><td>Linux x64 and macOS arm64 are intended.</td></tr>
           <tr><td>Host platform</td><td>Hosting is built for Linux.</td></tr>
-          <tr><td>Runtime</td><td>Bun. The planned installer brings a pinned version.</td></tr>
+          <tr><td>Runtime</td><td>Bun 1.4.4. The planned installer brings a pinned version.</td></tr>
           <tr><td>Network</td><td>Your tailnet policy must allow port 7710 from client to host.</td></tr>
+          <tr><td>Optional</td><td>Tailscale SSH for <code>ssh</code>, <code>run</code>, <code>cp</code> and <code>sync</code>. rsync for copying.</td></tr>
         </tbody>
       </table>
     </div>
@@ -35,10 +49,11 @@ import { base, repo } from '../data/nav';
     <h2>Planned, with no dates</h2>
     <ul>
       <li>Publish the core source.</li>
-      <li>A checksum-verified installer with a pinned Bun.</li>
-      <li>Hosting from a public build.</li>
+      <li>Compiled binaries and a checksum-verified installer.</li>
+      <li><code>@hx/sdk</code> on npm.</li>
+      <li><code>hx plugin enable</code> and <code>disable</code>, and more <a href={`${base}plugins/`}>plugins</a>.</li>
       <li>A stable module API.</li>
     </ul>
-    <p>Once a host exists for you to run, <a href={`${base}docs/host-setup/`}>host setup</a> describes how it behaves.</p>
+    <p><a href={`${base}docs/host-setup/`}>Host setup</a> and the <a href={`${base}docs/quickstart/`}>quickstart</a> describe how the built client and host behave.</p>
   </section>
 </Page>

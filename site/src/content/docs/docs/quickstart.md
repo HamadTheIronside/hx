@@ -1,52 +1,71 @@
 ---
 title: Quickstart
-description: What the public client does against a host.
+description: From a host to your first command.
 ---
 
-**Pre-release.** hx can't be installed from this repository yet. This page shows how the public client behaves, so you know what to expect when it is published.
+:::caution[Pre-release]
+You can't install hx yet. This page shows how the built client and host behave, so you know what to expect when they are published.
+:::
 
 ## What you need
 
 - Two machines, here `pc` and `nas`, signed in to Tailscale as the same user. Neither can be a tagged node.
-- On `pc`, the `tailscale` command, Bun 1.4.4 and the public client, a single Bun bundle. The examples call it `hx`.
-- On `nas`, a running hx host. Hosting needs the full build, which is not published yet. The public client can't host.
+- The `tailscale` command and Bun 1.4.4 on both, plus the hx client bundle. The examples call it `hx`.
+- A tailnet policy that lets `pc` reach port 7710 on `nas`.
 
-A host listens on port 7710 of its Tailscale address. Your tailnet policy must allow `pc` to reach it.
+`hx init` installs Tailscale, names a device and signs it in. Add `--dry-run` to see the steps first.
 
-## 1. Find your hosts
+## 1. Start a host
+
+On `nas`, which runs Linux:
+
+```sh
+hx host
+```
+
+With no config, the host serves the read-only plugins, which today means `disk`. It listens on the node's Tailscale address only. See [Host setup](/hx/docs/host-setup/) for your own modules and running it as a service.
+
+## 2. Find your hosts
 
 ```console
 $ hx nodes
-[{"node":"nas","status":"ok"},{"node":"pc","status":"no-host"}]
+NODE       ADDRESS     STATUS      VERSION             MODULES
+pc (this)  100.64.0.1  no hx host  -                   -
+nas        100.64.0.2  ok          2026.12.14-abc1234  disk
 ```
 
-`ok` means hx can talk to the node's host. Other values are `no-host`, `offline` and `error`.
+## 3. See what a node offers
 
-## 2. See what a node offers
-
-```sh
-hx @nas
+```console
+$ hx @nas
+MODULE  ACTION  NODES  SUMMARY
+disk    usage   nas    Filesystems, pools and physical disks of this machine
 ```
 
-This prints each command's module, action, summary and flags. `hx @nas disk` narrows the list to one module.
+`hx @nas disk` narrows the list to one module, and `hx @nas disk usage --help` describes a command without calling it.
 
-## 3. Call a command
+## 4. Call a command
 
 ```sh
 hx @nas disk usage
 hx @nas disk usage --all
+hx @nas disk usage --json
 ```
 
-`disk.usage` is the built-in reference module. It returns mounted filesystems, pools and, where the host can read them, physical disks. Output is always JSON, so you can pipe it to other tools.
+`disk usage` returns mounted filesystems, pools and, where the host can read them, physical disks. Output is readable text. `--json` prints the host's response, for piping into other tools.
 
-## What the public client won't do
+You can drop `@nas` when only one node serves the module. `@all` runs it on every node that does.
 
-It calls read-only JSON `GET` commands on one node at a time. It refuses writes, streaming commands and commands that require confirmation. It has no `@all`, offline command help or MCP server.
+## 5. Changing state
+
+A command that changes state asks before it runs. In a script, pass `--yes`, or it refuses. hx sends a write once. If the response is lost, it says the outcome is uncertain and doesn't retry.
 
 ## If a node doesn't answer
 
 - Check that both machines are signed in as the same user. A host answers `403` to other users and tagged devices.
 - A tagged host has no owner and accepts nobody.
+- A `421` means the request named the host by something other than its Tailscale IP, node name or MagicDNS name.
 - If you changed the port with `HX_PORT` on the host, set the same value on the client.
+- `plugin "disk" is not enabled on this host` means the host's config doesn't name it.
 
 Next, read [Concepts](/hx/docs/concepts/) or [write a module](/hx/docs/writing-a-module/).

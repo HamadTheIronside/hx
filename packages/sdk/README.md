@@ -14,7 +14,8 @@ export const procedures = defineModule("weather", [{
 }]);
 ```
 
-Pass the returned procedures to the host registry. For one procedure with an
+Export them as `procedures` from a file and list it under `modules` in a host
+config. For one procedure with an
 explicit `module` field, use `defineProcedure`. The host validates operation IDs
 and routes when registering procedures. Handlers must validate their inputs.
 

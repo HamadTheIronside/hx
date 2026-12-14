@@ -7,36 +7,51 @@ import { base, repo } from '../data/nav';
 const tagline = 'one command line for every node on your tailnet';
 const description = 'Each machine runs a small host that advertises typed commands, and one CLI discovers and calls them over Tailscale.';
 
-const features = [
+const chips = { built: 'built', published: 'published here', planned: 'planned' };
+
+const features: { title: string; status: keyof typeof chips; body: string; code: string; wide?: boolean }[] = [
   {
     title: 'Discovery',
-    status: ['public', 'public client'],
-    body: 'A host publishes its commands as an OpenAPI document. The client reads it, so a new command shows up without rebuilding the client.',
+    status: 'built',
+    body: 'A host publishes its commands as an OpenAPI document. The client reads it, so a new command shows up without rebuilding the client. Output is readable by default, JSON with --json.',
     code: 'GET /.well-known/hx',
     wide: true,
   },
   {
-    title: 'Opt-in plugins',
-    status: ['planned', 'planned'],
-    body: 'Official capabilities ship with hx and stay off until a host config names them.',
+    title: 'Plugins',
+    status: 'built',
+    body: 'Official capabilities compiled into hx. A host serves the ones its config names, or the read-only ones without a config. disk is the first.',
     code: '"plugins": ["disk"]',
   },
   {
     title: 'SDK modules',
-    status: ['unpublished', 'SDK source published'],
-    body: 'Write a command in TypeScript and load it from a local file. No registry and no download step. The host that loads it is unpublished.',
+    status: 'published',
+    body: 'Write a command in TypeScript and load it from a local file. No registry and no download step. The SDK source is in the repository.',
     code: 'defineModule("rootfs", […])',
   },
   {
     title: 'Identity-gated',
-    status: ['unpublished', 'host · unpublished'],
-    body: 'Tailscale supplies identity. A host accepts devices signed in as the node’s own user and refuses others, tagged nodes included.',
+    status: 'built',
+    body: 'Tailscale supplies identity. A host accepts devices signed in as the node’s own user, and refuses other users, tagged nodes and browser cross-origin requests.',
     code: '403 for anyone else',
   },
   {
+    title: 'Careful writes',
+    status: 'built',
+    body: 'The client asks before a command changes state, sends it once, and reports a lost response as uncertain instead of retrying.',
+    code: '--yes',
+  },
+  {
+    title: 'Shell and files',
+    status: 'built',
+    body: 'Set up a device, open a session, run a command on every node, and copy or sync files over Tailscale SSH. Never as root unless you ask.',
+    code: 'hx @all run -- uptime',
+    wide: true,
+  },
+  {
     title: 'MCP',
-    status: ['unpublished', 'full build · unpublished'],
-    body: 'The same commands, served to agents as a local MCP stdio server.',
+    status: 'built',
+    body: 'Node status and module commands, served to agents over MCP stdio. Remote shell access stays off unless you start it with --allow-run.',
     code: 'hx mcp',
   },
 ];
@@ -60,7 +75,7 @@ const features = [
 
   <section class="wrap" aria-labelledby="demo">
     <h2 id="demo">Ask the fleet, not your shell history</h2>
-    <p class="sub">You can’t install hx from the repository yet. Each example says where its command stands.</p>
+    <p class="sub">Output from the public build against made-up nodes. That build isn’t downloadable yet, so you can’t run these today.</p>
     <Terminal />
   </section>
 
@@ -69,7 +84,7 @@ const features = [
     <ul class="cards">
       {features.map((f) => (
         <li class:list={['card', { wide: f.wide }]}>
-          <span class:list={['chip', f.status[0]]}>{f.status[1]}</span>
+          <span class:list={['chip', f.status]}>{chips[f.status]}</span>
           <h3>{f.title}</h3>
           <p>{f.body}</p>
           <code>{f.code}</code>
@@ -80,17 +95,17 @@ const features = [
 
   <section class="wrap" aria-labelledby="architecture">
     <h2 id="architecture">Thin core, everything else opt-in</h2>
-    <p class="sub">The rule for what goes where: if not every node needs it, it isn’t core. <span class="chip planned">plugin split planned</span> <a href={`${base}plugins/`}>See the plugin catalog</a></p>
+    <p class="sub">The rule for what a host runs: anything that touches the machine is a plugin or a module. <a href={`${base}plugins/`}>See the plugin catalog</a></p>
     <div class="layers">
       <article class="layer core">
         <h3>Core</h3>
         <p>Always on. Holds no credentials.</p>
-        <ul><li>discovery</li><li>identity gate</li><li>routing</li></ul>
+        <ul><li>discovery</li><li>identity gate</li><li>dispatch</li><li>host runtime</li></ul>
       </article>
       <article class="layer">
         <h3>Plugins</h3>
-        <p>First-party. Off until you name them.</p>
-        <ul><li>disk first</li></ul>
+        <p>First-party. Named in the host config.</p>
+        <ul><li>disk</li></ul>
       </article>
       <article class="layer">
         <h3>Your modules</h3>
@@ -104,7 +119,7 @@ const features = [
     <div class="install">
       <div>
         <h2 id="install">Install: coming soon</h2>
-        <p>There is no installer or package yet. The repository holds the documentation, the license and the <a href={`${repo}/tree/main/packages/sdk`}>SDK source</a>.</p>
+        <p>The client and host are built and tested, but their source and builds aren’t published yet. The repository holds the documentation, the license and the <a href={`${repo}/tree/main/packages/sdk`}>SDK source</a>.</p>
       </div>
       <div>
         <p>See what you will need, what you can do today and what is planned.</p>

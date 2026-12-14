@@ -11,10 +11,10 @@ import { base } from '../data/nav';
 
   <section class="wrap prose">
     <h2>Can I use it today?</h2>
-    <p>No. hx is pre-release and can’t be installed yet. See <a href={`${base}install/`}>installation status</a>.</p>
+    <p>No. The client and host are built, but they aren’t published, so there is nothing to install yet. See <a href={`${base}install/`}>installation status</a>.</p>
 
     <h2>How is it different from SSH?</h2>
-    <p>SSH gives you a shell, and you have to remember which machine to ask and what to type. An hx node advertises named commands with typed results, and the client discovers them. A caller of an hx command gets that command, not a shell. You will still want SSH.</p>
+    <p>SSH gives you a shell, and you have to remember which machine to ask and what to type. An hx node advertises named commands with typed results, and the client discovers them. A caller of a host command gets that command, not a shell. For the shell itself, <code>hx ssh</code> and <code>hx @all run</code> wrap Tailscale SSH.</p>
 
     <h2>Does it replace Ansible?</h2>
     <p>No. Ansible describes the state your machines should be in and changes them to match. hx calls commands on hosts that are running now. It has no playbooks or inventory files and tracks no desired state. They work side by side.</p>
@@ -23,7 +23,10 @@ import { base } from '../data/nav';
     <p>Tailscale is the network and the identity: it connects your machines and says who is calling. hx is a command layer on top of it, and needs it. hx is an independent project, not affiliated with or endorsed by Tailscale.</p>
 
     <h2>Do I need Kubernetes, a server or an account?</h2>
-    <p>No Kubernetes, no central server and no hx account. You need Tailscale, and a small host on each machine you want to call.</p>
+    <p>No Kubernetes, no central server and no hx account. You need Tailscale, and a small host on each machine whose commands you want to call.</p>
+
+    <h2>Can it change things on my machines?</h2>
+    <p>Only if you give it the means. The one built plugin, <code>disk</code>, only reads. A module you write can change state, and the client asks before calling it. <code>ssh</code>, <code>run</code>, <code>cp</code> and <code>sync</code> can do whatever your Tailscale SSH login can.</p>
 
     <h2>Do I rebuild the client to add a command?</h2>
     <p>No. The client reads each host’s OpenAPI document, so a new command appears once the host restarts.</p>
@@ -32,13 +35,13 @@ import { base } from '../data/nav';
     <p>Yes. hx is MIT licensed, and your modules are yours to license as you like. They load from local files on your host.</p>
 
     <h2>Can agents use it?</h2>
-    <p>The full build serves the same commands as a local MCP stdio server. That build is not published yet. An agent that can call your hosts has your access, so read the <a href={`${base}security/`}>trust model</a> first.</p>
+    <p>Yes. <code>hx mcp</code> is a local MCP stdio server with node status, disk usage and every module command your hosts advertise, except streaming ones. Remote shell access is off unless you pass <code>--allow-run</code>. It isn’t downloadable yet. An agent that can call your hosts has your access, so read the <a href={`${base}security/`}>trust model</a> first.</p>
 
     <h2>Is there a web UI?</h2>
-    <p>No.</p>
+    <p>No, hx is a command line.</p>
 
     <h2>Which platforms?</h2>
-    <p>Linux x64 and macOS arm64 are intended for the client. Hosting is built for Linux.</p>
+    <p>Linux x64 and macOS arm64 are intended for the client. Hosting runs on Linux only.</p>
 
     <h2>Is there support?</h2>
     <p>Issues are welcome, with no response SLA. Pull requests are preferred over feature requests.</p>

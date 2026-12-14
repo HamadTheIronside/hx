@@ -12,39 +12,49 @@ When your fleet outgrows SSH aliases and hope, Kubernetes can feel like a lot ju
 
 ```console
 $ hx nodes
-[{"node":"nas","status":"ok"}]
+NODE           ADDRESS     STATUS      VERSION             MODULES
+laptop (this)  100.64.0.1  no hx host  -                   -
+nas            100.64.0.2  ok          2026.12.14-abc1234  disk,rootfs
 
 $ hx @nas
-[{"module":"rootfs","action":"usage","summary":"Space on this node's root filesystem","flags":[]}]
+MODULE  ACTION  NODES  SUMMARY
+disk    usage   nas    Filesystems, pools and physical disks of this machine
+rootfs  usage   nas    Space on this node's root filesystem
 
 $ hx @nas rootfs usage
-{"sizeBytes":500000000000,"availBytes":260000000000}
+Size   466 GiB
+Avail  242 GiB
 ```
 
 ## Status
 
-**Pre-release. You can't install hx from this repository yet.** It holds [documentation](https://hamadtheironside.github.io/hx/docs/) ([website source](site/)), the license and the [SDK source](packages/sdk/). The client, the host and an installer are not published here.
+**Pre-release. You can't install hx from this repository yet.** The client and host are built, but their source and builds aren't published. What is here: [documentation](https://hamadtheironside.github.io/hx/docs/) ([website source](site/)), the license and the [SDK source](packages/sdk/).
 
-| | What it does today |
+| Part | State |
 | --- | --- |
-| Public client | Lists tailnet nodes, lists a node's commands, calls read-only JSON `GET` commands. Prints JSON. |
-| Full build (not yet published) | Also hosts modules (`hx host`), sends writes, streams, and serves MCP. |
+| Client: module commands with `@node` and `@all`, writes, streaming, `nodes`, `auth`, `init`, `ssh`, `run`, `cp`, `sync`, completion, MCP | Built, not published |
+| Host: your modules, official plugins, Tailscale identity gate | Built, not published |
+| Plugin catalog: `disk`, with `hx plugin list` | Built, not published |
+| Documentation and `@hx/sdk` source | Published here |
+| Compiled binaries, installer, `@hx/sdk` on npm | Planned |
+| `hx plugin enable`, more plugins | Planned |
 
-The public client embeds no command definitions. Everything it can call comes from the node you select, so private modules show up without a client rebuild. It has no `@all`, no writes and no streaming. There is no web UI.
+Output is readable text by default, and JSON with `--json`. The client embeds no command definitions: module commands come from the node you select, so private modules show up without a client rebuild. There is no web UI.
 
 ## Quickstart
 
-You need two machines signed in to Tailscale as the same user, one of them running an hx host. The [quickstart](https://hamadtheironside.github.io/hx/docs/quickstart/) walks through it.
+You need two machines signed in to Tailscale as the same user. The [quickstart](https://hamadtheironside.github.io/hx/docs/quickstart/) walks through it.
 
 ```sh
+hx host                     # on nas: serve the read-only plugins
 hx nodes                    # which peers run a host
 hx @nas                     # what nas offers
-hx @nas rootfs usage        # call one command
+hx @nas disk usage          # call one command
 ```
 
 ## Write a module
 
-A module is a TypeScript file that exports `procedures`, typed by [`@hx/sdk`](packages/sdk/). This one reports disk space, in the style of the built-in `disk.usage` reference module.
+A module is a TypeScript file that exports `procedures`, typed by [`@hx/sdk`](packages/sdk/). This one reports disk space.
 
 ```ts
 // rootfs.ts
@@ -69,10 +79,10 @@ export const procedures = defineModule("rootfs", [{
 
 ## Load it on a host
 
-List your module files in a config next to them.
+Name your module files, and any official plugins, in a config.
 
 ```json
-{"modules": ["./rootfs.ts"]}
+{"plugins": ["disk"], "modules": ["./rootfs.ts"]}
 ```
 
 ```sh
@@ -80,11 +90,11 @@ hx host --config ./host.json --check-config
 hx host --config ./host.json
 ```
 
-Only local files are loaded. There is no registry and no download step. Both commands run the module's top-level code with the host's privileges, so protect the config and the files. See [Writing a module](https://hamadtheironside.github.io/hx/docs/writing-a-module/) for the rules.
+With a config, the host serves only what it names. Without one, it serves the read-only [plugins](https://hamadtheironside.github.io/hx/plugins/). Modules are local files only: there is no registry and no download step. Both commands run a module's top-level code with the host's privileges, so protect the config and the files. See [Writing a module](https://hamadtheironside.github.io/hx/docs/writing-a-module/) for the rules.
 
 ## Trust
 
-Tailscale supplies identity, and hx sends no credentials of its own. A host listens on its Tailscale IPv4 address only and accepts devices signed in as the same user as the node. Read [Concepts](https://hamadtheironside.github.io/hx/docs/concepts/) before exposing commands that change state.
+Tailscale supplies identity, and hx sends no credentials of its own. A host listens on its Tailscale IPv4 address only and accepts devices signed in as the same user as the node. It refuses a request whose `Host` header names something else, and browser cross-origin requests. Modules and plugins are not sandboxed. `ssh`, `run`, `cp` and `sync` use Tailscale SSH and follow your tailnet's SSH policy. Read the [trust model](https://hamadtheironside.github.io/hx/security/) before exposing commands that change state.
 
 ## Licensing
 
@@ -95,8 +105,9 @@ hx is [MIT](LICENSE) licensed: the CLI, the host, `@hx/sdk` and this documentati
 Not shipped yet, in no promised order and with no dates.
 
 - Publish the core source.
-- A checksum-verified installer with a pinned Bun.
-- Hosting from a public build.
+- Compiled binaries and a checksum-verified installer.
+- `@hx/sdk` on npm.
+- `hx plugin enable` and `disable`, and more plugins.
 - A stable module API.
 
 Linux x64 and macOS arm64 are the intended platforms. Hosting is built for Linux. hx is pre-1.0 and the module API may change.

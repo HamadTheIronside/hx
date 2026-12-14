@@ -1,10 +1,10 @@
 ---
 title: Host setup
-description: How an hx host runs, what it listens on and how to check it.
+description: How an hx host runs, what it serves and how to check it.
 ---
 
 :::caution[Pre-release]
-The host is not published yet. This page describes how it behaves today, so you can plan for it.
+The host is not published yet. This page describes how it behaves, so you can plan for it.
 :::
 
 ## Before you start
@@ -12,15 +12,30 @@ The host is not published yet. This page describes how it behaves today, so you 
 - A Linux machine running `tailscaled`, signed in as the same user as your client. It can't be a tagged node.
 - A tailnet policy that lets your client reach port 7710.
 
-## Check a config, then run
+## Choose what it serves
+
+| How you start it | Serves |
+| --- | --- |
+| `hx host` | The read-only preset: every plugin that only reads, today `disk`. |
+| `hx host --config host.json` | Only the plugins and modules the file names. |
+
+```json
+{"plugins": ["disk"], "modules": ["./rootfs.ts"]}
+```
+
+Both keys are optional, but there must be at least one, and no others. `plugins` takes [official plugin](/hx/plugins/) names. `modules` takes local files, absolute or relative to the config. See [Writing a module](/hx/docs/writing-a-module/).
+
+## Check, then run
 
 ```console
+$ hx host --check-config
+Host config OK (read-only preset; plugins: disk; 0 local procedures)
 $ hx host --config ./host.json --check-config
-Host config OK (1 local procedures)
+Host config OK (plugins: disk; 1 local procedures)
 $ hx host --config ./host.json
 ```
 
-`host.json` lists local module files. See [Writing a module](/hx/docs/writing-a-module/).
+`--check-config` loads your modules, so it runs their top-level code.
 
 ## What it does on start
 
@@ -28,9 +43,17 @@ $ hx host --config ./host.json
 2. Listens on that address only, on port 7710 or the port in `HX_PORT`.
 3. Follows the address: if it changes, the host moves its listener.
 
+It logs a line for each request: method, path, status, duration and peer address.
+
+## Limits
+
+- Request bodies are limited to 32 KiB.
+- A connection idle for 45 seconds is closed.
+- The host has no operator, so it refuses a module marked `operatorOnly`.
+
 ## Run it as a service
 
-An example systemd unit. Adjust the paths.
+An example systemd unit. It assumes the hx bundle is at `/usr/local/bin/hx` and Bun is on the service's `PATH`.
 
 ```ini
 [Unit]
@@ -53,8 +76,9 @@ Without a `User=` line this runs as root, and so does every module. Choose the u
 ## Check it from a client
 
 ```sh
-hx nodes      # the host's node should report "ok"
-hx @nas       # lists its commands
+hx nodes                 # the host's node should report "ok"
+hx @nas                  # lists its commands
+hx @nas plugin list      # installed and enabled plugins, with versions
 ```
 
 Restart the host after editing a module or the config.
