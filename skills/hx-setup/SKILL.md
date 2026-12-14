@@ -5,7 +5,7 @@ description: Set up and operate hx, one CLI for every node on a tailnet - instal
 
 # hx
 
-This skill holds no facts about hx's commands, flags, plugins, settings or versions. hx describes itself: ask it every time, and trust its answer over memory, this file or other docs.
+This guide holds no facts about hx's commands, flags, plugins, settings or versions. hx describes itself: ask it every time, and trust its answer over memory, this file or other docs.
 
 ## Discover
 
@@ -36,12 +36,14 @@ Add `--json` when you parse output. If a command or flag you expect is missing, 
 
 ## Set up
 
-1. **Install.** If `hx` is missing, follow the install section of the README at <https://github.com/HamadTheIronside/hx>. Then run `hx version`.
-2. **Join the tailnet.** Read `hx help init`, run its dry run, show the user the steps, then run it.
-3. **Run a host.** `hx help host` says which config file a host reads, what the file holds and how to run the host at boot. Check the config before serving it, dry-run the install, and check the host's status afterwards.
-4. **Enable plugins.** Use `hx plugin list` to see them, `hx plugin show <name>` for each one the user wants, then enable it within the guardrails. Put any settings it needs in the config file `hx help host` names, check the config, then restart the host.
-5. **Write a module.** `hx help host` names the SDK package. Read its types and README, write the module, list it in the host config, check the config, restart, then read the new action's `--help` from another device before calling it.
-6. **Verify.** `hx nodes` shows the host as ok, and `hx @<node>` lists what you expect. If `hx help` lists a fleet health command, run it.
+1. **Agree the goal.** Ask which machines should serve commands, which should call them, and what the user wants to see or change there, unless they already said. Look at each machine without changing it: operating system, service manager, and whether hx and Tailscale are there.
+2. **Install first.** If `hx` is missing on a machine that takes part, follow the install section of the [README](https://raw.githubusercontent.com/HamadTheIronside/hx/main/README.md), after the user's OK. Then run `hx version` and `hx help`, and plan the rest from what hx says, not from memory or from web pages.
+3. **Join the tailnet.** If `hx auth` does not already show the user, read `hx help init`, run its dry run, show the user the steps, then run it. Signing in is the user's own step: give them the link.
+4. **Run a host.** `hx help host` says which config file a host reads, what the file holds and how to run the host at boot. The file a user reads and the one root or the boot service reads can differ. Check the config before serving it, dry-run the install, and check the host's status afterwards. Installing needs root: `sudo` searches its own path, and the account the service runs as must be able to read hx, the config and the modules.
+5. **Enable plugins.** Use `hx plugin list` to see them, `hx plugin show <name>` for each one the user wants, then enable it within the guardrails. Put any settings it needs in the config file `hx help host` names, check the config, then restart the host. Prefer a plugin to a module of your own. If a plugin does not fit the machine, say why.
+6. **Write a module** only for what no plugin does. `hx help host` names the SDK package. Read the module guide and the examples listed in [llms.txt](https://hamadtheironside.github.io/hx/llms.txt), write the module, list it in the host config, check the config, restart, then read the new action's `--help` from another device before calling it.
+7. **Verify.** From a client, `hx nodes` shows the host as ok, `hx @<node>` lists what you expect, and each thing the user asked for works. If `hx help` lists a fleet health command, run it.
+8. **Report.** Say what changed on each machine, what comes back after a reboot and what does not, and how to undo it.
 
 ## Use
 
@@ -58,4 +60,4 @@ Add `--json` when you parse output. If a command or flag you expect is missing, 
 - `hx auth` shows who you are. `hx nodes`, then `hx host status` on the node, show whether the host is up. The check in `hx help host` validates the config.
 - A change that does nothing usually means the host was not restarted, or the edited file is not the one the running host reads. `hx help host` says which file that is.
 - A refusal means the caller, the plugin or the target is not allowed. Report it, and see the guardrails.
-- If that is not enough, read the docs linked from the README. Where they differ, this build's help wins.
+- If that is not enough, read the docs listed in [llms.txt](https://hamadtheironside.github.io/hx/llms.txt). Where they differ, this build's help wins.

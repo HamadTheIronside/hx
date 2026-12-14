@@ -1,0 +1,25 @@
+---
+import Page from '../layouts/Page.astro';
+import CopyCommand from '../components/CopyCommand.astro';
+import { Content as Guide } from '../../../skills/hx-setup/SKILL.md';
+import { agentPrompt } from '../data/agent';
+import { base, repo } from '../data/nav';
+import { ref } from '../data/release';
+---
+
+<Page title="Set up hx with your agent" description="A prompt to give your AI agent, and the guide it follows to set up and run hx.">
+  <section class="wrap intro">
+    <h1>Set up with your agent</h1>
+    <p class="lede">Paste this into an agent that can run commands on your machine.</p>
+  </section>
+
+  <section class="wrap prose">
+    <CopyCommand command={agentPrompt} lang="text" />
+    <p>Your agent follows the guide below, also served as <a href={`${base}agents.md`}>plain Markdown</a>. It names no versions, plugins or settings: the agent asks your build of hx for those. <a href={`${base}llms.txt`}>llms.txt</a> lists the longer docs.</p>
+    <p>To keep it as a skill, copy <a href={`${repo}/tree/${ref}/skills/hx-setup`}><code>skills/hx-setup</code></a> into your agent's skills directory.</p>
+  </section>
+
+  <section class="wrap prose guide">
+    <Guide />
+  </section>
+</Page>

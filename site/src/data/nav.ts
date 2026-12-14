@@ -7,6 +7,7 @@ export const nav = [
   { label: 'Plugins', href: `${base}plugins/` },
   { label: 'Install', href: `${base}install/` },
   { label: 'Docs', href: `${base}docs/` },
+  { label: 'Agents', href: `${base}agents/` },
   { label: 'Security', href: `${base}security/` },
   { label: 'FAQ', href: `${base}faq/` },
   { label: 'Blog', href: `${base}blog/` },

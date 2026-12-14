@@ -52,6 +52,7 @@ export default defineConfig({
           items: [
             { label: 'Plugins', link: '/plugins/' },
             { label: 'Install', link: '/install/' },
+            { label: 'Agent setup', link: '/agents/' },
             { label: 'Security', link: '/security/' },
             { label: 'FAQ', link: '/faq/' },
             { label: 'Blog', link: '/blog/' },

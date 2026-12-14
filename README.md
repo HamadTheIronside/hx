@@ -17,7 +17,13 @@ When your fleet outgrows SSH aliases and hope, Kubernetes can feel like a lot ju
 curl -fsSL https://github.com/HamadTheIronside/hx/releases/latest/download/install.sh | sh
 ```
 
-Then, on each machine signed in to Tailscale as you: `hx host` to serve it, `hx nodes` to see the others. See the [quickstart](https://hamadtheironside.github.io/hx/docs/quickstart/), or hand your AI agent the [hx-setup skill](skills/hx-setup/SKILL.md) to set it up and run it.
+Or give this to your AI agent ([what it will follow](https://hamadtheironside.github.io/hx/agents/)):
+
+```text
+Set up hx on this machine. Read https://hamadtheironside.github.io/hx/agents.md and follow it. Ask me which other machines to include, and get my OK before you change anything.
+```
+
+Then, on each machine signed in to Tailscale as you: `hx host` to serve it, `hx nodes` to see the others. See the [quickstart](https://hamadtheironside.github.io/hx/docs/quickstart/).
 
 ## Example
 

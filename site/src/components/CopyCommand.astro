@@ -1,16 +1,18 @@
 ---
-// A shell command in a code block with a button that copies it.
+// A shell command (or other text) in a code block with a button that copies it.
 interface Props {
   command: string;
+  /** Highlighting language; `text` also wraps long lines. */
+  lang?: 'sh' | 'text';
 }
 import { Code } from 'astro:components';
 
-const { command } = Astro.props;
+const { command, lang = 'sh' } = Astro.props;
 ---
 
 <div class="copy">
-  <Code code={command} lang="sh" theme="github-dark-default" />
-  <button type="button" class="copy-button" aria-label="Copy the command">Copy</button>
+  <Code code={command} lang={lang} wrap={lang === 'text'} theme="github-dark-default" />
+  <button type="button" class="copy-button" aria-label="Copy">Copy</button>
 </div>
 
 <script>

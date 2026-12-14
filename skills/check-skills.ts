@@ -56,6 +56,11 @@ for (const name of readdirSync(import.meta.dir, { withFileTypes: true }).filter(
   }
 }
 
+// The README shows the same agent prompt as the website.
+const root = join(import.meta.dir, "..");
+const prompt = readFileSync(join(root, "site/src/data/agent.ts"), "utf8").match(/agentPrompt = '(.*)';/)?.[1];
+if (!prompt || !readFileSync(join(root, "README.md"), "utf8").includes(`\n${prompt}\n`)) failures.push("README.md: the agent prompt differs from site/src/data/agent.ts");
+
 if (failures.length) {
   console.error(failures.join("\n"));
   process.exit(1);

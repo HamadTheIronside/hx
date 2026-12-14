@@ -64,7 +64,9 @@ const HOST_DETAILS = (deps: Deps) => `  config   without --config: ${hostConfigP
   modules  a file exporting procedures built with @hx-exec/sdk (npm i -D @hx-exec/sdk for types; the host supplies it).
            Modules run with the host's privileges, unsandboxed: load only code you trust
   install  runs the host at boot with systemd (needs root); --dry-run prints the unit and commands first;
-           --user picks the account it runs as; status exits 0 when enabled and active
+           --user picks the account it runs as; status exits 0 when enabled and active.
+           sudo may not find a per-user hx (run sudo "$(command -v hx)"), and that account must be able to read hx,
+           the config and the modules: keep them out of a private home, or pick --user
   apply    restart the host after changing its config or a module
 `;
 
