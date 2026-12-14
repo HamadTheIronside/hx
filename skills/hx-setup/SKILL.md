@@ -7,6 +7,14 @@ description: Set up and operate hx, one CLI for every node on a tailnet - instal
 
 This guide holds no facts about hx's commands, flags, plugins, settings or versions. hx describes itself: ask it every time, and trust its answer over memory, this file or other docs.
 
+## Local setup without fleet access
+
+If the user only wants a local install or rules out fleet access, stop after the local checks below. A fresh home directory still has access to system services. For an isolated trial, keep the system Tailscale socket and fleet network out of the sandbox.
+
+1. Follow the [installer instructions](https://hamadtheironside.github.io/hx/install/) within the approved scope. Use the path the installer prints or add its directory to this shell’s `PATH`. Check `command -v hx` before using a bare command.
+2. Run `hx version` and `hx help`. Inspect the local catalog with `hx plugin list` and `hx plugin show <name>` using a name from that list. For a host config check, read `hx help host` and use its validation mode only with trusted files. Validation loads modules.
+3. Report which checks passed. Leave sign-in, host startup, discovery and remote verification untested. Even `hx <plugin> <action> --help` can contact the fleet to look up an action.
+
 ## Discover
 
 | To learn | Ask hx |
@@ -17,7 +25,7 @@ This guide holds no facts about hx's commands, flags, plugins, settings or versi
 | Who you are on the tailnet | `hx auth` |
 | The nodes, their host status, versions and plugins | `hx nodes` |
 | What one node serves | `hx @<node>`, or one plugin: `hx @<node> <plugin>` |
-| One action's flags, without calling it | `hx <plugin> <action> --help` |
+| One action’s flags via fleet discovery, without executing the action | `hx <plugin> <action> --help` |
 | The plugins in this build, their state and risk | `hx plugin list` |
 | One plugin's commands, flags, settings and how to enable it | `hx plugin show <name>` |
 | The tools an MCP client gets | list the tools of the running MCP server; `hx help mcp` explains its filters |
