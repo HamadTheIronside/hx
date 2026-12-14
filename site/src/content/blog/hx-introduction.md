@@ -4,19 +4,19 @@ description: Why I built a command line for my homelab, why its core stays small
 date: 2026-12-14
 ---
 
-hx started as a fix for my own machines. I have one Proxmox box, pve01, with two VMs on it. nix01 is a NixOS machine that runs every service I host, and dev-build01 is where I do development and run my agents. Next to them are a desktop PC with a GPU and a Mac. They are all on one Tailscale network.
+hx started as a fix for my own machines. Think of a NAS for storage, a VPS for hosted services, and a desktop with a GPU for development. All three are on the same Tailscale network.
 
 ## The problem
 
 Most of my questions about these machines are small: which disk is filling up, whether a backup timer ran, what a container logged a minute ago, whether the GPU machine came back after a reboot.
 
-SSH answers all of them, if I remember which machine to log in to and what to type there. I usually didn't. I had shell aliases, a few scripts on each host, and a web dashboard on nix01 whose API kept growing. Every new question meant another script on one machine or another route on the dashboard. I didn't want to run a Kubernetes cluster to find out which machine is low on disk.
+SSH answers all of them, if I remember which machine to log in to and what to type there. I usually didn't. I had shell aliases, a few scripts on each host, and a web dashboard on the VPS whose API kept growing. Every new question meant another script on one machine or another route on the dashboard. I didn't want to run a Kubernetes cluster to find out which machine is low on disk.
 
 ## How it works
 
 I moved the dashboard API onto an [oRPC](https://orpc.unnoq.com/) contract, so every route had a typed schema and an OpenAPI document. With that document, a command line could call any route without knowing about it in advance. The name hx was short for Hamad's eXecutor, and I kept the two letters.
 
-The dashboard only ran on nix01, so I wrote a light host that any machine can run. It listens on the machine's Tailscale address, on port 7710, and serves a few commands. The client lists the nodes on the tailnet, asks each host what it offers, and calls it:
+The dashboard only ran on the VPS, so I wrote a light host that any machine can run. It listens on the machine's Tailscale address, on port 7710, and serves a few commands. The client lists the nodes on the tailnet, asks each host what it offers, and calls it:
 
 ```sh
 hx @nas disk usage
