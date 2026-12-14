@@ -21,7 +21,7 @@ import { base } from '../data/nav';
     <p>No. Ansible describes the state your machines should be in and changes them to match. hx calls commands on hosts that are running now. It has no playbooks or inventory files and tracks no desired state. They work side by side.</p>
 
     <h2>Doesn’t Tailscale already do this?</h2>
-    <p>Tailscale is the network and the identity: it connects your machines and says who is calling. hx is a command layer on top of it, and needs it. hx is an independent project, not affiliated with or endorsed by Tailscale.</p>
+    <p>Tailscale is the network and the identity: it connects your machines and says who is calling. hx is a command layer on top of it, and needs it. A self-hosted <a href={`${base}docs/network/#headscale`}>Headscale</a> server works too. hx is an independent project, not affiliated with or endorsed by Tailscale.</p>
 
     <h2>Do I need Kubernetes, a server or an account?</h2>
     <p>No Kubernetes, no central server and no hx account. You need Tailscale, and a small host on each machine whose commands you want to call.</p>

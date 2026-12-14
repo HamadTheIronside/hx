@@ -26,6 +26,8 @@ The host asks the local Tailscale daemon who owns each connection. It accepts th
 
 Anyone who can run programs on one of your signed-in devices can call your hosts. Treat that access as privileged.
 
+Headscale works the same way. See [Network and identity](/hx/docs/network/) for everything hx uses from Tailscale, and for what leaving it would take.
+
 ## Modules are code
 
 Modules and plugins run inside the host with the host's privileges. The host loads only the local files and the plugin names in its config.
