@@ -55,6 +55,9 @@ interface PluginInfo {
   changelog: string;
   /** No defaults: enabling it without settings is refused. Called without settings, `procedures` gives schemas only. */
   requiresSettings?: true;
+  /** What a host owner may set under `settings.<name>` in the host config: key -> meaning and default.
+   * `hx plugin show` prints it, so the CLI itself says what each plugin needs. */
+  settings?: Readonly<Record<string, string>>;
 }
 
 export interface OfficialPlugin<Settings = never> extends PluginInfo {
@@ -110,23 +113,53 @@ export const officialPlugins: OfficialCatalog = {
   gpu: { summary: "GPU cards: model, driver, utilisation, memory, temperature, power and NVIDIA processes", access: "read",
     changelog: "apps/hx/cli/modules/gpu/CHANGELOG.md", procedures: settings => (gpuSettings(settings), gpuModule(realGpuDeps())) },
   health: { summary: "Lightweight health checks: load, memory, swap, filesystems, failed units, clock sync, reboot", access: "read",
+    settings: {
+      loadPerCpuWarn: "1-minute load average per CPU that warns (default 2)",
+      memoryAvailableWarnPct: "available memory % below which it warns (default 10)",
+      diskWarnPct: "filesystem use % that warns (default 90)",
+      diskFailPct: "filesystem use % that fails (default 97)",
+      ignoreUnits: "failed units to leave out, exact names (default none)" },
     changelog: "apps/hx/cli/modules/health/CHANGELOG.md", procedures: settings => healthModule(realHealthDeps(), healthSettings(settings)) },
   logs: { summary: "Systemd journal of allowed units: read and follow, credentials redacted (no unit allowed until configured)", access: "read",
+    settings: {
+      units: "units whose journal may be read; a bare name is a .service (default none: every read is refused)",
+      redact: "extra regular expressions redacted after the built-in credential patterns" },
     changelog: "apps/hx/cli/modules/logs/CHANGELOG.md", procedures: settings => logsModule(realLogsDeps(), settings) },
   power: { summary: "Suspend, reboot or power off this machine: previewed, one-time token, audited (suspend only unless enabled)", access: "write",
+    settings: {
+      protected: "true refuses every action (default false)",
+      actions: "allowed actions: suspend, reboot, poweroff (default suspend only)",
+      delaySeconds: "seconds between apply and the action, 1 to 300 (default 3)" },
     changelog: "apps/hx/cli/modules/power/CHANGELOG.md", procedures: settings => powerModule(realPowerDeps(), settings) },
   wake: { summary: "Wake-on-LAN relay: magic packets to machines named in this host's config", access: "write",
+    settings: {
+      targets: "machines callers may wake: name -> {mac, broadcast?, port?} (default none)",
+      packets: "magic packets per wake, 1 to 10 (default 3)" },
     changelog: "apps/hx/cli/modules/wake/CHANGELOG.md", procedures: settings => wakeModule(realWakeDeps(), settings) },
   gap: { summary: "Note missing hx features in a local store on this host", access: "write", changelog: "apps/hx/cli/modules/gap/CHANGELOG.md",
     procedures: settings => gapModule(realGapDeps(settings)) },
   secrets: { summary: "Write-only secrets in SOPS files in a Git repository: list names, check, set, rm; never returns values; audited",
-    access: "secret", requiresSettings: true, changelog: "apps/hx/cli/modules/secrets/CHANGELOG.md",
+    access: "secret",
+    settings: {
+      repo: "absolute path of the Git checkout holding the SOPS files (required)",
+      remote: "Git remote to push to, such as origin (required)",
+      branch: "branch to commit to, such as main (required)",
+      files: "alias -> SOPS YAML path inside the repo, 1 to 32 (required)",
+      ageKeyFile: "absolute path of the age identity that decrypts them (required)" }, requiresSettings: true, changelog: "apps/hx/cli/modules/secrets/CHANGELOG.md",
     procedures: settings => settings === undefined ? secretsModule() : secretsPlugin(settings, realStoreIO) },
   svc: { summary: "systemd services: list and status of any unit; start, stop or restart units in this host's allowlist", access: "write",
+    settings: {
+      units: "units start, stop and restart may change, exact names; a bare name is a .service (default none). Reads cover every unit" },
     changelog: "apps/hx/cli/modules/svc/CHANGELOG.md", procedures: settings => svcModule(realSvcDeps(), settings) },
   docker: { summary: "Docker containers: list, topology and redacted logs; start, stop or restart containers in this host's allowlist",
-    access: "write", changelog: "apps/hx/cli/modules/docker/CHANGELOG.md", procedures: settings => dockerModule(realDockerDeps(), settings) },
+    access: "write",
+    settings: {
+      containers: "containers action may start, stop or restart, exact names (default none). Reads cover every container",
+      socket: "Docker Engine socket, absolute path (default /var/run/docker.sock)",
+      redact: "extra regular expressions redacted from log lines" }, changelog: "apps/hx/cli/modules/docker/CHANGELOG.md", procedures: settings => dockerModule(realDockerDeps(), settings) },
   jobs: { summary: "systemd timers: list and status of any timer; run an allowlisted timer's oneshot service now", access: "write",
+    settings: {
+      timers: "timers run may trigger, exact names; a bare name is a .timer (default none). Reads cover every timer" },
     changelog: "apps/hx/cli/modules/jobs/CHANGELOG.md", procedures: settings => jobsModule(realJobsDeps(), settings) },
   audit: { summary: "This host's audit log: secret calls and refusals, newest first; node owner only", access: "secret",
     changelog: "apps/hx/cli/modules/audit/CHANGELOG.md", procedures: settings => auditModule(realAuditDeps(settings)) },

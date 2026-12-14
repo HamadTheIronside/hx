@@ -65,21 +65,34 @@ By default a host accepts only devices signed in as its own user. `allowedLogins
 
 ## Plugin settings
 
-| Plugin | Setting | Default |
+<!-- generated:plugins settings -->
+| Plugin | Setting | Meaning |
 | --- | --- | --- |
-| `health` | `loadPerCpuWarn`, `memoryAvailableWarnPct`, `diskWarnPct`, `diskFailPct` | `2`, `10`, `90`, `97` |
-| `health` | `ignoreUnits`: failed units to leave out | none |
-| `logs` | `units`: units whose journal may be read | none, so every read is refused |
-| `logs` | `redact`: extra regular expressions | built-in patterns only |
-| `svc` | `units`: units that may be started, stopped or restarted | none, so every change is refused |
-| `power` | `protected`: refuse every action | `false` |
-| `power` | `actions`: `suspend`, `reboot`, `poweroff` | `["suspend"]` |
-| `power` | `delaySeconds`: 1 to 300 | `3` |
-| `wake` | `targets`: name to `{mac, broadcast?, port?}` | none |
-| `wake` | `packets`: 1 to 10 | `3` |
-| `secrets` | `repo`, `remote`, `branch`, `files`, `ageKeyFile` | none: all required |
+| `health` | `loadPerCpuWarn` | 1-minute load average per CPU that warns (default 2) |
+| `health` | `memoryAvailableWarnPct` | available memory % below which it warns (default 10) |
+| `health` | `diskWarnPct` | filesystem use % that warns (default 90) |
+| `health` | `diskFailPct` | filesystem use % that fails (default 97) |
+| `health` | `ignoreUnits` | failed units to leave out, exact names (default none) |
+| `logs` | `units` | units whose journal may be read; a bare name is a .service (default none: every read is refused) |
+| `logs` | `redact` | extra regular expressions redacted after the built-in credential patterns |
+| `power` | `protected` | true refuses every action (default false) |
+| `power` | `actions` | allowed actions: suspend, reboot, poweroff (default suspend only) |
+| `power` | `delaySeconds` | seconds between apply and the action, 1 to 300 (default 3) |
+| `wake` | `targets` | machines callers may wake: name -> {mac, broadcast?, port?} (default none) |
+| `wake` | `packets` | magic packets per wake, 1 to 10 (default 3) |
+| `secrets` | `repo` | absolute path of the Git checkout holding the SOPS files (required) |
+| `secrets` | `remote` | Git remote to push to, such as origin (required) |
+| `secrets` | `branch` | branch to commit to, such as main (required) |
+| `secrets` | `files` | alias -> SOPS YAML path inside the repo, 1 to 32 (required) |
+| `secrets` | `ageKeyFile` | absolute path of the age identity that decrypts them (required) |
+| `svc` | `units` | units start, stop and restart may change, exact names; a bare name is a .service (default none). Reads cover every unit |
+| `docker` | `containers` | containers action may start, stop or restart, exact names (default none). Reads cover every container |
+| `docker` | `socket` | Docker Engine socket, absolute path (default /var/run/docker.sock) |
+| `docker` | `redact` | extra regular expressions redacted from log lines |
+| `jobs` | `timers` | timers run may trigger, exact names; a bare name is a .timer (default none). Reads cover every timer |
+<!-- /generated:plugins -->
 
-`disk`, `specs`, `gpu` and `gap` need no settings.
+Plugins not listed take no settings. `hx plugin show <name>` prints one plugin's settings, commands and flags.
 
 ## Client config
 

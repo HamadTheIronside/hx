@@ -35,6 +35,7 @@ The official commands are listed in the [plugin reference](/hx/docs/plugin-refer
 | `hx [@<node>\|@all] plugin list` | Plugins in this client, or installed and enabled on nodes, with versions. |
 | `hx init [--name <n>] [--dry-run]` | Installs Tailscale, names this device and signs in. |
 | `hx init --plugins <a,b\|read-only\|none> [--yes]` | Also writes this Linux device's host config. |
+| `hx plugin show <name> [--json]` | One plugin from this build: risk, state here, how to enable it, its settings, and every command with its flags. Needs no host. |
 | `hx plugin enable\|disable <name> [--config <file>] [--yes]` | Edits this device's host config. Restarts nothing. |
 | `hx ssh <node> [-- <command...>]` | Interactive Tailscale SSH session, or one command. |
 | `hx @<node>\|@all run -- <command...>` | Runs a command over Tailscale SSH. |

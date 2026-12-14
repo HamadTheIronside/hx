@@ -19,7 +19,7 @@ curl -fsSL https://github.com/HamadTheIronside/hx/releases/latest/download/insta
 
 This puts `hx` in `~/.local/bin` for Linux x64, Linux arm64 or macOS arm64, after checking it against the release's `checksums.txt`. It never uses sudo. Pin a version with `HX_VERSION=X.Y.Z`, or pick another directory with `HX_INSTALL_DIR`. Prefer to check first? Download a binary and `checksums.txt` from the [latest release](https://github.com/HamadTheIronside/hx/releases/latest), run `sha256sum -c checksums.txt --ignore-missing`, and verify where it was built with `gh attestation verify hx-linux-x64 --repo HamadTheIronside/hx`.
 
-Then, on each machine signed in to Tailscale as you: `hx host` to serve it, `hx nodes` to see the others. See the [quickstart](https://hamadtheironside.github.io/hx/docs/quickstart/), or hand your AI agent the [hx-setup skill](skills/hx-setup/SKILL.md) to set it up end to end.
+Then, on each machine signed in to Tailscale as you: `hx host` to serve it, `hx nodes` to see the others. See the [quickstart](https://hamadtheironside.github.io/hx/docs/quickstart/), or hand your AI agent the [hx-setup skill](skills/hx-setup/SKILL.md) to set it up and run it.
 
 ## Example
 

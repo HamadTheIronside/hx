@@ -15,6 +15,7 @@ import { HxError, selectPeer, tailscaleState } from "./tailnet-inventory.ts";
 import { transferCommand } from "./transfer.ts";
 import { pluginCommand, PLUGIN_USAGE } from "./plugin-list.ts";
 import { hostPlugins, initHostSetup, managePlugin, MANAGE_USAGE } from "./plugin-manage.ts";
+import { hostConfigPath, SYSTEM_HOST_CONFIG } from "./host/config-file.ts";
 import type { Deps } from "./types.ts";
 
 export { publicHostCommand };
@@ -25,6 +26,7 @@ import { expand, SHORTHAND_USAGE } from "./public/shorthands.ts";
 import { specsDiff } from "./public/specs-diff.ts";
 import { configPath, loginResolver, readClientConfig } from "./public/login.ts";
 import { MCP_HELP, MCP_USAGE, parseMcpFlags, publicMcp } from "./public/mcp.ts";
+import { PLUGIN_SHOW_USAGE, showPlugin } from "./public/plugin-show.ts";
 import { autoUpdate, channelBase, readChannelState, rollback, scheduleAutoUpdate, selfUpdateBlocker, updateFromChannel } from "./update-channel/apply.ts";
 import { DAYS, type UpdatePolicy } from "./update-channel/policy.ts";
 
@@ -38,8 +40,37 @@ interface Command {
   usage: string;
   summary: string;
   reach: Reach;
+  /** More than the usage line: printed by `hx help <command>` and `hx <command> --help`. */
+  details?: (deps: Deps) => string;
   run: (top: Top, deps: Deps) => Promise<number>;
 }
+
+const PLUGIN_USAGES = `${PLUGIN_USAGE} | ${PLUGIN_SHOW_USAGE} | ${MANAGE_USAGE}`;
+const HOST_USAGE = `hx host [--config <file>] [--check-config] | ${SERVICE_USAGE}`;
+
+const PLUGIN_DETAILS = () => `  list     every official plugin in this build, its state on this device's host and its risk
+  show     one plugin: what it does, its commands and flags, the settings it takes and how to enable it
+  risk     read-only reads the machine; mutating changes it; sensitive handles secrets or the audit log (node owner only)
+  enable   a read-only plugin switches on at once; a mutating or sensitive one prints what it allows and needs a yes;
+           a plugin with required settings is added to the host config by hand
+  apply    enable and disable edit the host config only: restart the host to apply
+`;
+
+const HOST_DETAILS = (deps: Deps) => `  config   without --config: ${hostConfigPath(deps)} for you, ${SYSTEM_HOST_CONFIG} for root and the installed service;
+           no file serves the read-only plugins. --check-config validates a file and loads its modules without serving
+  keys     schemaVersion: 2; plugins: names from hx plugin list; settings: per plugin, see hx plugin show <name>;
+           modules: local TypeScript files, relative to the config; allowedLogins: "<login>" or "tag:<name>" -> read|write
+           (default: only this node's own user)
+  modules  a file exporting procedures built with @hx-exec/sdk (npm i -D @hx-exec/sdk for types; the host supplies it).
+           Modules run with the host's privileges, unsandboxed: load only code you trust
+  install  runs the host at boot with systemd (needs root); --dry-run prints the unit and commands first;
+           --user picks the account it runs as; status exits 0 when enabled and active
+  apply    restart the host after changing its config or a module
+`;
+
+const INIT_DETAILS = () => `  installs Tailscale if missing, enables it at boot, names this device and signs in (opens a browser); uses sudo.
+  --dry-run prints every step first. --plugins writes this device's host config; mutating plugins need --yes.
+`;
 
 const login = async (deps: Deps) => loginResolver(await readClientConfig(deps), deps);
 
@@ -75,7 +106,7 @@ const commands: Command[] = [
       const name = top.rest[1];
       if (!name) { deps.out(usage()); return 0; }
       const command = commands.find((c) => c.name === name);
-      if (command) { deps.out(`usage: ${command.usage}\n`); return 0; }
+      if (command) { commandHelp(command, deps); return 0; }
       return moduleCommand({ ...top, rest: top.rest.slice(1), globals: { ...top.globals, help: true } }, deps);
     } },
   { name: "version", usage: "hx [@<node>|@all] version [--json]", summary: "this client's version, or the hx host version a node reports", reach: "all",
@@ -111,9 +142,10 @@ const commands: Command[] = [
       deps.out((top.globals.json ? jsonValue(report.data, deps) : report.text) + "\n");
       return 0;
     } },
-  { name: "plugin", usage: `${PLUGIN_USAGE} | ${MANAGE_USAGE}`, summary: "official plugins: list them, enable or disable them on this device's host", reach: "all",
+  { name: "plugin", usage: PLUGIN_USAGES, summary: "official plugins: list or show them, enable or disable them on this device's host", reach: "all",
+    details: PLUGIN_DETAILS,
     run: async (top, deps) => {
-      const usage = `${PLUGIN_USAGE} | ${MANAGE_USAGE}`;
+      const usage = PLUGIN_USAGES;
       const { value: config, rest } = takeOption(top.rest.slice(1), "--config", usage);
       const [action, name, ...extra] = rest;
       if (top.passthrough || top.globals.full || top.globals.maxBytes !== undefined) throw new HxError(`usage: ${usage}`, 2);
@@ -122,11 +154,16 @@ const commands: Command[] = [
         if (top.selector) throw new HxError(`plugin ${action} changes this device only; run it there: hx @${top.selector} run -- hx plugin ${action} ${name}`, 2);
         return managePlugin(action, name, deps, { ...(config ? { config } : {}), yes: top.globals.yes });
       }
+      if (action === "show") {
+        if (!name || extra.length || top.globals.yes || top.selector) throw new HxError(`usage: ${PLUGIN_SHOW_USAGE}`, 2);
+        return showPlugin(name, (await hostPlugins(deps, config ? { config } : {})).plugins, Boolean(top.globals.json), deps);
+      }
       if (action !== "list" || name !== undefined || top.globals.yes || (config && top.selector)) throw new HxError(`usage: ${usage}`, 2);
       const enabled = top.selector ? undefined : (await hostPlugins(deps, config ? { config } : {})).plugins;
       return pluginCommand({ ...(top.selector ? { selector: top.selector } : {}), ...(enabled ? { enabled } : {}), rest: ["plugin", "list"], json: Boolean(top.globals.json), direct: true }, deps);
     } },
   { name: "init", usage: INIT_USAGE, summary: "install Tailscale, name this device, sign in and set up hx host plugins", reach: "local",
+    details: INIT_DETAILS,
     run: async (top, deps) => {
       const named = takeOption(top.rest.slice(1), "--name", INIT_USAGE, true);
       const listed = takeOption(named.rest, "--plugins", INIT_USAGE);
@@ -163,10 +200,12 @@ const commands: Command[] = [
     } },
   { name: "update", usage: UPDATE_USAGE, summary: "install the newest signed release (opt-in automatic updates: update in the config file)", reach: "local",
     run: async (top, deps) => updateCommand(top, deps) },
-  { name: "host", usage: `hx host [--config <file>] [--check-config] | ${SERVICE_USAGE}`, summary: "serve this machine's plugins and modules to your tailnet devices (Linux); install runs it at boot", reach: "local",
+  { name: "host", usage: HOST_USAGE, summary: "serve this machine's plugins and modules to your tailnet devices (Linux); install runs it at boot", reach: "local",
+    details: HOST_DETAILS,
     // Parsed from raw argv in publicMain: host flags are not client globals.
-    run: () => { throw new HxError(`usage: hx host [--config <file>] [--check-config] | ${SERVICE_USAGE}`, 2); } },
+    run: () => { throw new HxError(`usage: ${HOST_USAGE}`, 2); } },
   { name: "mcp", usage: MCP_USAGE, summary: "serve nodes, disk and module tools over MCP stdio (filters: --read-only, --plugin; run only with --allow-run; secrets writes only with --allow-secrets-writes)", reach: "local",
+    details: (deps) => MCP_HELP + `config: ${configPath(deps)}\n`,
     run: async (top, deps) => {
       // --read-only: no write tool, no run, no secrets writes; --plugin / --exclude-plugin: which modules (and the disk
       // builtin) are served. nodes is always served. Filters also hold when a client calls an unlisted tool by name.
@@ -235,6 +274,13 @@ const local = commands.map((c) => c.name);
 const selectable = commands.filter((c) => c.reach !== "local").map((c) => c.name);
 export const completionTable = { local, selected: selectable };
 
+/** A command's usage line and, when it has them, its details. */
+function commandHelp(command: Command, deps: Deps) {
+  deps.out(`usage: ${command.usage}\n`);
+  if (command.details) deps.out(command.details(deps));
+  else if (["ssh", "run", "cp", "sync"].includes(command.name)) deps.out(`config: ${configPath(deps)}\n`);
+}
+
 export function usage(): string {
   const rows = commands.map((c) => `  ${c.name.padEnd(11)} ${c.summary}`).join("\n");
   return `hx: one command line for the machines on your tailnet
@@ -254,6 +300,8 @@ ${SHORTHAND_USAGE.map((line) => `  ${line}`).join("\n")}
 
 options: --json  --full  --yes (confirm changes)  --help  --max-bytes N (run)
 ssh, run, cp and sync log in as the user from ${"`"}login${"`"} / ${"`"}logins${"`"} in the config file, else as you.
+
+more: hx help <command> | hx <module> <action> --help | hx plugin show <name> (offline)
 `;
 }
 
@@ -271,6 +319,10 @@ const PASSIVE_SKIP = new Set(["update", "host", "mcp", "completion", "help"]);
 /** Returns the exit code. Usage and runtime failures throw HxError. */
 export async function publicMain(argv: string[], deps: Deps): Promise<number> {
   if (argv[0] === "__complete") return complete(argv.slice(1), deps, completionTable);
+  if (argv[0] === "host" && argv.some((arg) => arg === "--help" || arg === "-h")) {
+    commandHelp(commands.find((c) => c.name === "host")!, deps);
+    return 0;
+  }
   if (argv[0] === "host" && ["install", "uninstall", "status"].includes(argv[1] ?? "")) {
     return hostService(deps, serviceOptions(argv.slice(1)), async (config) => {
       // The same check as `hx host --check-config`, with its output kept out of the install plan.
@@ -292,11 +344,7 @@ export async function publicMain(argv: string[], deps: Deps): Promise<number> {
   if (!command || !PASSIVE_SKIP.has(command.name)) await readClientConfig(deps).then((c) => scheduleAutoUpdate(deps, c.update), () => false);
   if (!command) return moduleCommand(top, deps);
   if (top.globals.help && command.name !== "help") {
-    deps.out(`usage: ${command.usage}\n`);
-    if (command.name === "mcp") deps.out(MCP_HELP);
-    if (command.name === "mcp" || command.name === "ssh" || command.name === "run" || command.name === "cp" || command.name === "sync") {
-      deps.out(`config: ${configPath(deps)}\n`);
-    }
+    commandHelp(command, deps);
     return 0;
   }
   if (top.selector && command.reach === "local") throw new HxError(`${command.name} runs on this device only; drop @${top.selector}`, 2);

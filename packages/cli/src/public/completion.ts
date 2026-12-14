@@ -47,8 +47,8 @@ export async function complete(argv: string[], deps: Deps, table: CompletionTabl
       candidates = [...(top.selector ? table.selected : table.local), ...new Set(modules)];
     }
   } else if (more.length === 0 && first === "completion") candidates = SHELL_NAMES;
-  else if (first === "plugin" && !top.selector && more.length === 0) candidates = ["list", "enable", "disable"];
-  else if (first === "plugin" && !top.selector && more.length === 1 && (more[0] === "enable" || more[0] === "disable")) candidates = [...OFFICIAL_PLUGINS];
+  else if (first === "plugin" && !top.selector && more.length === 0) candidates = ["list", "show", "enable", "disable"];
+  else if (first === "plugin" && !top.selector && more.length === 1 && ["show", "enable", "disable"].includes(more[0]!)) candidates = [...OFFICIAL_PLUGINS];
   else if (more.length === 0 && first === "help") candidates = table.local;
   else if (more.length === 0 && first === "ssh" && !top.selector) candidates = names;
   else if (first === "mcp" && !top.selector) {

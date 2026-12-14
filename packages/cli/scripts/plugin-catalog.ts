@@ -21,6 +21,8 @@ export interface CatalogItem {
   enable: string;
   /** Repository-relative path of its changelog. */
   changelog: string;
+  /** Host-config settings: key -> meaning and default (`hx plugin show` prints the same). */
+  settings: Record<string, string>;
 }
 
 export function catalog(plugins: PluginCatalog = officialPlugins, names: readonly string[] = OFFICIAL_PLUGINS): CatalogItem[] {
@@ -32,7 +34,7 @@ export function catalog(plugins: PluginCatalog = officialPlugins, names: readonl
     const defaultOn = preset.has(name);
     const enable = defaultOn ? "on by default" : (NO_DEFAULTS as readonly string[]).includes(name) ? "host config" : `hx plugin enable ${name}`;
     return { name, summary: plugin.summary, risk: riskOf(plugin.access) as CatalogItem["risk"], commands, defaultOn, enable,
-      changelog: `packages/cli/modules/${name}/CHANGELOG.md` };
+      changelog: `packages/cli/modules/${name}/CHANGELOG.md`, settings: { ...plugin.settings } };
   });
 }
 
@@ -40,7 +42,8 @@ const cell = (text: string) => text.replace(/\|/g, "\\|");
 const commandsCell = (p: CatalogItem) => cell(`\`${p.name} ${p.commands.join("|")}\``);
 const enableCell = (p: CatalogItem) => (p.enable.startsWith("hx ") ? `\`${p.enable}\`` : p.enable);
 
-/** The table for one place: `readme` (repository README) or `reference` (the website's plugin reference). */
+/** The table for one place: `readme` (repository README), `reference` (the website's plugin reference) or `settings`
+ * (the configuration page). */
 export function renderTable(format: string, items: CatalogItem[] = catalog()): string {
   if (format === "readme") {
     return ["| Plugin | Commands | Risk | Enable |", "| --- | --- | --- | --- |",
@@ -50,12 +53,16 @@ export function renderTable(format: string, items: CatalogItem[] = catalog()): s
     return ["| Plugin | Risk | Commands | Enable |", "| --- | --- | --- | --- |",
       ...items.map((p) => `| [\`${p.name}\`](#${p.name}) | ${p.risk} | ${commandsCell(p)} | ${enableCell(p)} |`)].join("\n");
   }
+  if (format === "settings") {
+    return ["| Plugin | Setting | Meaning |", "| --- | --- | --- |",
+      ...items.flatMap((p) => Object.entries(p.settings).map(([key, meaning]) => `| \`${p.name}\` | \`${key}\` | ${cell(meaning)} |`))].join("\n");
+  }
   throw new Error(`unknown plugin table format ${format}`);
 }
 
 const BLOCK = /(<!-- generated:plugins (\w+) -->\n)[\s\S]*?(\n<!-- \/generated:plugins -->)/g;
 /** Files that carry generated plugin tables, relative to the public repository root. */
-export const DOCS = ["README.md", "site/src/content/docs/docs/plugin-reference.md"];
+export const DOCS = ["README.md", "site/src/content/docs/docs/plugin-reference.md", "site/src/content/docs/docs/configuration.md"];
 
 /** `text` with every generated table re-rendered; throws if it has none. */
 export function regenerate(text: string, file: string, items: CatalogItem[] = catalog()): string {

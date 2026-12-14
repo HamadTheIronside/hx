@@ -19,6 +19,7 @@ test("the catalog data has every official plugin, with risk, commands and how to
     expect(p.risk).toBe(plugin.access === "read" ? "read-only" : plugin.access === "write" ? "mutating" : "sensitive");
     expect(p.commands.length).toBeGreaterThan(0);
     expect(p.defaultOn).toBe(readOnlyPreset().includes(p.name as never));
+    expect(p.settings).toEqual({ ...plugin.settings });
     expect(p.enable).toBe(p.defaultOn ? "on by default" : (NO_DEFAULTS as readonly string[]).includes(p.name) ? "host config" : `hx plugin enable ${p.name}`);
   }
 });
@@ -32,13 +33,16 @@ test("generated tables are re-rendered in place and anything else is kept", () =
   expect(renderTable("readme", items)).toContain("| [`disk`](packages/cli/modules/disk/CHANGELOG.md) | `disk usage` | read-only | on by default |");
   expect(() => regenerate("no table\n", "README.md", items)).toThrow("no generated plugin table");
   expect(() => renderTable("other", items)).toThrow("unknown plugin table format");
+  const settings = renderTable("settings");
+  expect(settings).toContain("| `svc` | `units` | units start, stop and restart may change");
+  expect(settings).not.toContain("| `disk` |");
 });
 
 test("the gate names every doc whose table differs from the catalog", () => {
   const root = mkdtempSync(join(tmpdir(), "hx-catalog-"));
   dirs.push(root);
   const fresh = (format: string) => `<!-- generated:plugins ${format} -->\n${renderTable(format)}\n<!-- /generated:plugins -->\n`;
-  for (const [file, format] of [[DOCS[0]!, "readme"], [DOCS[1]!, "reference"]] as const) {
+  for (const [file, format] of [[DOCS[0]!, "readme"], [DOCS[1]!, "reference"], [DOCS[2]!, "settings"]] as const) {
     mkdirSync(dirname(join(root, file)), { recursive: true });
     writeFileSync(join(root, file), fresh(format));
   }
