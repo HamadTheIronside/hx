@@ -4,6 +4,7 @@ import '@fontsource-variable/jetbrains-mono';
 import '../styles/site.css';
 import logo from '../../../assets/logo/logo-dark.svg';
 import { base, nav, repo } from '../data/nav';
+import { ref } from '../data/release';
 
 interface Props {
   title: string;
@@ -47,7 +48,7 @@ const links = [...nav, { label: 'GitHub', href: repo }];
       <span>hx · MIT licensed</span>
       <nav aria-label="Footer">
         <a href={`${base}docs/quickstart/`}>Quickstart</a>
-        <a href={`${repo}/blob/main/SECURITY.md`}>Report a vulnerability</a>
+        <a href={`${repo}/blob/${ref}/SECURITY.md`}>Report a vulnerability</a>
         <a href={repo}>GitHub</a>
       </nav>
     </footer>

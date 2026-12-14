@@ -19,7 +19,7 @@ On `nas`, which runs Linux:
 hx host
 ```
 
-With no config, the host serves the read-only plugins: `disk` in v0.1.0, and also `specs`, `gpu`, `health` and `logs` in 0.2.0, which is not released yet. It listens on the node's Tailscale address only. See [Host setup](/hx/docs/host-setup/) for your own modules and running it as a service.
+With no config, the host serves the [read-only plugins](/hx/plugins/). It listens on the node's Tailscale address only. See [Host setup](/hx/docs/host-setup/) for your own modules and running it as a service.
 
 ## 2. Find your hosts
 
@@ -27,7 +27,7 @@ With no config, the host serves the read-only plugins: `disk` in v0.1.0, and als
 $ hx nodes
 NODE       ADDRESS     STATUS      VERSION             MODULES
 pc (this)  100.64.0.1  no hx host  -                   -
-nas        100.64.0.2  ok          0.1.0               disk
+nas        100.64.0.2  ok          X.Y.Z               disk
 ```
 
 ## 3. See what a node offers
@@ -66,4 +66,4 @@ A command that changes state asks before it runs. In a script, pass `--yes`, or 
 
 ## Next
 
-Read [Concepts](/hx/docs/concepts/), [write a module](/hx/docs/writing-a-module/), or see the other [plugins](/hx/docs/plugin-reference/). With a 0.2.0 build, start from the [examples gallery](https://github.com/HamadTheIronside/hx/tree/main/packages/cli/examples) and [run the host at boot](/hx/docs/host-setup/#run-at-boot).
+Read [Concepts](/hx/docs/concepts/), [write a module](/hx/docs/writing-a-module/), or see the other [plugins](/hx/docs/plugin-reference/). Start from the [examples gallery](https://github.com/HamadTheIronside/hx/tree/main/packages/cli/examples) and [run the host at boot](/hx/docs/host-setup/#run-at-boot).

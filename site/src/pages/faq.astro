@@ -1,7 +1,6 @@
 ---
 import Page from '../layouts/Page.astro';
 import { base } from '../data/nav';
-import { released } from '../data/release';
 ---
 
 <Page title="hx FAQ" description="How hx compares with SSH, Ansible and Tailscale, and what you can expect from it today.">
@@ -12,10 +11,8 @@ import { released } from '../data/release';
 
   <section class="wrap prose">
     <h2>Can I use it today?</h2>
-    <p>Yes: v{released}, a pre-1.0 release for Linux and macOS. See <a href={`${base}install/`}>install</a>. The module API may still change.</p>
+    <p>Yes: a pre-1.0 release for Linux and macOS. See <a href={`${base}install/`}>install</a>. The module API may still change.</p>
 
-    <h2>Is what’s on <code>main</code> out?</h2>
-    <p>Not yet. Its source is on <code>main</code> and you can <a href={`${base}install/#from-source`}>build it</a>, but there is no tag, binary or npm package for it. Its update signing keys exist and are built in, so from 0.2.0 on, <code>hx update</code> installs signed releases.</p>
 
     <h2>How is it different from SSH?</h2>
     <p>SSH gives you a shell, and you have to remember which machine to ask and what to type. An hx node advertises named commands with typed results, and the client discovers them. A caller of a host command gets that command, not a shell. For the shell itself, <code>hx ssh</code> and <code>hx @all run</code> wrap Tailscale SSH.</p>
@@ -30,7 +27,7 @@ import { released } from '../data/release';
     <p>No Kubernetes, no central server and no hx account. You need Tailscale, and a small host on each machine whose commands you want to call.</p>
 
     <h2>Can it change things on my machines?</h2>
-    <p>Only if you give it the means. v0.1.0’s one plugin, <code>disk</code>, only reads; in 0.2.0, plugins that change a machine are off until you name them. A module you write can change state, and the client asks before calling it. <code>ssh</code>, <code>run</code>, <code>cp</code> and <code>sync</code> can do whatever your Tailscale SSH login can.</p>
+    <p>Only if you give it the means. Read-only plugins change nothing, and plugins that change a machine are off until you name them. A module you write can change state, and the client asks before calling it. <code>ssh</code>, <code>run</code>, <code>cp</code> and <code>sync</code> can do whatever your Tailscale SSH login can.</p>
 
     <h2>Do I rebuild the client to add a command?</h2>
     <p>No. The client reads each host’s OpenAPI document, so a new command appears once the host restarts.</p>
@@ -39,7 +36,7 @@ import { released } from '../data/release';
     <p>Yes. hx is MIT licensed, and your modules are yours to license as you like. They load from local files on your host.</p>
 
     <h2>Can agents use it?</h2>
-    <p>Yes. <code>hx mcp</code> is a local MCP stdio server with node status, disk usage and every module command your hosts advertise, except streaming ones. Remote shell access is off unless you pass <code>--allow-run</code>. 0.2.0 adds <code>--read-only</code> and per-plugin filters. An agent that can call your hosts has your access, so read the <a href={`${base}security/`}>trust model</a> first.</p>
+    <p>Yes. <code>hx mcp</code> is a local MCP stdio server with node status, disk usage and every module command your hosts advertise, except streaming ones. Remote shell access is off unless you pass <code>--allow-run</code>. <code>--read-only</code> and per-plugin filters narrow what it serves. An agent that can call your hosts has your access, so read the <a href={`${base}security/`}>trust model</a> first.</p>
 
     <h2>Is there a web UI?</h2>
     <p>No, hx is a command line.</p>
@@ -48,7 +45,7 @@ import { released } from '../data/release';
     <p>The client ships for Linux x64, Linux arm64 and macOS arm64. Hosting runs on Linux only.</p>
 
     <h2>Does it update itself?</h2>
-    <p>v0.1.0 doesn’t: re-run the installer. From 0.2.0, <code>hx update</code> verifies and installs signed releases, and can do so automatically if you opt in. See <a href={`${base}docs/updates/`}>updates</a>.</p>
+    <p>Yes: <code>hx update</code> verifies and installs signed releases, and can do so automatically if you opt in. See <a href={`${base}docs/updates/`}>updates</a>.</p>
 
     <h2>Is there support?</h2>
     <p>Issues are welcome, with no response SLA. Pull requests are preferred over feature requests.</p>

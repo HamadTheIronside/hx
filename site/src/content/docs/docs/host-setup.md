@@ -12,14 +12,14 @@ description: How an hx host runs, what it serves and how to check it.
 
 | How you start it | Serves |
 | --- | --- |
-| `hx host` | The read-only preset: `disk` in v0.1.0. 0.2.0 (not released yet) adds `specs`, `gpu`, `health` and `logs`, and reads a [default config file](/hx/docs/configuration/#where-the-host-config-lives) if there is one. |
+| `hx host` | The [read-only plugins](/hx/plugins/), or a [default config file](/hx/docs/configuration/#where-the-host-config-lives) if there is one. |
 | `hx host --config host.json` | Only the plugins and modules the file names. |
 
 ```json
 {"plugins": ["disk"], "modules": ["./rootfs.ts"]}
 ```
 
-`plugins` takes [official plugin](/hx/plugins/) names. `modules` takes local files, absolute or relative to the config. In v0.1.0 these are the only two keys, and at least one is needed. 0.2.0 adds `schemaVersion`, `settings` and `allowedLogins`: see [Configuration](/hx/docs/configuration/) and [Writing a module](/hx/docs/writing-a-module/).
+`plugins` takes [official plugin](/hx/plugins/) names. `modules` takes local files, absolute or relative to the config. `schemaVersion`, `settings` and `allowedLogins` are in [Configuration](/hx/docs/configuration/).
 
 ## Check, then run
 
@@ -49,12 +49,12 @@ It logs a line for each request: method, path, status, duration and peer address
 
 ## Run at boot
 
-### With `hx host install` (0.2.0, not released yet)
+### With `hx host install`
 
 On a systemd Linux, install the binary where root and the service can read it, then:
 
 ```sh
-sudo install -m 755 packages/cli/dist/hx /usr/local/bin/hx
+sudo install -m 755 ~/.local/bin/hx /usr/local/bin/hx
 sudo hx host install --dry-run       # print the unit and the commands
 sudo hx host install                 # or: --config /etc/hx/host.json
 hx host status                       # exit 0 when enabled and active
@@ -70,7 +70,7 @@ sudo hx host uninstall [--purge]
 
 Restart it after changing the config: `sudo systemctl restart hx-host`.
 
-### By hand (v0.1.0)
+### By hand
 
 ```ini
 [Unit]

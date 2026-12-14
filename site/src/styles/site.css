@@ -76,8 +76,7 @@ h3 { margin: 0 0 .4rem; font-size: 1.2rem; }
   display: inline-block; padding: .1rem .6rem; border: 1px solid; border-radius: 99px;
   font: .72rem/1.6 var(--mono); white-space: nowrap;
 }
-.chip.released { color: var(--green); }
-.chip.unreleased, .chip.draft { color: #d29922; }
+.chip.draft { color: #d29922; }
 
 .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; margin: 1.75rem 0 0; padding: 0; list-style: none; }
 .card {

@@ -11,7 +11,7 @@ A node is a machine on your tailnet. A node running an hx host serves modules, a
 
 The host core does discovery, dispatch, the identity check and running the server. Anything that touches the machine is loaded on top of it:
 
-- A **plugin** is an official module compiled into hx. The host config names the ones to serve. v0.1.0 has `disk`; 0.2.0, not released yet, has [thirteen](/hx/docs/plugin-reference/).
+- A **plugin** is an official module compiled into hx. The host config names the ones to serve; see the [plugin reference](/hx/docs/plugin-reference/).
 - A **module** is your own TypeScript file, loaded from a local path.
 
 A host with no config serves the read-only plugins. See the [plugin catalog](/hx/plugins/).
@@ -22,7 +22,7 @@ A host describes itself at `/.well-known/hx` and publishes its commands as an Op
 
 ## Identity and trust
 
-The host asks the local Tailscale daemon who owns each connection. It accepts the user the node is signed in as, and refuses other users and tagged devices unless the host config admits them with [`allowedLogins`](/hx/docs/configuration/#allowedlogins) (0.2.0). Clients send no credentials. It also refuses requests that only a browser would send, so a web page you visit can't call your hosts.
+The host asks the local Tailscale daemon who owns each connection. It accepts the user the node is signed in as, and refuses other users and tagged devices unless the host config admits them with [`allowedLogins`](/hx/docs/configuration/#allowedlogins). Clients send no credentials. It also refuses requests that only a browser would send, so a web page you visit can't call your hosts.
 
 Anyone who can run programs on one of your signed-in devices can call your hosts. Treat that access as privileged.
 

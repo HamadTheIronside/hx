@@ -6,7 +6,7 @@ Report suspected vulnerabilities privately through **Security → Report a vulne
 
 ## Supported versions
 
-hx is pre-1.0. [v0.1.0](https://github.com/HamadTheIronside/hx/releases/tag/v0.1.0) is the only release. `main` carries 0.2.0, which is **not released yet**; reports against it are welcome too. There is no response SLA.
+hx is pre-1.0. The [latest release](https://github.com/HamadTheIronside/hx/releases/latest) and `main` are supported. There is no response SLA.
 
 ## Trust model
 
@@ -14,14 +14,14 @@ hx trusts Tailscale to identify the calling node. It sends no credentials with c
 
 The [security page](https://hamadtheironside.github.io/hx/security/) lists each refusal.
 
-## Added in 0.2.0 (not released yet)
+## Access, plugins and updates
 
 - **`allowedLogins`** in the host config admits other logins or tagged nodes, each with a `read` or `write` ceiling. Without it, only the node's own user gets in. A `read` caller can call every read-only command the host serves, including reading allowed journals and `specs collect --reveal` (serial numbers and MAC addresses).
 - **Plugins that change a machine** (`power`, `wake`, `gap`, `svc`, `docker`, `jobs`) are off until named. `svc` changes only units you list, `docker` only containers you list, `jobs` runs only timers you list; `wake` reaches only targets you list. `docker` and `jobs` reads are unrestricted once enabled: anyone with `read` access sees every container, its redacted logs and every timer.
 - **`logs`** reads no unit until you list it. Redaction of credentials is pattern matching and can miss secrets, so list only units whose journal you would let every admitted caller read.
 - **`secrets`** is off, has no defaults and never returns a value. Every call is re-checked against a fresh Tailscale whois, accepts only the node's own user (whatever `allowedLogins` says), and is audited. Anything running on your own signed-in devices can still set or remove secrets on that host.
 - **`audit`** reads the host's audit log (secret calls and refusals). Like `secrets`, it accepts only the node's own user with a fresh whois, is never sent to `@all` and is off until enabled.
-- **Signed updates.** `hx update` installs only releases signed by keys embedded in the build. The keys exist and are embedded; the channel (on this repository's GitHub Releases) publishes its first manifest with v0.2.0. A single release key signs both the manifest and the attestation, so that key alone could ship a build: it is kept offline, never in CI. There is no unsigned fallback. See [the update channel](docs/update-channel.md).
+- **Signed updates.** `hx update` installs only releases signed by keys embedded in the build. The channel is this repository's GitHub Releases. A single release key signs both the manifest and the attestation, so that key alone could ship a build: it is kept offline, never in CI. There is no unsigned fallback. See [the update channel](docs/update-channel.md).
 
 ## Verifying a release
 

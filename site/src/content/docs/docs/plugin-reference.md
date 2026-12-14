@@ -1,34 +1,36 @@
 ---
 title: Plugin reference
-description: Every official plugin with its commands, risk, settings, changelog and release status.
+description: Every official plugin with its commands, risk, settings and changelog.
 ---
 
-Official plugins are compiled into hx. Only `disk` is in a release (v0.1.0). The rest are **0.2.0, which is not released yet**: [build from source](/hx/install/#from-source) to use them.
+Official plugins are compiled into hx. This table is generated from the catalog of this version.
 
-| Plugin | Risk | Status | On with no config | Changelog |
-| --- | --- | --- | --- | --- |
-| [`disk`](#disk) | read-only | v0.1.0 | yes | [disk](https://github.com/HamadTheIronside/hx/blob/main/packages/cli/modules/disk/CHANGELOG.md) |
-| [`specs`](#specs) | read-only | 0.2.0 | yes | [specs](https://github.com/HamadTheIronside/hx/blob/main/packages/cli/modules/specs/CHANGELOG.md) |
-| [`gpu`](#gpu) | read-only | 0.2.0 | yes | [gpu](https://github.com/HamadTheIronside/hx/blob/main/packages/cli/modules/gpu/CHANGELOG.md) |
-| [`health`](#health) | read-only | 0.2.0 | yes | [health](https://github.com/HamadTheIronside/hx/blob/main/packages/cli/modules/health/CHANGELOG.md) |
-| [`logs`](#logs) | read-only | 0.2.0 | yes, no unit allowed | [logs](https://github.com/HamadTheIronside/hx/blob/main/packages/cli/modules/logs/CHANGELOG.md) |
-| [`power`](#power) | mutating | 0.2.0 | no | [power](https://github.com/HamadTheIronside/hx/blob/main/packages/cli/modules/power/CHANGELOG.md) |
-| [`wake`](#wake) | mutating | 0.2.0 | no | [wake](https://github.com/HamadTheIronside/hx/blob/main/packages/cli/modules/wake/CHANGELOG.md) |
-| [`gap`](#gap) | mutating | 0.2.0 | no | [gap](https://github.com/HamadTheIronside/hx/blob/main/packages/cli/modules/gap/CHANGELOG.md) |
-| [`svc`](#svc) | mutating | 0.2.0 | no | [svc](https://github.com/HamadTheIronside/hx/blob/main/packages/cli/modules/svc/CHANGELOG.md) |
-| [`docker`](#docker) | mutating | 0.2.0 | no | [docker](https://github.com/HamadTheIronside/hx/blob/main/packages/cli/modules/docker/CHANGELOG.md) |
-| [`jobs`](#jobs) | mutating | 0.2.0 | no | [jobs](https://github.com/HamadTheIronside/hx/blob/main/packages/cli/modules/jobs/CHANGELOG.md) |
-| [`secrets`](#secrets) | sensitive | 0.2.0 | no | [secrets](https://github.com/HamadTheIronside/hx/blob/main/packages/cli/modules/secrets/CHANGELOG.md) |
-| [`audit`](#audit) | sensitive | 0.2.0 | no | [audit](https://github.com/HamadTheIronside/hx/blob/main/packages/cli/modules/audit/CHANGELOG.md) |
+<!-- generated:plugins reference -->
+| Plugin | Risk | Commands | Enable |
+| --- | --- | --- | --- |
+| [`disk`](#disk) | read-only | `disk usage` | on by default |
+| [`specs`](#specs) | read-only | `specs collect` | on by default |
+| [`gpu`](#gpu) | read-only | `gpu devices` | on by default |
+| [`health`](#health) | read-only | `health check` | on by default |
+| [`logs`](#logs) | read-only | `logs read\|follow` | on by default |
+| [`power`](#power) | mutating | `power plan\|apply` | `hx plugin enable power` |
+| [`wake`](#wake) | mutating | `wake targets\|send` | `hx plugin enable wake` |
+| [`gap`](#gap) | mutating | `gap add\|list\|show\|close` | `hx plugin enable gap` |
+| [`secrets`](#secrets) | sensitive | `secrets list\|check\|expiry\|set\|rm` | host config |
+| [`svc`](#svc) | mutating | `svc list\|status\|start\|stop\|restart` | `hx plugin enable svc` |
+| [`docker`](#docker) | mutating | `docker containers\|topology\|logs\|action` | `hx plugin enable docker` |
+| [`jobs`](#jobs) | mutating | `jobs list\|status\|run` | `hx plugin enable jobs` |
+| [`audit`](#audit) | sensitive | `audit list` | `hx plugin enable audit` |
+<!-- /generated:plugins -->
 
 Enable a plugin on the host it should run on, then restart that host:
 
 ```sh
-hx plugin enable <name>      # 0.2.0; shows what a mutating plugin allows and asks
+hx plugin enable <name>      # shows what a mutating plugin allows and asks
 hx plugin disable <name>
 ```
 
-With v0.1.0, or by hand, add the name to `"plugins"` in the [host config](/hx/docs/configuration/). A plugin's version is the hx build version; each changelog heading is the date of the first build with the change.
+Or add the name to `"plugins"` in the [host config](/hx/docs/configuration/) by hand. A plugin's version is the hx version it ships in.
 
 ## disk
 
@@ -83,7 +85,7 @@ With v0.1.0, or by hand, add the name to `"plugins"` in the [host config](/hx/do
 {"schemaVersion": 2, "plugins": ["svc"], "settings": {"svc": {"units": ["nginx"]}}}
 ```
 
-Short forms (0.2.0): `hx @nas svc restart nginx`, `hx @nas svc list 'nginx*'`, and for journals `hx @nas logs nginx -f -n 200 --since 1h`. They expand to the commands above; the host still validates every flag and a change still asks first.
+Short forms: `hx @nas svc restart nginx`, `hx @nas svc list 'nginx*'`, and for journals `hx @nas logs nginx -f -n 200 --since 1h`. They expand to the commands above; the host still validates every flag and a change still asks first.
 
 ## docker
 

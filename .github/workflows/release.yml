@@ -58,6 +58,8 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
       - run: bun run test
+      - name: Check the plugin tables against the catalog
+        run: bun packages/cli/scripts/plugin-catalog.ts --check .
       - name: Build binaries, SDK tarball and checksums
         env:
           HX_VERSION: ${{ github.ref_name }}
@@ -85,8 +87,8 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           gh release create "$TAG" dist/release/* --repo "$GITHUB_REPOSITORY" --title "hx $TAG" --notes-file "docs/releases/$TAG.md" --verify-tag
-          # The site reads the newest release from GitHub: rebuild it.
-          gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main
+          # Build and deploy the site from the same tag.
+          gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main -f tag="$TAG"
 
   channel:
     if: github.event_name == 'workflow_dispatch'

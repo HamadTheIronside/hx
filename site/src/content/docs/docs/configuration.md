@@ -3,16 +3,12 @@ title: Configuration
 description: The host config, schema versions, allowedLogins, plugin settings and the client config.
 ---
 
-:::caution[Versions]
-[v0.1.0](https://github.com/HamadTheIronside/hx/releases/tag/v0.1.0), the only release, reads just `plugins` and `modules`, and only with `--config`. Everything else on this page is **0.2.0, which is not released yet**: [build from source](/hx/install/#from-source) to use it.
-:::
-
 ## Where the host config lives
 
 | Started as | File read without `--config` | |
 | --- | --- | --- |
-| root, or the `hx-host` service | `/etc/hx/host.json` | 0.2.0 |
-| any other user | `~/.config/hx/host.json` (`XDG_CONFIG_HOME` applies) | 0.2.0 |
+| root, or the `hx-host` service | `/etc/hx/host.json` |
+| any other user | `~/.config/hx/host.json` (`XDG_CONFIG_HOME` applies) |
 
 With `--config <file>`, that file is read. With no file at all, the host serves the read-only preset. `hx plugin enable` and `disable` edit the file for the user who runs them.
 
@@ -47,10 +43,9 @@ hx host --config ./host.json --check-config
 
 ## Schema versions
 
-- A file without `schemaVersion` is schema 1, the v0.1.0 format. It keeps loading unchanged in 0.2.0: it is upgraded in memory and never rewritten.
+- A file without `schemaVersion` is schema 1, the original format. It keeps loading unchanged: it is upgraded in memory and never rewritten.
 - New keys such as `allowedLogins` need `"schemaVersion": 2`.
 - A file with a schema newer than the build understands is refused, so an access rule is never silently dropped.
-- v0.1.0 refuses `schemaVersion`, `settings` and `allowedLogins`.
 
 ## allowedLogins
 
@@ -94,7 +89,7 @@ By default a host accepts only devices signed in as its own user. `allowedLogins
 {"login": "me", "logins": {"nas": "admin"}, "update": {"auto": false}}
 ```
 
-`login` and `logins` set the SSH user for `ssh`, `run`, `cp` and `sync`. `update` is 0.2.0 only: see [Updates](/hx/docs/updates/). An unknown key is an error.
+`login` and `logins` set the SSH user for `ssh`, `run`, `cp` and `sync`. `update` configures [Updates](/hx/docs/updates/). An unknown key is an error.
 
 ## Environment variables
 
@@ -102,6 +97,6 @@ By default a host accepts only devices signed in as its own user. `allowedLogins
 | --- | --- |
 | `HX_PORT` | Host port, default 7710. Set it on the host and the client. |
 | `HX_CONFIG` | Client config file. |
-| `HX_UPDATE_URL` | Overrides the update channel base URL (0.2.0). Release builds have this repository's GitHub Releases built in (see `hx update --status`); builds from source have none. |
-| `HX_NO_UPDATE_CHECK` | `1` stops background update runs (0.2.0). |
+| `HX_UPDATE_URL` | Overrides the update channel base URL (`hx update --status` shows the current one). |
+| `HX_NO_UPDATE_CHECK` | `1` stops background update runs. |
 | `HX_VERSION`, `HX_INSTALL_DIR` | Read by the installer. |

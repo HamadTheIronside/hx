@@ -1,13 +1,14 @@
 ---
 import Page from '../layouts/Page.astro';
 import { base, repo } from '../data/nav';
+import { ref } from '../data/release';
 ---
 
 <Page title="hx security and trust model" description="How an hx host decides who may call it, what it refuses, and what it does not protect against.">
   <section class="wrap intro">
     <h1>Security</h1>
     <p class="lede">Tailscale supplies identity. An hx host accepts the user its node is signed in as, and refuses everyone else.</p>
-    <p class="notice">This describes how the host and client behave. Their source is in the <a href={`${repo}/tree/main/packages/cli`}>repository</a>, so you can check it. It describes v0.1.0 unless a line says 0.2.0, which is <strong>not released yet</strong>.</p>
+    <p class="notice">This describes how the host and client behave. Their source is in the <a href={`${repo}/tree/${ref}/packages/cli`}>repository</a>, so you can check it.</p>
   </section>
 
   <section class="wrap prose">
@@ -18,17 +19,17 @@ import { base, repo } from '../data/nav';
         <thead><tr><th>Caller or condition</th><th>Result</th></tr></thead>
         <tbody>
           <tr><td>Device signed in as the node’s own user</td><td>Accepted</td></tr>
-          <tr><td>Another user</td><td><code>403</code>, unless <code>allowedLogins</code> names them (0.2.0)</td></tr>
-          <tr><td>Tagged device</td><td><code>403</code>, unless <code>allowedLogins</code> names its tag (0.2.0)</td></tr>
+          <tr><td>Another user</td><td><code>403</code>, unless <code>allowedLogins</code> names them</td></tr>
+          <tr><td>Tagged device</td><td><code>403</code>, unless <code>allowedLogins</code> names its tag</td></tr>
           <tr><td>Address that is not a tailnet peer</td><td><code>403</code></td></tr>
-          <tr><td>Host node with no owner, such as a tagged node</td><td><code>403</code> for everyone; 0.2.0 admits only <code>allowedLogins</code></td></tr>
+          <tr><td>Host node with no owner, such as a tagged node</td><td><code>403</code> for everyone except <code>allowedLogins</code></td></tr>
           <tr><td>Tailscale daemon unavailable or signed out</td><td><code>503</code></td></tr>
         </tbody>
       </table>
     </div>
     <p>An accepted address is reused for up to 10 seconds before the host asks again.</p>
 
-    <h2>Admitting others (0.2.0)</h2>
+    <h2>Admitting others</h2>
     <p><a href={`${base}docs/configuration/#allowedlogins`}><code>allowedLogins</code></a> in the host config admits more logins or tags, each with a ceiling. <code>read</code> reaches only read-only commands, but all of them: allowed journals and <code>specs collect --reveal</code> included. <code>write</code> reaches everything except secrets, which stay with the node’s own user.</p>
 
     <h2>Browsers</h2>
@@ -61,7 +62,7 @@ import { base, repo } from '../data/nav';
       <li><code>hx mcp</code> gives an agent your access to module commands. A write needs <code>confirm: true</code>, which the agent can set itself. The remote shell tool exists only with <code>--allow-run</code>.</li>
     </ul>
 
-    <h2>Guarded plugins (0.2.0)</h2>
+    <h2>Guarded plugins</h2>
     <ul>
       <li>Plugins that change a machine are off until named. <code>svc</code>, <code>docker</code>, <code>jobs</code> and <code>wake</code> act only on the units, containers, timers and machines you list. Their reads are not limited: once enabled, any admitted caller can list every container, its redacted logs and every timer.</li>
       <li><code>logs</code> reads no unit until you list it. Its redaction is pattern matching and can miss a secret.</li>
@@ -70,8 +71,8 @@ import { base, repo } from '../data/nav';
       <li><code>hx mcp --read-only</code> serves no write tool; <code>--plugin</code> and <code>--exclude-plugin</code> narrow what it serves.</li>
     </ul>
 
-    <h2>Updates (0.2.0)</h2>
-    <p><code>hx update</code> installs only signed, attested releases, verified against keys built into hx; there is no unsigned fallback. The keys exist and the channel lives on this project’s GitHub Releases; its first manifest is published with 0.2.0. One offline release key signs both the manifest and the attestation, so that key alone could ship a build. It is never given to CI. See <a href={`${base}docs/updates/`}>updates</a>. For v0.1.0, check downloads against <code>checksums.txt</code> and <code>gh attestation verify</code>.</p>
+    <h2>Updates</h2>
+    <p><code>hx update</code> installs only signed, attested releases, verified against keys built into hx; there is no unsigned fallback. The channel lives on this project’s GitHub Releases. One offline release key signs both the manifest and the attestation, so that key alone could ship a build. It is never given to CI. See <a href={`${base}docs/updates/`}>updates</a>. Downloads can be checked against <code>checksums.txt</code> and with <code>gh attestation verify</code>.</p>
 
     <h2>What hx does not protect against</h2>
     <ul>
@@ -91,6 +92,6 @@ import { base, repo } from '../data/nav';
     <p>See <a href={`${base}docs/writing-a-module/`}>writing a module</a>.</p>
 
     <h2>Reporting a vulnerability</h2>
-    <p>Report it privately as <a href={`${repo}/blob/main/SECURITY.md`}>SECURITY.md</a> describes. Leave credentials and private fleet details out.</p>
+    <p>Report it privately as <a href={`${repo}/blob/${ref}/SECURITY.md`}>SECURITY.md</a> describes. Leave credentials and private fleet details out.</p>
   </section>
 </Page>

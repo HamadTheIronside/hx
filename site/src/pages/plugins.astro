@@ -1,15 +1,14 @@
 ---
 import Page from '../layouts/Page.astro';
 import { base, repo } from '../data/nav';
-import { changelog, plugins, statusText } from '../data/plugins';
-import { released } from '../data/release';
+import { changelogUrl, plugins } from '../data/plugins';
+import { ref } from '../data/release';
 ---
 
-<Page title="hx plugins" description="The official plugin catalog for hx: what each plugin does, how risky it is and whether it exists yet.">
+<Page title="hx plugins" description="The official plugin catalog for hx: what each plugin does, how risky it is and how to turn it on.">
   <section class="wrap intro">
     <h1>Plugins</h1>
     <p class="lede">Official plugins are first-party modules compiled into hx. A host serves the ones <strong>its config names</strong>. Without a config, it serves the read-only ones.</p>
-    <p class="notice">All thirteen are on <code>main</code>. Only <code>disk</code> is in a release (v{released}). The other twelve are on <code>main</code> and <strong>not released yet</strong>: to try them, <a href={`${base}install/#from-source`}>build from source</a>.</p>
   </section>
 
   <section class="wrap tight" aria-label="Plugin catalog">
@@ -18,18 +17,16 @@ import { released } from '../data/release';
         <li class="card">
           <div class="chips">
             <span class:list={['chip', `risk-${p.risk}`]}>{p.risk}</span>
-            <span class:list={['chip', p.status]}>{statusText[p.status]}</span>
           </div>
           <h2>{p.name}</h2>
-          <p>{p.description}</p>
-          {p.guard && <p class="guard">{p.guard}</p>}
+          <p>{p.summary}</p>
           <dl>
             <dt>Commands</dt>
-            <dd><code>{p.commands}</code></dd>
+            <dd><code>{p.name} {p.commands.join(' · ')}</code></dd>
             <dt>Enable</dt>
-            <dd>{p.enable.startsWith('hx ') ? <code>{p.enable}</code> : p.enable}</dd>
-            <dt>Version</dt>
-            <dd>Follows the hx build. <a href={changelog(p.name)}>Changelog</a>, latest {p.changed}.</dd>
+            <dd>{p.enable.startsWith('hx ') ? <code>{p.enable}</code> : p.enable === 'host config' ? <a href={`${base}docs/plugin-reference/#${p.name}`}>by hand, in the host config</a> : p.enable}</dd>
+            <dt>Changes</dt>
+            <dd><a href={changelogUrl(p)}>Changelog</a></dd>
           </dl>
         </li>
       ))}
@@ -51,22 +48,17 @@ import { released } from '../data/release';
     <p>Name plugins in the host config, next to your own <a href={`${base}docs/writing-a-module/`}>modules</a>:</p>
     <pre><code>{'{"plugins": ["disk"], "modules": ["./rootfs.ts"]}'}</code></pre>
     <ul>
-      <li><code>hx host</code> with no config serves the read-only preset: <code>disk</code> in v0.1.0; <code>disk</code>, <code>specs</code>, <code>gpu</code>, <code>health</code> and <code>logs</code> in 0.2.0.</li>
+      <li><code>hx host</code> with no config serves the read-only plugins: {plugins.filter((p) => p.defaultOn).map((p, i, all) => <><code>{p.name}</code>{i < all.length - 2 ? ', ' : i === all.length - 2 ? ' and ' : ''}</>)}.</li>
       <li>With a config, only the plugins it names run. A config that lists just <code>modules</code> turns every plugin off.</li>
       <li>Plugins that change a machine or handle secrets are never on unless named.</li>
       <li><code>plugins</code> holds names only, so editing that list can’t load new code. An unknown name fails the config check and lists the catalog.</li>
       <li>Calling a plugin that a host hasn’t enabled returns <code>404</code>, and the client says how to enable it.</li>
-      <li>In 0.2.0, <code>hx plugin enable</code> and <code>disable</code> edit this device’s host config. Nothing restarts by itself.</li>
+      <li><code>hx plugin enable</code> and <code>disable</code> edit this device’s host config. Nothing restarts by itself.</li>
     </ul>
-    <p>Settings and flags for each plugin are in the <a href={`${base}docs/plugin-reference/`}>plugin reference</a>. Ready host configs are in the <a href={`${repo}/tree/main/packages/cli/examples`}>examples gallery</a>.</p>
+    <p>Settings and flags for each plugin are in the <a href={`${base}docs/plugin-reference/`}>plugin reference</a>. Ready host configs are in the <a href={`${repo}/tree/${ref}/packages/cli/examples`}>examples gallery</a>.</p>
 
     <h2>Versions</h2>
-    <p>Each plugin keeps its own changelog. Today its version is the hx build version: <code>0.1.0</code> for the release, <code>2026.12.14-abc1234</code> for a build from source. A host advertises its whole catalog, so you can compare nodes:</p>
-    <pre><code>{`$ hx @all plugin list
-NODE  PLUGIN  VERSION             STATE     RISK
-@nas  disk    2026.12.14-abc1234  enabled   read-only
-@nas  svc     2026.12.14-abc1234  disabled  mutating
-…`}</code></pre>
+    <p>A plugin’s version is the hx version it ships in, and each keeps its own changelog. A host advertises its whole catalog, so you can compare nodes with <code>hx @all plugin list</code>.</p>
 
     <h2>Not a sandbox</h2>
     <p>Like any module, a plugin runs inside the host with the host’s privileges. Enabling one adds its commands for everyone who can reach that node. Read the <a href={`${base}security/`}>trust model</a> first.</p>

@@ -1,8 +1,6 @@
-# hx update channel (0.2.0)
+# hx update channel
 
-> **Status: ready, not live.** The signing keys exist and their public halves are embedded in every build of `main` ([`trust-root.json`](../packages/cli/src/update-channel/trust-root.json)). Release builds compile in the channel URL, derived from the trust root (below). No channel manifest is published yet: the first one, sequence 1, is published after the first tag that carries these keys. Until then `hx update` answers that the channel has no stable release. v0.1.0 has no `hx update` command; install 0.2.0 by hand once, and it updates itself from then on.
-
-The public hx build is designed to update itself from a **signed channel**: `hx update` installs the newest release only after verifying the keyring chain, the release manifest signature, the build attestation and the artifact digest. It checks the staged build before the swap, checks the installed build after the swap, and restores the previous build automatically when either check fails. Automatic updates are opt-in.
+The public hx build updates itself from a **signed channel**: `hx update` installs the newest release only after verifying the keyring chain, the release manifest signature, the build attestation and the artifact digest. It checks the staged build before the swap, checks the installed build after the swap, and restores the previous build automatically when either check fails. Automatic updates are opt-in.
 
 Code: [`packages/cli/src/update-channel/`](../packages/cli/src/update-channel), signing tool [`packages/cli/scripts/release-sign.ts`](../packages/cli/scripts/release-sign.ts), tests [`packages/cli/test/update-channel.test.ts`](../packages/cli/test/update-channel.test.ts).
 

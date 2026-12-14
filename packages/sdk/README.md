@@ -6,17 +6,15 @@ Dependency-free TypeScript package for writing hx host modules. Licensed under [
 
 A host supplies the SDK to the modules it loads, so a module needs no install to run. For types and tests in your own project:
 
-| Source | Status |
-| --- | --- |
-| npm (`@hx-exec/sdk`) | **Not published yet.** It carries no version of its own: each hx release tag publishes it at that tag's version, including the 0.2.0 additions below. |
-| Release tarball | [v0.1.0](https://github.com/HamadTheIronside/hx/releases/tag/v0.1.0) carries `hx-sdk-0.1.0.tgz`, under the old name `@hx/sdk`. |
-| This directory | The current source, including the 0.2.0 additions below. |
+```sh
+npm install --save-dev @hx-exec/sdk
+```
 
-The package was named `@hx/sdk`. The v0.1.0 host supplies only `@hx/sdk`, so import that with v0.1.0. 0.2.0 builds supply `@hx-exec/sdk` and still accept `@hx/sdk`.
+The package has no version of its own: each hx release publishes it to npm at the release's version, and attaches the same tarball to the [GitHub release](https://github.com/HamadTheIronside/hx/releases/latest). Hosts still accept imports of the old name `@hx/sdk`.
 
 ## Publishing
 
-The [publish workflow](../../.github/workflows/publish-sdk.yml) publishes this package with npm [trusted publishing](https://docs.npmjs.com/trusted-publishers) (GitHub OIDC): no npm token is stored, only the publish job can request the identity, and it installs no dependencies. It runs on a `v*` tag or by hand, adds provenance and skips a version already on npm. It has not published anything yet.
+The [publish workflow](../../.github/workflows/publish-sdk.yml) publishes this package with npm [trusted publishing](https://docs.npmjs.com/trusted-publishers) (GitHub OIDC): no npm token is stored, only the publish job can request the identity, and it installs no dependencies. It runs on a `v*` tag or by hand, adds provenance and skips a version already on npm.
 
 ## A module
 
@@ -35,7 +33,7 @@ Export them as `procedures` from a file and list it under `modules` in a host co
 
 `Procedure` describes a route and its handler. `ProcedureContext` supplies the request, URL, node, peer and count of other active writes via `otherWrites()`. `HxExtension` describes operation metadata and `Schema` holds plain JSON Schema.
 
-## Errors for the caller (0.2.0)
+## Errors for the caller
 
 An ordinary thrown error makes the host answer `500` and log it. To tell the caller what went wrong, throw `ProcedureError` or call `fail` with a status from 400 to 599 and an optional hint:
 
@@ -48,7 +46,7 @@ if (!online) throw new ProcedureError(503, "Sensor offline", { hint: "check the 
 
 The message and hint reach the caller verbatim, so keep secrets and internal paths out of them. `isProcedureError(e)` also recognises an error from another copy of this package.
 
-## Secret access and audit (0.2.0)
+## Secret access and audit
 
 A procedure that handles secrets sets `hx.access: "secret"`. The host then re-checks the caller on every call with a fresh Tailscale whois, refuses tagged nodes and any login but the node's owner, and passes that login as `ctx.caller`. Clients never send such a call to several hosts, and `hx mcp` leaves its writes out unless started with `--allow-secrets-writes`. Mark a request field that carries a secret with `writeOnly: true`: the CLI reads it from a hidden prompt or stdin, never from a flag.
 

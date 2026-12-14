@@ -2,22 +2,21 @@
 import Page from '../layouts/Page.astro';
 import { base, repo } from '../data/nav';
 const curl = 'curl -fsSL https://github.com/HamadTheIronside/hx/releases/latest/download/install.sh | sh';
-import { released } from '../data/release';
+import { ref } from '../data/release';
 ---
 
 <Page title="Install hx" description="Install the hx binary for Linux or macOS with a checksum-verified, per-user installer.">
   <section class="wrap intro">
     <h1>Install</h1>
     <p class="lede">One binary is both the client and the host. Install it on every machine you want to reach or serve.</p>
-    <p class="notice">The installer gives you <strong>v{released}, the newest release</strong>. What is on <code>main</code> is not released yet; <a href="#from-source">build it from source</a> to try it.</p>
   </section>
 
   <section class="wrap prose">
     <h2>With the installer</h2>
     <pre><code>{curl}</code></pre>
-    <p>The <a href={`${repo}/blob/main/install.sh`}>installer</a> picks the binary for your machine, checks it against the release’s <code>checksums.txt</code> and puts it in <code>~/.local/bin</code>. It never uses sudo, and installs nothing if the checksum does not match.</p>
+    <p>The <a href={`${repo}/blob/${ref}/install.sh`}>installer</a> picks the binary for your machine, checks it against the release’s <code>checksums.txt</code> and puts it in <code>~/.local/bin</code>. It never uses sudo, and installs nothing if the checksum does not match.</p>
     <ul>
-      <li><code>HX_VERSION={released}</code> installs that release instead of the latest.</li>
+      <li><code>HX_VERSION=X.Y.Z</code> installs that release instead of the latest.</li>
       <li><code>HX_INSTALL_DIR=~/bin</code> installs somewhere else.</li>
     </ul>
 
@@ -36,7 +35,7 @@ install -m 755 hx-linux-x64 ~/.local/bin/hx</code></pre>
           <tr><td><code>hx-linux-x64</code></td><td>Linux x64: client and host</td></tr>
           <tr><td><code>hx-linux-arm64</code></td><td>Linux arm64: client and host</td></tr>
           <tr><td><code>hx-darwin-arm64</code></td><td>macOS on Apple silicon: client. Hosting is built for Linux.</td></tr>
-          <tr><td><code>hx-sdk-0.1.0.tgz</code></td><td>The package for writing modules, named <code>@hx/sdk</code> in v0.1.0. It is now <a href={`${base}docs/sdk-reference/`}><code>@hx-exec/sdk</code></a> and is not on npm yet.</td></tr>
+          <tr><td><code>hx-exec-sdk-*.tgz</code></td><td><a href={`${base}docs/sdk-reference/`}><code>@hx-exec/sdk</code></a>, the package for writing modules, also on npm.</td></tr>
         </tbody>
       </table>
     </div>
@@ -54,18 +53,17 @@ install -m 755 hx-linux-x64 ~/.local/bin/hx</code></pre>
       </table>
     </div>
 
-    <h2 id="from-source">Build from source (0.2.0)</h2>
+    <h2 id="from-source">Build from source</h2>
     <p>With <a href="https://bun.sh">Bun</a> 1.4.4:</p>
-    <pre><code>{`git clone https://github.com/HamadTheIronside/hx && cd hx
+    <pre><code>{`git clone --branch ${ref} https://github.com/HamadTheIronside/hx && cd hx
 bun install --frozen-lockfile && bun run build
 install -m 755 packages/cli/dist/hx ~/.local/bin/hx`}</code></pre>
-    <p>Such a build reports a version like <code>2026.12.14-abc1234</code>. It is untagged and unsigned, can change under you, and has no update channel built in, so <code>hx update</code> needs <code>HX_UPDATE_URL</code> set.</p>
 
     <h2>Updating</h2>
-    <p>Re-run the installer to move to a newer release. From 0.2.0, <code>hx update</code> installs signed releases instead: the keys are built in, and the channel opens with the 0.2.0 release. Install 0.2.0 once by hand; it updates itself after that. See <a href={`${base}docs/updates/`}>updates</a>.</p>
+    <p><code>hx update</code> verifies and installs the newest signed release. See <a href={`${base}docs/updates/`}>updates</a>.</p>
 
     <h2>Next</h2>
-    <p>Run <code>hx host</code> on a Linux machine and <code>hx nodes</code> on another. The <a href={`${base}docs/quickstart/`}>quickstart</a> walks through it, <a href={`${base}docs/host-setup/`}>host setup</a> covers running the host at boot, and the <a href={`${repo}/tree/main/packages/cli/examples`}>examples gallery</a> has ready configs for 0.2.0.</p>
-    <p>hx is pre-1.0: the module API may change. Maintainers: see <a href={`${repo}/blob/main/docs/releasing.md`}>releasing</a>.</p>
+    <p>Run <code>hx host</code> on a Linux machine and <code>hx nodes</code> on another. The <a href={`${base}docs/quickstart/`}>quickstart</a> walks through it, <a href={`${base}docs/host-setup/`}>host setup</a> covers running the host at boot, and the <a href={`${repo}/tree/${ref}/packages/cli/examples`}>examples gallery</a> has ready configs.</p>
+    <p>hx is pre-1.0: the module API may change. Maintainers: see <a href={`${repo}/blob/${ref}/docs/releasing.md`}>releasing</a>.</p>
   </section>
 </Page>

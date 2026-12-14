@@ -3,91 +3,82 @@ import Page from '../layouts/Page.astro';
 import NodeGraph from '../components/NodeGraph.astro';
 import Terminal from '../components/Terminal.astro';
 import { base, repo } from '../data/nav';
+import { plugins } from '../data/plugins';
+import { ref, version } from '../data/release';
 
 const tagline = 'one command line for every node on your tailnet';
 const description = 'Each machine runs a small host that advertises typed commands, and one CLI discovers and calls them over Tailscale.';
 
-const chips = statusLabel;
+const readOnly = plugins.filter((p) => p.defaultOn).length;
 
-const features: { title: string; status: keyof typeof chips; body: string; code: string; wide?: boolean }[] = [
+const features: { title: string; body: string; code: string; wide?: boolean }[] = [
   {
     title: 'Discovery',
-    status: 'released',
     body: 'A host publishes its commands as an OpenAPI document. The client reads it, so a new command shows up without rebuilding the client. Output is readable by default, JSON with --json.',
     code: 'GET /.well-known/hx',
     wide: true,
   },
   {
-    title: 'Plugins',
-    status: 'released',
-    body: 'Official capabilities compiled into hx. A host serves the ones its config names, or the read-only ones without a config. v0.1.0 ships disk.',
-    code: '"plugins": ["disk"]',
-  },
-  {
-    title: 'SDK modules',
-    status: 'released',
-    body: 'Write a command in TypeScript and load it from a local file. No registry and no download step. The SDK is not on npm yet.',
-    code: 'defineModule("rootfs", […])',
-  },
-  {
-    title: 'Twelve more plugins',
-    status: 'unreleased',
-    body: 'Hardware, GPU and health reads; journals, services, containers and timers limited to what you list; power, Wake-on-LAN, gap notes, write-only secrets and the audit log. Short forms such as hx @nas logs nginx -f, one fleet verdict from hx health, and hardware changes from specs --diff.',
+    title: `${plugins.length} official plugins`,
+    body: `Compiled into hx. A host serves the ones its config names, or the ${readOnly} read-only ones without a config. Services, containers, timers, journals and power stay off until you name them, and act only on what you list.`,
     code: 'hx plugin enable svc',
     wide: true,
   },
   {
+    title: 'SDK modules',
+    body: 'Write a command in TypeScript with @hx-exec/sdk and load it from a local file. No registry and no download step.',
+    code: 'defineModule("rootfs", […])',
+  },
+  {
     title: 'Run at boot, admit others',
-    status: 'unreleased',
     body: 'hx host install adds a systemd service. allowedLogins admits another login or tag with a read or write ceiling.',
     code: 'hx host install',
   },
   {
     title: 'Signed updates',
-    status: 'unreleased',
-    body: `Verify, swap, health-check and roll back, from signed releases on GitHub. The keys are built in; the channel opens with the next release.`,
+    body: 'Verify, swap, health-check and roll back, from signed releases on GitHub. Automatic updates are opt-in.',
     code: 'hx update',
   },
   {
+    title: 'Fleet at a glance',
+    body: 'One verdict for every node with an exit code scripts can use, hardware changes since you last looked, and short forms for the commands you type most.',
+    code: 'hx health',
+  },
+  {
     title: 'Identity-gated',
-    status: 'released',
     body: 'Tailscale supplies identity. A host accepts devices signed in as the node’s own user, and refuses other users, tagged nodes and browser cross-origin requests.',
     code: '403 for anyone else',
   },
   {
     title: 'Careful writes',
-    status: 'released',
     body: 'The client asks before a command changes state, sends it once, and reports a lost response as uncertain instead of retrying.',
     code: '--yes',
   },
   {
     title: 'Shell and files',
-    status: 'released',
     body: 'Set up a device, open a session, run a command on every node, and copy or sync files over Tailscale SSH. Never as root unless you ask.',
     code: 'hx @all run -- uptime',
     wide: true,
   },
   {
     title: 'MCP',
-    status: 'released',
-    body: 'Node status and module commands, served to agents over MCP stdio. Remote shell access stays off unless you start it with --allow-run.',
+    body: 'Node status and module commands, served to agents over MCP stdio. Read-only and per-plugin filters; remote shell access stays off unless you start it with --allow-run.',
     code: 'hx mcp',
   },
 ];
-import { released, statusLabel } from '../data/release';
 ---
 
 <Page title={`hx: ${tagline}`} description={description}>
   <section class="wrap hero">
     <div>
-      <p class="pill"><span></span>v{released} · MIT</p>
+      <p class="pill"><span></span>{version === 'dev' ? 'dev' : `v${version}`} · MIT</p>
       <h1>one command line for every node on your <em>tailnet</em></h1>
       <p class="lede">{description}</p>
       <p class="kicker">typed commands · extendable modules · Tailscale</p>
       <div class="actions">
         <a class="button primary" href={`${base}docs/`}>Read the docs</a>
         <a class="button" href={`${base}plugins/`}>Browse plugins</a>
-        <a class="button" href={`${repo}/tree/main/packages/cli/examples`}>Examples</a>
+        <a class="button" href={`${repo}/tree/${ref}/packages/cli/examples`}>Examples</a>
         <a class="button" href={repo}>GitHub</a>
       </div>
     </div>
@@ -96,7 +87,7 @@ import { released, statusLabel } from '../data/release';
 
   <section class="wrap" aria-labelledby="demo">
     <h2 id="demo">Ask the fleet, not your shell history</h2>
-    <p class="sub">The public client against made-up nodes. Each tab says which version has it.</p>
+    <p class="sub">The public client against made-up nodes.</p>
     <Terminal />
   </section>
 
@@ -105,7 +96,6 @@ import { released, statusLabel } from '../data/release';
     <ul class="cards">
       {features.map((f) => (
         <li class:list={['card', { wide: f.wide }]}>
-          <span class:list={['chip', f.status]}>{chips[f.status]}</span>
           <h3>{f.title}</h3>
           <p>{f.body}</p>
           <code>{f.code}</code>
@@ -126,7 +116,7 @@ import { released, statusLabel } from '../data/release';
       <article class="layer">
         <h3>Plugins</h3>
         <p>First-party. Named in the host config.</p>
-        <ul><li>disk</li><li>health (0.2.0)</li><li>svc (0.2.0)</li><li>docker (0.2.0)</li></ul>
+        <ul>{plugins.slice(0, 4).map((p) => <li>{p.name}</li>)}<li>+{plugins.length - 4} more</li></ul>
       </article>
       <article class="layer">
         <h3>Your modules</h3>
@@ -144,7 +134,7 @@ import { released, statusLabel } from '../data/release';
         <pre><code>curl -fsSL https://github.com/HamadTheIronside/hx/releases/latest/download/install.sh | sh</code></pre>
       </div>
       <div>
-        <p>This installs v{released}, the newest release. What is on <code>main</code> is not released yet. See manual download, provenance checks and building from source.</p>
+        <p>Manual download, provenance checks and building from source are on the install page.</p>
         <p><a class="button" href={`${base}install/`}>Install options</a></p>
       </div>
     </div>
