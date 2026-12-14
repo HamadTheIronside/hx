@@ -9,7 +9,7 @@ import { HOST_CONFIG_SCHEMA, migrateHostConfig } from "../src/host/config-schema
 import { loadHostConfig } from "../src/host/config.ts";
 import { createGate, type AllowedLogins } from "../src/host/gate.ts";
 import { hostService, hostUnit, MARKER, parseUnit, serviceOptions, systemdWord, USER_COMMENT, type ServiceIO } from "../src/host/host-service.ts";
-import type { LocalStatus, Whois } from "../src/host/localapi.ts";
+import { callerIdentity, selfIdentity, type LocalApi, type LocalStatus, type Whois } from "../src/host/localapi.ts";
 import { publicHostCommand } from "../src/host/public-host.ts";
 import { UNIT_PATH } from "../src/host/service.ts";
 import type { Deps } from "../src/types.ts";
@@ -48,6 +48,36 @@ function gateWith(peers: Record<string, Whois>, allowedLogins?: AllowedLogins, s
   };
   return { call, seen, whois };
 }
+
+describe("identity port", () => {
+  test("selfIdentity: running and the lowercase owner; a tagged or stopped node has none", () => {
+    expect(selfIdentity(self())).toEqual({ running: true, owner: OWNER });
+    expect(selfIdentity({ ...self(), User: { 1: { LoginName: " Owner@Example.com " } } })).toEqual({ running: true, owner: OWNER });
+    expect(selfIdentity(self(["tag:server"]))).toEqual({ running: true });
+    expect(selfIdentity({ ...self(), BackendState: "NeedsLogin" })).toEqual({ running: false });
+    expect(selfIdentity(undefined)).toEqual({ running: false });
+  });
+
+  test("callerIdentity: lowercase login and tags; a missing node or profile yields nothing to admit", () => {
+    expect(callerIdentity(user(" Friend@Example.com"))).toEqual({ node: true, login: "friend@example.com", tags: [] });
+    expect(callerIdentity(tagged(["tag:CI"], OWNER))).toEqual({ node: true, login: OWNER, tags: ["tag:ci"] });
+    expect(callerIdentity({})).toEqual({ node: false, login: "", tags: [] });
+  });
+
+  test("the gate needs only the LocalApi port: a static peer table (another network's provider) drives it", async () => {
+    // What a non-Tailscale provider would implement: a fixed owner and an address -> login table.
+    const table: Record<string, string> = { "100.64.0.9": OWNER, "100.64.0.2": "friend@example.com" };
+    const port: LocalApi = {
+      status: async () => self(),
+      whois: async addr => { const login = table[addr.replace(/:\d+$/, "")]; return login ? { status: 200, body: { Node: {}, UserProfile: { LoginName: login } } } : { status: 404 }; },
+    };
+    const gate = createGate({ localapi: port, now: () => 0, allowedLogins: { "friend@example.com": "read" }, handle: (_r, _ip, ceiling) => Response.json({ ceiling }) });
+    const call = (ip: string) => gate(new Request("http://100.64.0.1:7710/x"), { requestIP: () => ({ address: ip, port: 1 }) });
+    expect(await (await call("100.64.0.9")).json()).toEqual({ ceiling: "write" });
+    expect(await (await call("100.64.0.2")).json()).toEqual({ ceiling: "read" });
+    expect((await call("100.64.0.7")).status).toBe(403);
+  });
+});
 
 describe("allowedLogins at the gate", () => {
   test("without allowedLogins only the owner gets in, with the write ceiling (0.1 behaviour)", async () => {

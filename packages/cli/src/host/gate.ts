@@ -4,7 +4,7 @@
 // read-only procedures only, `write` reaches everything. The owner is always `write`. A tagged host has no
 // owner, so only `allowedLogins` gets in. Everyone else is 403; an unreachable or logged-out tailscaled is 503.
 // Which paths need the site owner is the build's choice (`ownerOnly`).
-import { ownerLogin, type LocalApi } from "./localapi.ts";
+import { callerIdentity, selfIdentity, type LocalApi } from "./localapi.ts";
 
 /** The most a caller may do: `read` reaches read-only procedures only. */
 export type Ceiling = "read" | "write";
@@ -52,14 +52,13 @@ export function createGate(options: GateOptions) {
   async function decide(ip: string, port: number, secret: boolean, fresh: boolean): Promise<Verdict> {
     const cached = accepted.get(ip);
     if (!secret && !fresh && cached && cached.until > now()) return { ok: true, ceiling: cached.ceiling };
-    const status = await localapi.status();
-    if (!status || status.BackendState !== "Running") return refuse(503, "tailscale unavailable");
-    const owner = ownerLogin(status)?.toLowerCase();
+    const { running, owner } = selfIdentity(await localapi.status());
+    if (!running) return refuse(503, "tailscale unavailable");
     if (!owner && (secret || fresh || (!logins.size && !tags.size))) return refuse(403, "this node has no owner login; allow callers with allowedLogins in the host config");
     const who = await localapi.whois(ip.includes(":") ? `[${ip}]:${port}` : `${ip}:${port}`);
     if (who.status === 0 || who.status >= 500) return refuse(503, "tailscale unavailable");
     if (who.status !== 200 || !who.body) return refuse(403, "not a tailnet peer");
-    const peerTags = (who.body.Node?.Tags ?? []).map(tag => tag.toLowerCase());
+    const { login, tags: peerTags } = callerIdentity(who.body);
     let ceiling: Ceiling | undefined;
     if (peerTags.length) {
       // A tagged node has no user: only its tags can admit it, never the login its profile shows.
@@ -67,7 +66,6 @@ export function createGate(options: GateOptions) {
       for (const tag of peerTags) ceiling = higher(ceiling, tags.get(tag));
       if (!ceiling) return refuse(403, "tagged nodes are not allowed");
     } else {
-      const login = who.body.UserProfile?.LoginName?.trim().toLowerCase() ?? "";
       if (!login) return refuse(403, "forbidden");
       if (secret) {
         if (login !== owner || login !== options.operatorLogin?.toLowerCase()) return refuse(403, "forbidden");

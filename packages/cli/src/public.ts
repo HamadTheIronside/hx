@@ -16,6 +16,7 @@ import { transferCommand } from "./transfer.ts";
 import { pluginCommand, PLUGIN_USAGE } from "./plugin-list.ts";
 import { hostPlugins, initHostSetup, managePlugin, MANAGE_USAGE } from "./plugin-manage.ts";
 import { hostConfigPath, SYSTEM_HOST_CONFIG } from "./host/config-file.ts";
+import { HOST_CONFIG_SCHEMA } from "./host/config-schema.ts";
 import type { Deps } from "./types.ts";
 
 export { publicHostCommand };
@@ -58,9 +59,10 @@ const PLUGIN_DETAILS = () => `  list     every official plugin in this build, it
 
 const HOST_DETAILS = (deps: Deps) => `  config   without --config: ${hostConfigPath(deps)} for you, ${SYSTEM_HOST_CONFIG} for root and the installed service;
            no file serves the read-only plugins. --check-config validates a file and loads its modules without serving
-  keys     schemaVersion: 2; plugins: names from hx plugin list; settings: per plugin, see hx plugin show <name>;
+  keys     schemaVersion: ${HOST_CONFIG_SCHEMA}; plugins: names from hx plugin list; settings: per plugin, see hx plugin show <name>;
            modules: local TypeScript files, relative to the config; allowedLogins: "<login>" or "tag:<name>" -> read|write
-           (default: only this node's own user)
+           (default: only this node's own user); operator: {"user", "home"}, the account operator-only procedures run
+           as (the host must run as root or as that account: hx host install --user root)
   modules  a file exporting procedures built with @hx-exec/sdk (npm i -D @hx-exec/sdk for types; the host supplies it).
            Modules run with the host's privileges, unsandboxed: load only code you trust
   install  runs the host at boot with systemd (needs root); --dry-run prints the unit and commands first;
