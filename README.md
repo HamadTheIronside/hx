@@ -1,5 +1,13 @@
 ![hx: one command line for every node on your tailnet](assets/poster.svg)
 
+[![License: MIT](https://img.shields.io/github/license/HamadTheIronside/hx?labelColor=0d1117&color=3fb950)](LICENSE)
+[![Release: pre-release](https://img.shields.io/badge/release-pre--release-3fb950?labelColor=0d1117&color=3fb950)](#status)
+[![Platform: Linux and macOS](https://img.shields.io/badge/platform-linux%20%7C%20macOS-3fb950?labelColor=0d1117&color=3fb950)](#roadmap)
+[![Runtime: Bun](https://img.shields.io/badge/runtime-Bun-3fb950?labelColor=0d1117&color=3fb950&logo=bun&logoColor=white)](https://bun.sh)
+[![Network: Tailscale](https://img.shields.io/badge/network-Tailscale-3fb950?labelColor=0d1117&color=3fb950&logo=tailscale&logoColor=white)](https://tailscale.com)
+[![PRs welcome](https://img.shields.io/badge/PRs-welcome-3fb950?labelColor=0d1117&color=3fb950)](CONTRIBUTING.md)
+[![DCO sign-off required](https://img.shields.io/badge/DCO-sign--off-3fb950?labelColor=0d1117&color=3fb950)](https://developercertificate.org/)
+
 # hx
 
 one command line for every node on your tailnet
