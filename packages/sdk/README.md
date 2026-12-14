@@ -1,7 +1,7 @@
 # @hx/sdk
 
 Dependency-free TypeScript package for hx host modules. Licensed under
-[MIT](LICENSE). It is pre-release and not published to a package registry.
+[MIT](LICENSE). It is pre-1.0 and not on a package registry yet: each [release](https://github.com/HamadTheIronside/hx/releases/latest) carries it as `hx-sdk-<version>.tgz`.
 
 ```ts
 import { defineModule } from "@hx/sdk";

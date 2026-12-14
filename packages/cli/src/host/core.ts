@@ -1,0 +1,209 @@
+// The generic light host, shared by the fleet and public builds: the well-known documents, procedure
+// dispatch, and a listener that follows this node's Tailscale IPv4 address (never 0.0.0.0, so nothing on the
+// LAN or any other interface can reach it). Fleet-only routes live in serve.ts; nothing here knows the site.
+import type { Procedure } from "@hx/sdk";
+import { HX_CONTRACT_GENERATION } from "../../../contract/src/generation.ts";
+import { contractHash, moduleHash, openApiDocument, WELL_KNOWN } from "./define.ts";
+import { tailscaleIPv4, type LocalApi } from "./localapi.ts";
+
+export const HOST_PORT = 7710;
+export const FIRST_RETRY_MS = 1000;
+export const MAX_RETRY_MS = 30_000;
+export const WATCH_MS = 15_000;
+
+export type RequestIP = { requestIP: (r: Request) => { address: string; port: number } | null };
+export type HostFetch = (request: Request, server: RequestIP) => Response | Promise<Response>;
+
+export interface HostIO {
+  localapi: LocalApi;
+  serve: (opts: { hostname: string; port: number; maxComputeBody?: number; operatorPaths?: ReadonlySet<string>; fetch: HostFetch }) => { port: number; stop: () => void };
+  /** Resolves after `ms`, or as soon as `signal` aborts. */
+  sleep: (ms: number, signal: AbortSignal) => Promise<void>;
+  now: () => number;
+  log: (line: string) => void;
+}
+
+/** Where a module comes from: compiled into this build, an official plugin enabled by name, or a local file. */
+export type ModuleOrigin = "builtin" | "plugin" | "module";
+export interface ModuleEntry { name: string; origin: ModuleOrigin; hash: string }
+
+export const json = (status: number, body: unknown) => Response.json(body, { status });
+
+/** Where the host listens: the Tailscale address, the node name and (when tailscaled reports one) the MagicDNS name. */
+export interface Listening { ip: string; node: string; dns?: string }
+
+const where = (ip: string, st: Awaited<ReturnType<LocalApi["status"]>>): Listening => {
+  const dns = st?.Self?.DNSName?.replace(/\.$/, "");
+  return { ip, node: st?.Self?.HostName || ip, ...(dns ? { dns } : {}) };
+};
+
+/**
+ * Before the identity gate: whois proves which device opened the connection, not which program on it. A web page
+ * in the owner's browser reaches the same address, so refuse what only a browser sends. The Host must name this
+ * host (blocks DNS rebinding); any Origin, and any Sec-Fetch-Site other than a typed URL ("none"), is a
+ * cross-origin browser request. hx clients send neither.
+ */
+export function guardBrowser(at: Listening, port: () => number, next: HostFetch): HostFetch {
+  return (request, server) => {
+    const host = request.headers.get("host")?.toLowerCase().replace(/\.(?=:\d+$|$)/, "");
+    const p = port();
+    const names = [at.ip, at.node, at.dns].filter((name): name is string => Boolean(name)).map(name => name.toLowerCase());
+    if (!host || !names.some(name => host === `${name}:${p}` || (p === 80 && host === name))) {
+      return json(421, { error: "Misdirected request: the Host header does not name this hx host" });
+    }
+    const site = request.headers.get("sec-fetch-site");
+    if (request.headers.has("origin") || (site !== null && site !== "none")) {
+      return json(403, { error: "Browser cross-origin requests are not accepted" });
+    }
+    return next(request, server);
+  };
+}
+
+/** Wait for tailscaled to be running with an IPv4 address (boot order, sign-in): 1 s, doubling, at most 30 s apart. */
+export async function waitForAddress(io: HostIO, signal: AbortSignal): Promise<Listening | undefined> {
+  let delay = FIRST_RETRY_MS;
+  let waiting = false;
+  while (!signal.aborted) {
+    const st = await io.localapi.status();
+    const ip = tailscaleIPv4(st);
+    if (ip) return where(ip, st);
+    if (!waiting) io.log(`waiting for tailscale (${st ? st.BackendState ?? "no address yet" : "tailscaled not reachable"})`);
+    waiting = true;
+    await io.sleep(delay, signal);
+    delay = Math.min(delay * 2, MAX_RETRY_MS);
+  }
+  return undefined;
+}
+
+export interface CoreOptions {
+  node: string;
+  version: string;
+  procedures: Procedure[];
+  /** Module name -> origin; unlisted modules are builtin. */
+  origins?: ReadonlyMap<string, ModuleOrigin>;
+  /** The official plugins compiled into this build, with versions and whether they are enabled. */
+  plugins?: readonly { name: string; version: string; access: string; enabled: boolean }[];
+  /** `METHOD /path` of a route that exists but is switched off -> what to tell the caller. */
+  disabled?: ReadonlyMap<string, string>;
+  /** The HTTP status a handler error stands for; anything else is a 500. */
+  errorStatus?: (e: unknown) => number | undefined;
+  onError: (e: unknown) => void;
+}
+
+/** The well-known documents and procedure dispatch, with a count of in-flight writes. */
+export function hostCore(opts: CoreOptions) {
+  const doc = openApiDocument(opts.procedures, opts.node);
+  const names = [...new Set(opts.procedures.filter(p => !(p as { transportOnly?: boolean }).transportOnly).map(p => p.module))];
+  const modules: ModuleEntry[] = names.map(name => ({ name, origin: opts.origins?.get(name) ?? "builtin", hash: moduleHash(doc, name) }));
+  const wellKnown = { node: opts.node, version: opts.version, contractGeneration: HX_CONTRACT_GENERATION, contractHash: contractHash(doc),
+    openapi: `${WELL_KNOWN}/openapi.json`, modules, ...(opts.plugins ? { plugins: opts.plugins } : {}) };
+  const routes = new Map(opts.procedures.map((p) => [`${p.method} ${p.path}`, p]));
+  let activeWrites = 0;
+
+  async function tracked<T>(write: boolean, run: () => Promise<T>): Promise<T> {
+    const n = write ? 1 : 0;
+    activeWrites += n;
+    try { return await run(); } finally { activeWrites -= n; }
+  }
+
+  return {
+    doc,
+    wellKnown,
+    tracked,
+    /** The two well-known documents, or undefined for any other request. */
+    documents(request: Request, url: URL): Response | undefined {
+      if (request.method !== "GET") return undefined;
+      if (url.pathname === WELL_KNOWN) return json(200, wellKnown);
+      if (url.pathname === wellKnown.openapi) return json(200, doc);
+      return undefined;
+    },
+    /** Run the procedure for this route. `after` sees a successful result before it is sent. */
+    async dispatch(request: Request, url: URL, peer: string, after?: (procedure: Procedure, result: unknown) => void): Promise<Response> {
+      const route = `${request.method} ${url.pathname}`;
+      const procedure = routes.get(route);
+      if (!procedure) {
+        const hint = opts.disabled?.get(route);
+        return json(404, hint ? { error: "Not Found", hint } : { error: "Not Found" });
+      }
+      const write = !procedure.hx.readOnly;
+      const n = write ? 1 : 0;
+      return tracked(write, async () => {
+        try {
+          const result = await procedure.handler({ url, request, node: opts.node, peer, otherWrites: () => activeWrites - n });
+          after?.(procedure, result);
+          return result instanceof Response ? result : json(200, result);
+        } catch (e) {
+          const status = opts.errorStatus?.(e);
+          if (status) return json(status, { error: (e as Error).message });
+          opts.onError(e);
+          return json(500, { error: "Internal Server Error" });
+        }
+      });
+    },
+  };
+}
+
+/** The core app with no extra routes. */
+export function createCoreApp(opts: CoreOptions) {
+  const core = hostCore(opts);
+  return async (request: Request, peer = ""): Promise<Response> => {
+    const url = new URL(request.url);
+    return core.documents(request, url) ?? core.dispatch(request, url, peer);
+  };
+}
+
+/** Log one line per request (unless `quiet` says otherwise) around the gated handler. */
+export function logged(io: HostIO, gate: HostFetch, quiet?: (path: string) => boolean): HostFetch {
+  return async (request, server) => {
+    const started = io.now();
+    const response = await gate(request, server);
+    const path = new URL(request.url).pathname;
+    if (!quiet?.(path)) io.log(`${request.method} ${path} ${response.status} ${io.now() - started}ms peer=${server.requestIP(request)?.address ?? "-"}`);
+    return response;
+  };
+}
+
+/** Runs until `signal` aborts; returns the exit code. Follows the Tailscale address: when it changes the new listener starts before the old one stops; when tailscaled goes away the stale listener is stopped and the host waits (backoff) for an address again. */
+export async function followAddress(io: HostIO, signal: AbortSignal, listen: (at: Listening) => { ip: string; server: { stop: () => void } }): Promise<number> {
+  let at = await waitForAddress(io, signal);
+  if (!at) return 0;
+  let current: { ip: string; server: { stop: () => void } } | undefined = listen(at);
+  while (!signal.aborted) {
+    await io.sleep(WATCH_MS, signal);
+    if (signal.aborted) break;
+    const st = await io.localapi.status();
+    const ip = tailscaleIPv4(st);
+    if (current && ip === current.ip) continue;
+    if (current && ip) {
+      io.log(`tailscale address changed ${current.ip} -> ${ip}`);
+      try {
+        const next = listen(where(ip, st));
+        current.server.stop();
+        current = next;
+      } catch (e) {
+        io.log(`ERROR cannot listen on ${ip}: ${e instanceof Error ? e.message : String(e)}; retrying`); // old listener stays until the next poll
+      }
+      continue;
+    }
+    if (current) {
+      io.log(`tailscale address lost (${st ? st.BackendState ?? "no address" : "tailscaled not reachable"}); stopped listening on ${current.ip}`);
+      current.server.stop();
+      current = undefined;
+    }
+    at = await waitForAddress(io, signal);
+    if (!at) break;
+    current = listen(at);
+  }
+  current?.server.stop();
+  return 0;
+}
+
+/** Shared by both builds: the real sleep for HostIO. */
+export function abortableSleep(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise<void>((resolve) => {
+    if (signal.aborted) return resolve();
+    const done = () => (clearTimeout(timer), signal.removeEventListener("abort", done), resolve());
+    const timer = setTimeout(done, ms);
+    signal.addEventListener("abort", done, { once: true });
+  });
+}

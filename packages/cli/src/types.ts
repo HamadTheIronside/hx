@@ -1,0 +1,148 @@
+// Shared types. `Deps` is the single seam between the CLI logic and the outside
+// world (processes, network, terminal, clock); tests inject an in-process fake.
+
+export type Schema = Record<string, any>;
+
+export interface ExecResult {
+  code: number;
+  stdout: string;
+  stderr: string;
+}
+
+export interface SpawnOpts {
+  stdin?: "inherit" | "ignore";
+  signal?: AbortSignal;
+  /** Feed this file to the child's stdin (takes precedence over `stdin`). */
+  stdinFile?: string;
+  /** When omitted the child's stdout is inherited. */
+  onStdout?: (chunk: string) => void;
+  /** When omitted the child's stderr is inherited. */
+  onStderr?: (chunk: string) => void;
+  /** When set, receive the exact bytes instead of decoded text. */
+  onStdoutBytes?: (chunk: Uint8Array) => void;
+  onStderrBytes?: (chunk: Uint8Array) => void;
+}
+
+export interface Peer {
+  /** Display name and `@selector` (Tailscale HostName). */
+  name: string;
+  /** Tailscale stable node ID, not the rotating node key. */
+  stableId?: string;
+  /** MagicDNS name without the trailing dot ("" when unknown). */
+  dns: string;
+  ips: string[];
+  online: boolean;
+  self: boolean;
+  os?: string;
+}
+
+export interface Deps {
+  env: Record<string, string | undefined>;
+  platform: string; // process.platform
+  arch: string; // process.arch
+  homedir: string;
+  execPath: string; // the running ELF (Bun for bundled builds)
+  bundlePath?: string;
+  launcher?: string;
+  runtimeVersion?: string;
+  version: string;
+  isRoot: boolean;
+  tty: { stdin: boolean; stdout: boolean; stderr: boolean };
+  /** Terminal width of stdout when it is a TTY. */
+  columns?: number;
+  fetch: (url: string, init?: RequestInit) => Promise<Response>;
+  /** Captured execution. Never throws; code 127 when the program does not exist. */
+  exec: (argv: string[], opts?: { stdin?: string; env?: Record<string, string>; signal?: AbortSignal }) => Promise<ExecResult>;
+  /** Streaming execution; resolves with the exit code (127 when not found). */
+  spawn: (argv: string[], opts?: SpawnOpts) => Promise<number>;
+  /** Fire-and-forget child that outlives this process. */
+  spawnDetached: (argv: string[]) => void;
+  /** Dedicated stdio for MCP. Each write resolves once its bytes are flushed. */
+  mcpStdio?: { read: () => AsyncIterable<Uint8Array>; write: (line: string) => Promise<void> };
+  out: (s: string) => void;
+  /** Ensure a destructive command's preview has reached stdout before it applies. */
+  flushOutput?: () => Promise<void>;
+  err: (s: string) => void;
+  prompt: (question: string) => Promise<boolean>;
+  /** Read a hidden terminal line or bounded raw stdin; never echo it. */
+  readSecret?: () => Promise<string>;
+  /** Free-text question on the terminal; resolves with the typed line (rejects at end of input). */
+  ask: (question: string) => Promise<string>;
+  /** OS hostname (fallback for the device-name suggestion). */
+  hostname: () => string;
+  openUrl: (url: string) => Promise<void>;
+  now: () => number;
+  signal: AbortSignal;
+  /** Base URL of the hx host on a peer. */
+  hostUrl: (peer: Peer) => string;
+  probeTimeoutMs: number;
+  timeoutSignal: (ms: number) => AbortSignal;
+}
+
+export interface WellKnown {
+  node: string;
+  version: string;
+  contractHash: string;
+  openapi: string;
+  /** Light hosts: every module served, where it comes from and its share of the document (`moduleHash`). */
+  modules?: { name: string; origin: "builtin" | "plugin" | "module"; hash: string }[];
+  /** Light hosts: the official plugins compiled into the host, their versions and whether they are enabled. */
+  plugins?: { name: string; version: string; access: string; enabled: boolean }[];
+}
+
+/** The OpenAPI documents a fleet build embeds (scripts/build.ts); the public build embeds none. */
+export type EmbeddedDocuments = Record<"full" | "tailnet" | "light" | "lightWithApply" | "lightWithSecrets" | "lightWithInfra"
+  | "lightWithSecretsAndInfra" | "lightWithPower" | "lightWithCompute", OpenApiDoc>;
+
+export interface OpenApiDoc {
+  openapi: string;
+  info?: Record<string, unknown>;
+  paths: Record<string, Record<string, any>>;
+  components?: Record<string, any>;
+}
+
+export type NodeStatus = "ok" | "offline" | "no-host" | "error";
+
+export interface NodeInfo {
+  peer: Peer;
+  status: NodeStatus;
+  error?: string;
+  host?: WellKnown;
+  doc?: OpenApiDoc;
+  /** Absent for embedded documents. Remote documents need cached operations even when only extensions differ (false). */
+  contractMismatch?: boolean;
+  baseUrl?: string;
+}
+
+export interface Flag {
+  /** kebab-case flag name, without dashes. */
+  name: string;
+  /** Property / parameter name on the wire. */
+  prop: string;
+  in: "path" | "query" | "body" | "local";
+  schema: Schema;
+  required: boolean;
+  description: string;
+}
+
+export interface Operation {
+  id: string;
+  module: string;
+  action: string;
+  method: string; // upper-case
+  path: string;
+  summary: string;
+  description?: string;
+  readOnly: boolean;
+  scope: string;
+  confirm: boolean;
+  stream: boolean;
+  flags: Flag[];
+  /** Set when the JSON body is not an object; supplied with --body '<json>'. */
+  rawBody?: { required: boolean; schema: Schema };
+  hasBody: boolean;
+  /** JSON Schema of the success response body (`$ref`s resolved); drives the human output. */
+  response?: Schema;
+  /** Images declared by the success response, if any. */
+  responseImages?: string[];
+}

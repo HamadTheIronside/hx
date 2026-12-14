@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun run test
+      - name: Check install.sh
+        run: shellcheck install.sh
+      - name: Build and smoke-test the Linux x64 binary
+        run: |
+          bun run build
+          ./packages/cli/dist/hx version
+          ./packages/cli/dist/hx help >/dev/null
+          ./packages/cli/dist/hx plugin list
+          ./packages/cli/dist/hx host --check-config

@@ -1,0 +1,24 @@
+{
+  "name": "@hx/cli",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "hx: one command line for every node on your tailnet.",
+  "bin": {
+    "hx": "src/public.ts"
+  },
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "tsc --noEmit",
+    "build": "bun scripts/public-build.ts",
+    "release": "bun scripts/public-build.ts --release dist/release"
+  },
+  "dependencies": {
+    "@hx/sdk": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.3.14",
+    "typescript": "^5.9.3"
+  }
+}
