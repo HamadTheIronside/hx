@@ -3,19 +3,19 @@ title: SDK reference
 description: The types and helpers exported by @hx-exec/sdk.
 ---
 
-`@hx-exec/sdk` is a dependency-free TypeScript package, MIT licensed. It is on npm and in each release, at the hx version. The API may change. A host supplies it to the modules it loads, under this name and its old name `@hx/sdk`. The [source](https://github.com/HamadTheIronside/hx/blob/main/packages/sdk/src/index.ts) is the authority.
+`@hx-exec/sdk` is a dependency-free TypeScript package, MIT licensed. It is on npm and in each release, at the hx version. The API may change. A host supplies it to the plugins it loads, under this name and its old name `@hx/sdk`. The [source](https://github.com/HamadTheIronside/hx/blob/main/packages/sdk/src/index.ts) is the authority.
 
 ## Helpers
 
 | Export | Does |
 | --- | --- |
-| `defineModule(module, procedures)` | Gives every procedure in the array the same module name and returns the array. |
+| `defineModule(module, procedures)` | Gives every procedure in the array the same plugin name (its `module` field) and returns the array. |
 | `defineProcedure(procedure)` | Returns one procedure that has its own `module` field. |
 | `ProcedureError(status, message, { hint })` | An error the caller sees, with a status from 400 to 599. |
 | `fail(status, message, hint?)` | Throws a `ProcedureError`. |
 | `isProcedureError(e)` | True for a `ProcedureError`. |
 
-A module file exports the result as `procedures`. It may also export [`routes`](#route) and a [`start`](#start) function.
+A plugin file exports the result as `procedures`. It may also export [`routes`](#route) and a [`start`](#start) function.
 
 ## `Procedure`
 

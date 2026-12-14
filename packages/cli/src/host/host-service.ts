@@ -96,7 +96,7 @@ PrivateTmp=yes
 ` : "";
   return `${MARKER}
 [Unit]
-Description=hx host: this machine's plugins and modules for your tailnet devices
+Description=hx host: this machine's plugins for your tailnet devices
 After=network-online.target tailscaled.service
 Wants=network-online.target tailscaled.service
 
@@ -193,7 +193,7 @@ async function install(deps: Deps, options: Extract<ServiceOptions, { action: "i
   try { await runAll(deps, probe); }
   catch (error) {
     if (prepare.length) await deps.exec(["userdel", user!]); // the user exists for this host only; nothing was installed
-    throw new HxError(`${(error as Error).message}\n${user} cannot run this hx or read its config and modules; make them readable by ${user} (outside a private home), or pass --user root. Nothing was installed.`, 1);
+    throw new HxError(`${(error as Error).message}\n${user} cannot run this hx or read its config and plugin files; make them readable by ${user} (outside a private home), or pass --user root. Nothing was installed.`, 1);
   }
   await runAll(deps, apply);
   const enabled = (await deps.exec(["systemctl", "is-enabled", `${HOST_SERVICE}.service`])).stdout.trim();

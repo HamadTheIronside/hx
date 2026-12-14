@@ -126,7 +126,7 @@ test("module reads route to the node serving them, and ask for a node when sever
   expect(await publicMain(["@all", "greenhouse", "reading", "--json"], fx.kit.deps)).toBe(0);
   expect(JSON.parse(fx.kit.out().slice(fx.kit.out().indexOf("{")))).toEqual({
     lab: { ok: true, status: 200, data: { degrees: 21 } }, shed: { ok: true, status: 200, data: { degrees: 21 } } });
-  await expect(publicMain(["@shed", "greenhouse", "nope"], fx.kit.deps)).rejects.toThrow('module "greenhouse" has no action "nope" on @shed');
+  await expect(publicMain(["@shed", "greenhouse", "nope"], fx.kit.deps)).rejects.toThrow('plugin "greenhouse" has no action "nope" on @shed');
   expect(await publicMain(["@shed", "greenhouse", "water", "--help"], fx.kit.deps)).toBe(0);
   expect(fx.kit.out()).toContain("changes state: asks for confirmation, or pass --yes");
 });
@@ -322,9 +322,9 @@ test("transport failures name the node and say what to check; writes keep the un
 
 test("typos get a did-you-mean; flag errors keep the --help hint", async () => {
   const fx = fixture();
-  await expect(publicMain(["@shed", "greenhous", "reading"], fx.kit.deps)).rejects.toThrow('unknown module "greenhous" on @shed (did you mean "greenhouse"?)');
+  await expect(publicMain(["@shed", "greenhous", "reading"], fx.kit.deps)).rejects.toThrow('unknown plugin "greenhous" on @shed (did you mean "greenhouse"?)');
   await expect(publicMain(["@shed", "greenhouse", "redaing"], fx.kit.deps)).rejects.toThrow('has no action "redaing" on @shed (did you mean "greenhouse reading"?)');
-  await expect(publicMain(["@shed", "zzz", "reading"], fx.kit.deps)).rejects.toThrow(/unknown module "zzz" on @shed$/);
+  await expect(publicMain(["@shed", "zzz", "reading"], fx.kit.deps)).rejects.toThrow(/unknown plugin "zzz" on @shed$/);
   await expect(publicMain(["@shed", "greenhouse", "water", "--litre", "3", "--yes"], fx.kit.deps))
     .rejects.toThrow(/^unknown flag --litre \(did you mean --litres\?\)\n(.*\n)*Try: hx greenhouse water --help$/);
 });
@@ -423,7 +423,7 @@ test("MCP lists nodes, disk and module tools; run only behind --allow-run; write
   await plain.call({ id: 5, method: "tools/call", params: { name: "greenhouse_water", arguments: { node: "shed", litres: 2, confirm: true } } });
   expect(plain.replies[4]!.result.structuredContent).toEqual({ watered: 2 });
   await plain.call({ id: 6, method: "tools/call", params: { name: "disk", arguments: { node: "shed" } } });
-  expect(plain.replies[5]!.result.content[0]!.text).toContain("does not serve the disk module");
+  expect(plain.replies[5]!.result.content[0]!.text).toContain("does not serve the disk plugin");
 
   const open = await start(true);
   expect(open.replies[1]!.result.tools.map((t: { name: string }) => t.name)).toContain("run");
@@ -477,13 +477,13 @@ test("MCP --read-only lists no write tool and refuses one called by name before 
 test("MCP --plugin and --exclude-plugin filter module tools and the disk builtin on list and call", async () => {
   const fx = fixture();
   const only = await mcpSession(fx, { plugins: ["disk"] });
-  expect(only.init.instructions).toBe("hx mcp filters: modules limited to disk.");
+  expect(only.init.instructions).toBe("hx mcp filters: plugins limited to disk.");
   expect(await only.names()).toEqual(["nodes", "disk"]);
   expect(await only.call("greenhouse_reading", { node: "shed" })).toMatchObject({ isError: true, content: [{ text: "unknown tool greenhouse_reading" }] });
   expect(fx.hits.filter((h) => h.path === "/temperature")).toEqual([]);
 
   const greenhouse = await mcpSession(fx, { plugins: ["greenhouse"], readOnly: true });
-  expect(greenhouse.init.instructions).toBe("hx mcp filters: read-only (write tools and run are not served); modules limited to greenhouse.");
+  expect(greenhouse.init.instructions).toBe("hx mcp filters: read-only (write tools and run are not served); plugins limited to greenhouse.");
   expect(await greenhouse.names()).toEqual(["nodes", "greenhouse_reading"]);
   expect((await greenhouse.call("disk", { node: "shed" })).content[0]!.text).toBe("unknown tool disk");
 
@@ -508,11 +508,11 @@ test("hx mcp flag parsing: filters, the --allow-run conflict and usage errors", 
   expect(parseMcpFlags(["--allow-secrets-writes", "--plugin", "secrets"])).toMatchObject({ allowSecretWrites: true, plugins: ["secrets"] });
   const bad: [string[], string][] = [
     [["--read-only", "--allow-run"], "--read-only and --allow-run cannot be combined"],
-    [["--plugin"], "--plugin needs a module name"],
-    [["--plugin="], "--plugin needs a module name"],
-    [["--plugin", "disk,"], 'invalid module name ""'],
-    [["--plugin", "Disk"], 'invalid module name "Disk"'],
-    [["--exclude-plugin", "a-b"], 'invalid module name "a-b"'],
+    [["--plugin"], "--plugin needs a plugin name"],
+    [["--plugin="], "--plugin needs a plugin name"],
+    [["--plugin", "disk,"], 'invalid plugin name ""'],
+    [["--plugin", "Disk"], 'invalid plugin name "Disk"'],
+    [["--exclude-plugin", "a-b"], 'invalid plugin name "a-b"'],
     [["--plugin", "disk", "--plugin", "disk"], "--plugin disk given twice"],
     [["--read-only", "--read-only"], "--read-only given twice"],
     [["--read-only", "--allow-secrets-writes"], "--read-only and --allow-secrets-writes cannot be combined"],

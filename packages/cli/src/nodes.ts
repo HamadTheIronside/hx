@@ -7,7 +7,7 @@ export function nodeReport(infos: NodeInfo[]) {
   const modulesOf = (n: NodeInfo) => [...cat.entries()].filter(([, hs]) => hs.some((h) => h.node === n)).map(([m]) => m).sort();
   const data = infos.map((n) => ({ node: n.peer.name, dns: n.peer.dns, ips: n.peer.ips, self: n.peer.self, status: n.status, error: n.error, version: n.host?.version, contractHash: n.host?.contractHash, modules: modulesOf(n) }));
   const label: Record<NodeInfo["status"], string> = { ok: "ok", offline: "offline", "no-host": "no hx host", error: "error" };
-  const text = table(["NODE", "ADDRESS", "STATUS", "VERSION", "MODULES"], data.map((n) => [
+  const text = table(["NODE", "ADDRESS", "STATUS", "VERSION", "PLUGINS"], data.map((n) => [
     n.node + (n.self ? " (this)" : ""), n.ips[0] ?? n.dns, label[n.status] + (n.status === "error" ? `: ${n.error}` : ""), n.version ?? "-", n.modules.join(",") || "-",
   ]));
   return { data, text };

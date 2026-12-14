@@ -1,4 +1,4 @@
-// Example local module (write): show and set a one-line note in this host's state directory.
+// Example local plugin (write): show and set a one-line note in this host's state directory.
 //   hx @<node> motd show
 //   hx @<node> motd set --text "backups paused until Friday" --yes
 // A write is `readOnly: false`: the client asks for confirmation (or --yes) and sends it exactly once.

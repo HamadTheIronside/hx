@@ -1,4 +1,4 @@
-// Example local module (read): how long this machine has been up. Load it from a host config:
+// Example local plugin (read): how long this machine has been up. Load it from a host config:
 //   {"modules": ["./uptime.ts"]}   then   hx @<node> uptime show
 import { readFile } from "node:fs/promises";
 import { defineModule } from "@hx-exec/sdk";

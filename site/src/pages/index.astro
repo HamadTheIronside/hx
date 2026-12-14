@@ -58,7 +58,7 @@ const features: { title: string; body: string; code: string }[] = [
     code: 'hx plugin enable svc',
   },
   {
-    title: 'SDK modules',
+    title: 'Your own plugins',
     body: 'Write a command in TypeScript with @hx-exec/sdk and load it from a local file. No registry and no download step.',
     code: 'defineModule("rootfs", […])',
   },
@@ -101,7 +101,7 @@ const features: { title: string; body: string; code: string }[] = [
       <p class="pill"><span></span>{version === 'dev' ? 'dev' : `v${version}`} · MIT</p>
       <h1>one command line for every node on your <em>tailnet</em></h1>
       <p class="lede">{description}</p>
-      <p class="kicker">typed commands · extendable modules · Tailscale</p>
+      <p class="kicker">typed commands · extendable plugins · Tailscale</p>
       <div class="actions">
         <a class="button primary" href={`${base}docs/`}>Read the docs</a>
         <a class="button" href={`${base}plugins/`}>Browse plugins</a>
@@ -149,7 +149,7 @@ const features: { title: string; body: string; code: string }[] = [
 
   <section class="wrap" aria-labelledby="architecture">
     <h2 id="architecture">Thin core, everything else opt-in</h2>
-    <p class="sub">Anything that touches the machine is a plugin or a module. <a href={`${base}plugins/`}>See the plugin catalog</a></p>
+    <p class="sub">Anything that touches the machine is a plugin, official or your own. <a href={`${base}plugins/`}>See the plugin catalog</a></p>
     <div class="layers">
       <article class="layer core">
         <h3>Core</h3>
@@ -157,12 +157,12 @@ const features: { title: string; body: string; code: string }[] = [
         <ul><li>discovery</li><li>identity gate</li><li>dispatch</li><li>host runtime</li></ul>
       </article>
       <article class="layer">
-        <h3>Plugins</h3>
+        <h3>Official plugins</h3>
         <p>First-party. Named in the host config.</p>
         <ul>{plugins.slice(0, 4).map((p) => <li>{p.name}</li>)}<li>+{plugins.length - 4} more</li></ul>
       </article>
       <article class="layer">
-        <h3>Your modules</h3>
+        <h3>Your plugins</h3>
         <p>Local files. Any license you like.</p>
         <ul><li>rootfs.ts</li><li>weather.ts</li></ul>
       </article>

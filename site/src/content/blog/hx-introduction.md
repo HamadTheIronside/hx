@@ -30,16 +30,16 @@ Tailscale supplies identity. For each connection, the host asks the local Tailsc
 
 Most of the hx code in my homelab repository was for my setup: media library commands, backup runs, Cloudflare DNS and a weekly briefing. Nobody else needs that code, and some of it knows things about my network that I don't want in a public repository.
 
-Before I published anything, I set one rule. Anything a host does to a machine is a plugin or a module. The core keeps four jobs:
+Before I published anything, I set one rule. Anything a host does to a machine is a plugin. The core keeps four jobs:
 
 - discovery
 - dispatch
 - the host runtime
 - the identity gate
 
-Official plugins are compiled into the hx binary. A host with no config serves the read-only ones. A plugin that changes a machine or touches secrets stays off until you name it. Modules are your own TypeScript files, typed with [`@hx-exec/sdk`](https://github.com/HamadTheIronside/hx/tree/main/packages/sdk) and loaded from paths in the host config.
+Official plugins are compiled into the hx binary. A host with no config serves the read-only ones. A plugin that changes a machine or touches secrets stays off until you name it. Your own plugins are TypeScript files, typed with [`@hx-exec/sdk`](https://github.com/HamadTheIronside/hx/tree/main/packages/sdk) and loaded from paths in the host config.
 
-I tested the rule on my own code first. Disk usage is the SDK's reference module, and my weekly briefing is a private module. My homelab runs the same public core as everyone else, plus modules that stay in my private repository. When the SDK can't express something I need, I treat that as a gap in the SDK and fix it there.
+I tested the rule on my own code first. Disk usage is the SDK's reference plugin, and my weekly briefing is a private one. My homelab runs the same public core as everyone else, plus plugins that stay in my private repository. When the SDK can't express something I need, I treat that as a gap in the SDK and fix it there.
 
 ## Signed updates
 
@@ -58,7 +58,7 @@ The channel is this repository's GitHub Releases, so there is no update server t
 - Short forms such as `hx @nas logs nginx -f`, one health verdict for the fleet with `hx health`, and `hx @all specs --diff` to see what hardware changed.
 - `hx mcp` serves your hosts' commands to agents. `--read-only` and per-plugin filters decide which tools an agent gets.
 - Signed self-updates with `hx update`.
-- `@hx-exec/sdk` on npm for your own modules.
+- `@hx-exec/sdk` on npm for your own plugins.
 
 The [plugin catalog](/hx/plugins/) has each plugin, and the [security page](/hx/security/) has the trust model.
 

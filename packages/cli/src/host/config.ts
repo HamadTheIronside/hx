@@ -77,7 +77,7 @@ export function enablePlugins(registry: Procedure[], origins: Map<string, Module
     let procedures: Procedure[];
     try { procedures = plugin.procedures(options.settings?.[name]); }
     catch (error) { throw new Error(`plugin "${name}" settings: ${(error as Error).message}`); }
-    if (procedures.some(p => p.module !== name)) throw new Error(`plugin "${name}": serves another module`);
+    if (procedures.some(p => p.module !== name)) throw new Error(`plugin "${name}": serves another plugin`);
     registry.push(...procedures);
     origins.set(name, "plugin");
     try { checkProcedures(registry); }
@@ -153,7 +153,7 @@ export async function loadHostConfig(file: string, builtins: Procedure[],
     if (!(await stat(path).catch(() => undefined))?.isFile()) throw fail(`${entry}: expected a local file`);
     let exported: { procedures?: unknown; routes?: unknown; start?: unknown };
     try { exported = await import(path); }
-    catch { throw fail(`${entry}: import failed, check module syntax and local dependencies`); }
+    catch { throw fail(`${entry}: import failed, check the plugin file's syntax and local dependencies`); }
     const procedures = exported.procedures ?? [];
     const moduleRoutes = exported.routes ?? [];
     if (!Array.isArray(procedures) || !procedures.every(p => validProcedure(p, reserved))) {

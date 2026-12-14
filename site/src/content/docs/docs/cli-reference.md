@@ -7,18 +7,18 @@ description: Commands and options of the hx client.
 Commands and output may still change between releases. [Install hx](https://hamadtheironside.github.io/hx/install/) first.
 :::
 
-## Module commands
+## Plugin commands
 
-Module commands come from the hosts, not from the client.
+Plugin commands come from the hosts, not from the client.
 
 | Command | Does |
 | --- | --- |
 | `hx @<node>` | Lists what a node serves. |
-| `hx [@<node>] <module>` | Lists one module's actions. |
-| `hx @<node> <module> <action>` | Calls a command on that node. |
-| `hx <module> <action>` | Calls it on the one node that serves it. If several do, pick one. |
-| `hx @all <module> <action>` | Calls it on every node that serves it, in parallel. |
-| `hx <module> <action> --help` | Describes it without calling it. |
+| `hx [@<node>] <plugin>` | Lists one plugin's actions. |
+| `hx @<node> <plugin> <action>` | Calls a command on that node. |
+| `hx <plugin> <action>` | Calls it on the one node that serves it. If several do, pick one. |
+| `hx @all <plugin> <action>` | Calls it on every node that serves it, in parallel. |
+| `hx <plugin> <action> --help` | Describes it without calling it. |
 
 Command flags come from the host, such as `--all` for `disk usage`. A command that changes state asks first on a terminal, and needs `--yes` without one. Streaming commands print one event per line until the host closes the stream or you press Ctrl-C. A secret value is read from a hidden prompt or stdin, never a flag, and secret commands never run on `@all`.
 
@@ -31,7 +31,7 @@ The official commands are listed in the [plugin reference](/hx/docs/plugin-refer
 | `hx help [command]` | Help, or one command's usage. |
 | `hx [@<node>\|@all] version` | The client's version, or the version of a node's host. |
 | `hx [@<node>] auth` | Who you are on the tailnet. |
-| `hx [@<node>\|@all] nodes` | Tailnet nodes with host status, version and modules. |
+| `hx [@<node>\|@all] nodes` | Tailnet nodes with host status, version and plugins. |
 | `hx [@<node>\|@all] plugin list` | Plugins in this client, or installed and enabled on nodes, with versions. |
 | `hx init [--name <n>] [--dry-run]` | Installs Tailscale, names this device and signs in. |
 | `hx init --plugins <a,b\|read-only\|none> [--yes]` | Also writes this Linux device's host config. |
@@ -87,15 +87,15 @@ Set `HX_PORT` if your hosts use a port other than 7710. See [Configuration](/hx/
 
 ## MCP
 
-`hx mcp` offers `nodes`, `disk` and one tool for each module command your hosts advertise, except streaming ones. A command that changes state needs `confirm: true`. The `run` tool, a remote shell, exists only with `--allow-run`.
+`hx mcp` offers `nodes`, `disk` and one tool for each plugin command your hosts advertise, except streaming ones. A command that changes state needs `confirm: true`. The `run` tool, a remote shell, exists only with `--allow-run`.
 
 Filters:
 
 | Flag | Does |
 | --- | --- |
 | `--read-only` | Serves only read-only tools and refuses a write called by name. |
-| `--plugin a,b` | Serves only these modules' tools, plus `nodes`. |
-| `--exclude-plugin a` | Never serves these modules' tools. |
+| `--plugin a,b` | Serves only these plugins' tools, plus `nodes`. |
+| `--exclude-plugin a` | Never serves these plugins' tools. |
 | `--allow-secrets-writes` | Adds `secrets` `set` and `rm`. |
 
 `--read-only` can't be combined with `--allow-run` or `--allow-secrets-writes`. Ready client entries are in the [examples gallery](https://github.com/HamadTheIronside/hx/tree/main/packages/cli/examples/mcp).

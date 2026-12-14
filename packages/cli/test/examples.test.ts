@@ -28,7 +28,7 @@ describe("examples gallery", () => {
   });
 
   test("local modules load with their read and write procedures", async () => {
-    const loaded = await loadHostConfig(join(EXAMPLES, "hosts/custom-modules.json"), [], { settings });
+    const loaded = await loadHostConfig(join(EXAMPLES, "hosts/custom-plugins.json"), [], { settings });
     const local = loaded.procedures.filter((p) => loaded.origins.get(p.module) === "module");
     expect(local.map((p) => `${p.module}.${p.action}:${p.hx.readOnly}`).sort()).toEqual(["motd.set:false", "motd.show:true", "uptime.show:true"]);
   });
@@ -55,7 +55,7 @@ describe("examples gallery", () => {
 
   test("every hx command in the gallery names a served action and its flags", async () => {
     const official = Object.values(officialPlugins).flatMap((plugin) => plugin.procedures(undefined));
-    const local = (await loadHostConfig(join(EXAMPLES, "hosts/custom-modules.json"), [], { settings })).procedures;
+    const local = (await loadHostConfig(join(EXAMPLES, "hosts/custom-plugins.json"), [], { settings })).procedures;
     const procedures: Procedure[] = [...official, ...local];
     const blocks = [...readFileSync(README, "utf8").matchAll(/```sh\n([\s\S]*?)```/g)].flatMap((m) => m[1]!.split("\n"));
     const commands = blocks.map((line) => line.replace(/#.*$/, "").trim()).filter((line) => /^hx @\S+ [a-z]+ [a-z]+/.test(line));

@@ -1,6 +1,6 @@
 ---
 name: hx-setup
-description: Set up and operate hx, one CLI for every node on a tailnet - install it, run hosts, enable plugins, write modules, call commands on one node or all, use it over MCP, update it and troubleshoot it. Every command, flag, plugin and version is discovered live from hx itself. Use when someone asks to install, configure, operate, extend or debug hx.
+description: Set up and operate hx, one CLI for every node on a tailnet - install it, run hosts, enable and write plugins, call commands on one node or all, use it over MCP, update it and troubleshoot it. Every command, flag, plugin and version is discovered live from hx itself. Use when someone asks to install, configure, operate, extend or debug hx.
 ---
 
 # hx
@@ -15,9 +15,9 @@ This guide holds no facts about hx's commands, flags, plugins, settings or versi
 | A command's usage and details | `hx help <command>` or `hx <command> --help` |
 | This build's version | `hx version` |
 | Who you are on the tailnet | `hx auth` |
-| The nodes, their host status, versions and modules | `hx nodes` |
-| What one node serves | `hx @<node>`, or one module: `hx @<node> <module>` |
-| One action's flags, without calling it | `hx <module> <action> --help` |
+| The nodes, their host status, versions and plugins | `hx nodes` |
+| What one node serves | `hx @<node>`, or one plugin: `hx @<node> <plugin>` |
+| One action's flags, without calling it | `hx <plugin> <action> --help` |
 | The plugins in this build, their state and risk | `hx plugin list` |
 | One plugin's commands, flags, settings and how to enable it | `hx plugin show <name>` |
 | The tools an MCP client gets | list the tools of the running MCP server; `hx help mcp` explains its filters |
@@ -39,15 +39,15 @@ Add `--json` when you parse output. If a command or flag you expect is missing, 
 1. **Agree the goal.** Ask which machines should serve commands, which should call them, and what the user wants to see or change there, unless they already said. Look at each machine without changing it: operating system, service manager, and whether hx and Tailscale are there.
 2. **Install first.** If `hx` is missing on a machine that takes part, follow the install section of the [README](https://raw.githubusercontent.com/HamadTheIronside/hx/main/README.md), after the user's OK. Then run `hx version` and `hx help`, and plan the rest from what hx says, not from memory or from web pages.
 3. **Join the tailnet.** If `hx auth` does not already show the user, read `hx help init`, run its dry run, show the user the steps, then run it. Signing in is the user's own step: give them the link.
-4. **Run a host.** `hx help host` says which config file a host reads, what the file holds and how to run the host at boot. The file a user reads and the one root or the boot service reads can differ. Check the config before serving it, dry-run the install, and check the host's status afterwards. Installing needs root: `sudo` searches its own path, and the account the service runs as must be able to read hx, the config and the modules.
-5. **Enable plugins.** Use `hx plugin list` to see them, `hx plugin show <name>` for each one the user wants, then enable it within the guardrails. Put any settings it needs in the config file `hx help host` names, check the config, then restart the host. Prefer a plugin to a module of your own. If a plugin does not fit the machine, say why.
-6. **Write a module** only for what no plugin does. `hx help host` names the SDK package. Read the module guide and the examples listed in [llms.txt](https://hamadtheironside.github.io/hx/llms.txt), write the module, list it in the host config, check the config, restart, then read the new action's `--help` from another device before calling it.
+4. **Run a host.** `hx help host` says which config file a host reads, what the file holds and how to run the host at boot. The file a user reads and the one root or the boot service reads can differ. Check the config before serving it, dry-run the install, and check the host's status afterwards. Installing needs root: `sudo` searches its own path, and the account the service runs as must be able to read hx, the config and your plugin files.
+5. **Enable plugins.** Use `hx plugin list` to see them, `hx plugin show <name>` for each one the user wants, then enable it within the guardrails. Put any settings it needs in the config file `hx help host` names, check the config, then restart the host. Prefer an official plugin to one of your own. If an official plugin does not fit the machine, say why.
+6. **Write a plugin** only for what no official plugin does. `hx help host` names the SDK package. Read the plugin-writing guide and the examples listed in [llms.txt](https://hamadtheironside.github.io/hx/llms.txt), write the plugin, list it under `modules` in the host config, check the config, restart, then read the new action's `--help` from another device before calling it.
 7. **Verify.** From a client, `hx nodes` shows the host as ok, `hx @<node>` lists what you expect, and each thing the user asked for works. If `hx help` lists a fleet health command, run it.
 8. **Report.** Say what changed on each machine, what comes back after a reboot and what does not, and how to undo it.
 
 ## Use
 
-1. **Find it:** `hx nodes`, then `hx @<node>`, then `hx <module> <action> --help`.
+1. **Find it:** `hx nodes`, then `hx @<node>`, then `hx <plugin> <action> --help`.
 2. **Pick the scope:** `@<node>` for one node, `@all` for every node serving the action, or no `@` for this device or the only node serving it. `hx help` explains each.
 3. **Read freely:** read-only actions need no confirmation.
 4. **Change carefully:** follow the guardrails, then read the state back.

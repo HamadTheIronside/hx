@@ -3,7 +3,7 @@
 // Secret-access writes (secrets set|rm) are left out unless the server starts with --allow-secrets-writes:
 // read-only by default, so an agent never handles a secret value unless the owner chose that.
 // --read-only serves no write tool and refuses one by name; --plugin / --exclude-plugin narrow the module
-// tools (and the disk builtin, which follows the disk module). Filters hold for tools/list and tools/call.
+// tools (and the disk builtin, which follows the disk plugin). Filters hold for tools/list and tools/call.
 import { assembleRequest } from "../args.ts";
 import { nodeReport } from "../nodes.ts";
 import { peerArgv } from "../remote.ts";
@@ -27,7 +27,7 @@ export const MCP_USAGE = "hx mcp [--allow-run] [--allow-secrets-writes] | [--rea
 export const MCP_HELP = `  --allow-run              also serve run (shell over Tailscale SSH); not with --read-only
   --allow-secrets-writes   also serve secrets writes (set, rm); not with --read-only
   --read-only              serve read-only tools only; a write tool called by name is refused, nothing is sent
-  --plugin a,b             serve only these modules' tools (repeatable); disk follows the disk module
+  --plugin a,b             serve only these plugins' tools (repeatable); disk follows the disk plugin
   --exclude-plugin a,b     never serve these modules' tools (repeatable)
   nodes is always served. A filtered tool is an unknown tool, also when called by name.
 `;
@@ -61,10 +61,10 @@ export function parseMcpFlags(args: string[]): { allowRun: boolean; allowSecretW
     const flag = ["--plugin", "--exclude-plugin"].find((f) => arg === f || arg.startsWith(`${f}=`));
     if (!flag) fail(`unknown argument ${JSON.stringify(arg)}`);
     const raw = arg === flag ? args[++i] : arg.slice(flag!.length + 1);
-    if (raw === undefined || raw === "") fail(`${flag} needs a module name`);
+    if (raw === undefined || raw === "") fail(`${flag} needs a plugin name`);
     const list = flag === "--plugin" ? (plugins ??= []) : excludePlugins;
     for (const name of raw!.split(",")) {
-      if (!PLUGIN_NAME.test(name)) fail(`invalid module name ${JSON.stringify(name)} for ${flag}: use a lowercase letter, then lowercase letters or digits`);
+      if (!PLUGIN_NAME.test(name)) fail(`invalid plugin name ${JSON.stringify(name)} for ${flag}: use a lowercase letter, then lowercase letters or digits`);
       if (list.includes(name)) fail(`${flag} ${name} given twice`);
       list.push(name);
     }
@@ -80,8 +80,8 @@ export function parseMcpFlags(args: string[]): { allowRun: boolean; allowSecretW
 function filterNote(opts: PublicMcpOptions): string | undefined {
   const parts = [
     ...(opts.readOnly ? ["read-only (write tools and run are not served)"] : []),
-    ...(opts.plugins ? [`modules limited to ${opts.plugins.join(", ")}`] : []),
-    ...(opts.excludePlugins?.length ? [`modules excluded: ${opts.excludePlugins.join(", ")}`] : []),
+    ...(opts.plugins ? [`plugins limited to ${opts.plugins.join(", ")}`] : []),
+    ...(opts.excludePlugins?.length ? [`plugins excluded: ${opts.excludePlugins.join(", ")}`] : []),
   ];
   return parts.length ? `hx mcp filters: ${parts.join("; ")}.` : undefined;
 }
@@ -145,8 +145,8 @@ function moduleTools(nodes: NodeInfo[], served: ModuleFilter, allowSecretWrites 
 }
 
 const builtins = (allowRun: boolean, disk: boolean): Tool[] => [
-  tool("nodes", "List tailnet nodes, hx host status, versions and modules.", {}, [], true),
-  ...!disk ? [] : [tool("disk", "Disk usage of one node (its disk module).", { node: { type: "string", description: "Tailnet node name (without @)." }, all: { type: "boolean", description: "Include pseudo filesystems." } }, ["node"], true)],
+  tool("nodes", "List tailnet nodes, hx host status, versions and plugins.", {}, [], true),
+  ...!disk ? [] : [tool("disk", "Disk usage of one node (its disk plugin).", { node: { type: "string", description: "Tailnet node name (without @)." }, all: { type: "boolean", description: "Include pseudo filesystems." } }, ["node"], true)],
   ...(allowRun ? [tool("run", "Run a command over Tailscale SSH as the configured login.", {
     node: { type: "string", description: "Tailnet node name (without @)." },
     command: { type: "array", items: { type: "string" }, minItems: 1, description: "argv; quoted for the remote shell." },
@@ -214,7 +214,7 @@ export function createPublicMcpSession(deps: Deps, send: (msg: Obj) => void | Pr
       if (typeof args.node !== "string") return result("node is required", true);
       const tools = moduleTools(await hostsFor(callDeps, args.node), served, allowSecretWrites);
       const entry = tools.get("disk_usage");
-      if (!entry) return result(`@${args.node} does not serve the disk module`, true);
+      if (!entry) return result(`@${args.node} does not serve the disk plugin`, true);
       return callModule(entry, { node: entry.targets[0]!.node.peer.name, ...(args.all === true ? { all: true } : {}) }, callDeps, readOnly);
     }
     const entry = moduleTools(await hostsFor(callDeps, "all"), served, allowSecretWrites).get(name);

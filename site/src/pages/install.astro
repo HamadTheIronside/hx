@@ -41,7 +41,7 @@ install -m 755 hx-linux-x64 ~/.local/bin/hx</code></pre>
           <tr><td><code>hx-linux-x64</code></td><td>Linux x64: client and host</td></tr>
           <tr><td><code>hx-linux-arm64</code></td><td>Linux arm64: client and host</td></tr>
           <tr><td><code>hx-darwin-arm64</code></td><td>macOS on Apple silicon: client. Hosting is built for Linux.</td></tr>
-          <tr><td><code>hx-exec-sdk-*.tgz</code></td><td><a href={`${base}docs/sdk-reference/`}><code>@hx-exec/sdk</code></a>, the package for writing modules, also on npm.</td></tr>
+          <tr><td><code>hx-exec-sdk-*.tgz</code></td><td><a href={`${base}docs/sdk-reference/`}><code>@hx-exec/sdk</code></a>, the package for writing plugins, also on npm.</td></tr>
         </tbody>
       </table>
     </div>
@@ -70,6 +70,6 @@ install -m 755 packages/cli/dist/hx ~/.local/bin/hx`}</code></pre>
 
     <h2>Next</h2>
     <p>Run <code>hx host</code> on a Linux machine and <code>hx nodes</code> on another. The <a href={`${base}docs/quickstart/`}>quickstart</a> walks through it, <a href={`${base}docs/host-setup/`}>host setup</a> covers running the host at boot, and the <a href={`${repo}/tree/${ref}/packages/cli/examples`}>examples gallery</a> has ready configs.</p>
-    <p>hx is pre-1.0: the module API may change. Maintainers: see <a href={`${repo}/blob/${ref}/docs/releasing.md`}>releasing</a>.</p>
+    <p>hx is pre-1.0: the plugin API may change. Maintainers: see <a href={`${repo}/blob/${ref}/docs/releasing.md`}>releasing</a>.</p>
   </section>
 </Page>
