@@ -74,11 +74,11 @@ test("public host bundle: plugins by name, config modules, whois gate, public cl
     expect(await publicMain(["host", "--config", config("both.json", { plugins: ["disk"], modules: ["./weather.ts"] }), "--check-config"], deps)).toBe(0);
     expect(outputs.join("")).toBe("Host config OK (plugins: disk; 1 local procedures)\n");
     await expect(publicMain(["host", "--config", config("typo.json", { plugins: ["dsk"] }), "--check-config"], deps))
-      .rejects.toThrow('unknown plugin "dsk"; official plugins: disk');
+      .rejects.toThrow(`unknown plugin "dsk"; official plugins: ${[...OFFICIAL_PLUGINS].sort().join(", ")}`);
     // No config: the read-only preset.
     outputs.length = 0;
     expect(await publicMain(["host", "--check-config"], deps)).toBe(0);
-    expect(outputs.join("")).toBe("Host config OK (read-only preset; plugins: disk; 0 local procedures)\n");
+    expect(outputs.join("")).toBe(`Host config OK (read-only preset; plugins: ${readOnlyPreset().join(", ")}; 0 local procedures)\n`);
     await expect(publicMain(["host", "--config"], deps)).rejects.toThrow("usage: hx host [--config <file>] [--check-config]");
 
     // Fresh install: only the config module. disk is compiled in but off.
@@ -94,7 +94,8 @@ test("public host bundle: plugins by name, config modules, whois gate, public cl
       expect(await direct.json()).toEqual({ error: "Not Found", hint: expect.stringContaining('add "disk" to "plugins"') });
       const rows: string[] = [];
       expect(await publicMain(["@lab", "plugin", "list", "--json"], { ...plainKit.deps, out: s => rows.push(s) })).toBe(0);
-      expect(JSON.parse(rows.join(""))).toEqual([{ node: "lab", plugin: "disk", version: "public-test", access: "read", enabled: false, client: plainKit.deps.version }]);
+      expect(JSON.parse(rows.join(""))).toEqual([...OFFICIAL_PLUGINS].sort().map(plugin =>
+        ({ node: "lab", plugin, version: "public-test", access: officialPlugins[plugin].access, enabled: false, client: plainKit.deps.version })));
     } finally { plainKit.cleanup(); }
 
     // Enabled by name: the real disk module, no host-injected dependencies; the config module still works.
@@ -105,17 +106,18 @@ test("public host bundle: plugins by name, config modules, whois gate, public cl
       const known = await (await kit.deps.fetch("http://100.64.0.1:7710/.well-known/hx")).json() as { contractGeneration: number; modules: object[]; plugins: object[] };
       expect(known.contractGeneration).toBe(1);
       // The host's catalog: every official plugin compiled in, its version (lockstep with the host build) and state.
-      expect(known.plugins).toEqual([{ name: "disk", version: "public-test", access: "read", enabled: true }]);
+      expect(known.plugins).toEqual(catalogStatus(["disk"], "public-test"));
       const installed: string[] = [];
       expect(await publicMain(["plugin", "list", "--json"], { ...kit.deps, version: "client-9", out: s => installed.push(s) })).toBe(0);
-      expect(JSON.parse(installed.join(""))).toStrictEqual([{ plugin: "disk", version: "client-9", access: "read" }]);
+      expect(JSON.parse(installed.join(""))).toStrictEqual(catalogStatus([], "client-9").map(({ name, version, access }) => ({ plugin: name, version, access })));
       // The public client never names a path in the private repository.
       installed.length = 0;
       expect(await publicMain(["plugin", "list"], { ...kit.deps, version: "client-9", out: s => installed.push(s) })).toBe(0);
-      expect(installed.join("")).toMatch(/^disk +client-9 +read\n$/);
+      expect(installed.join("")).toMatch(/^disk +client-9 +read\n/);
+      expect(installed.join("")).not.toContain("CHANGELOG");
       const text: string[] = [];
       expect(await publicMain(["@lab", "plugin", "list"], { ...kit.deps, out: s => text.push(s) })).toBe(0);
-      expect(text.join("")).toMatch(/^@lab {2}disk +public-test +enabled +read\n$/);
+      expect(text.join("")).toMatch(/^@lab {2}disk +public-test +enabled +read\n/);
       expect(known.modules).toEqual([
         { name: "disk", origin: "plugin", hash: expect.stringMatching(/^[0-9a-f]{16}$/) },
         { name: "weather", origin: "module", hash: expect.stringMatching(/^[0-9a-f]{16}$/) },
@@ -229,13 +231,15 @@ test("the disk plugin is the disk module, and loads by file path with nothing in
   }
   expect(readOnlyPreset()).toEqual(OFFICIAL_PLUGINS.filter(name => officialPlugins[name].access === "read"));
   expect(readOnlyPreset()).toContain("disk");
+  expect(readOnlyPreset()).not.toContain("power");
+  expect(readOnlyPreset()).not.toContain("wake");
   const unused = (): never => { throw new Error("unused"); };
   const strip = (ps: { handler: unknown }[]) => ps.map(({ handler: _, ...p }) => p);
   const byPath = await import("../modules/disk/index.ts");
   expect(strip(byPath.procedures)).toEqual(strip(diskModule({ readMounts: unused, statfs: unused, timeout: unused })));
   expect(strip(officialPlugins.disk.procedures())).toEqual(strip(byPath.procedures));
-  expect([...disabledRoutes([])]).toEqual([["GET /disk", expect.stringContaining('plugin "disk" is not enabled')]]);
-  expect(disabledRoutes(["disk"]).size).toBe(0);
+  expect(disabledRoutes([]).get("GET /disk")).toContain('plugin "disk" is not enabled');
+  expect(disabledRoutes([...OFFICIAL_PLUGINS]).size).toBe(0);
 });
 
 test("every official plugin loads by file path with the catalog's schema, whatever its settings", async () => {
@@ -282,7 +286,8 @@ test("every official plugin has a version (lockstep with core until set) and a d
     for (const section of text.split(/^## /m).slice(1)) expect(section).toMatch(/^- \S/m);
   }
   expect(pluginVersion({ version: "1.2.0" }, "2026.12.14-abc1234")).toBe("1.2.0");
-  expect(catalogStatus(["disk"], "core-1")).toEqual([{ name: "disk", version: "core-1", access: "read", enabled: true }]);
+  expect(catalogStatus(["disk"], "core-1")).toContainEqual({ name: "disk", version: "core-1", access: "read", enabled: true });
+  expect(catalogStatus(["disk"], "core-1").filter(p => p.enabled).map(p => p.name)).toEqual(["disk"]);
 });
 
 test("plugin list on a host that advertises no catalog, and with malformed entries", async () => {
@@ -296,11 +301,11 @@ test("plugin list on a host that advertises no catalog, and with malformed entri
   } finally { kit.cleanup(); }
   const hostile = createCoreApp({ node: "lab", version: "x", procedures: [], onError: e => { throw e; },
     plugins: [{ name: "disk", version: "1\u001b[2J", access: "read", enabled: true }, { name: "Bad Name", version: "1", access: "read", enabled: true },
-      { name: "gpu", version: "2", access: "write", enabled: false }] });
+      { name: "lamp", version: "2", access: "write", enabled: false }] });
   const kit2 = client(request => hostile(request, "100.64.0.2"));
   try {
     await pluginCommand({ selector: "lab", rest: ["plugin", "list"], json: true, direct: true }, kit2.deps);
-    expect(JSON.parse(kit2.out())).toEqual([{ node: "lab", plugin: "gpu", version: "2", access: "write", enabled: false, client: null }]);
+    expect(JSON.parse(kit2.out())).toEqual([{ node: "lab", plugin: "lamp", version: "2", access: "write", enabled: false, client: null }]);
   } finally { kit2.cleanup(); }
 });
 
@@ -312,3 +317,63 @@ test("no procedure may serve below /.well-known/hx", () => {
   }
   expect(() => checkProcedures(route("/.well-known/hxy"))).not.toThrow();
 });
+
+/** Each official plugin, enabled with its settings on a public host bundle, called through the public client. */
+const pluginCalls: { plugin: string; settings?: unknown; calls: { args: string[]; check: (json: unknown) => void }[] }[] = [
+  { plugin: "specs", calls: [{ args: ["specs", "collect", "--section", "system"], check: json => {
+    const view = json as { node: string; sections: Record<string, unknown> };
+    expect(view.node).toBe("lab");
+    expect(Object.keys(view.sections)).toEqual(["system"]);
+  } }] },
+  { plugin: "gpu", calls: [{ args: ["gpu", "devices"], check: json => {
+    const view = json as { cards: unknown[]; warnings: unknown[] };
+    expect(Array.isArray(view.cards) && Array.isArray(view.warnings)).toBe(true);
+  } }] },
+  { plugin: "health", settings: { diskWarnPct: 95, diskFailPct: 99, ignoreUnits: ["example.service"] }, calls: [{ args: ["health", "check"], check: json => {
+    const view = json as { status: string; checks: { check: string; status: string }[] };
+    expect(["ok", "warn", "fail"]).toContain(view.status);
+    expect(view.checks.length).toBeGreaterThan(0);
+  } }] },
+  // A protected host refuses before any probe; nothing is ever scheduled here.
+  { plugin: "power", settings: { protected: true, actions: ["suspend", "reboot"] }, calls: [{ args: ["power", "plan", "--action", "reboot"], check: json => {
+    expect(json).toEqual({ node: "lab", action: "reboot", force: false, protected: true, allowed: false, delaySeconds: 3, token: null,
+      checks: [{ check: "Protected host", state: "blocked", detail: expect.any(String) }] });
+  } }] },
+  // Loopback stands in for a LAN broadcast address: the packets go nowhere that listens.
+  { plugin: "wake", settings: { targets: { desk: { mac: "02-00-00-00-00-01", broadcast: "127.0.0.1" } }, packets: 1 }, calls: [
+    { args: ["wake", "targets"], check: json => expect(json).toEqual({ targets: [{ name: "desk", mac: "02:00:00:00:00:01", broadcast: "127.0.0.1", port: 9 }] }) },
+    { args: ["wake", "send", "--target", "desk", "--yes"], check: json => expect(json).toEqual({ target: "desk", mac: "02:00:00:00:00:01", packets: 1 }) },
+  ] },
+];
+
+test("official plugins end to end on a public host bundle", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "hx-public-plugins-"));
+  const base = makeKit();
+  const stop = new AbortController();
+  try {
+    const { publicMain, publicHostCommand } = await import(bundle(dir)) as typeof import("../src/public.ts");
+    const settings = Object.fromEntries(pluginCalls.flatMap(p => p.settings === undefined ? [] : [[p.plugin, p.settings]]));
+    writeFileSync(join(dir, "host.json"), JSON.stringify({ plugins: pluginCalls.map(p => p.plugin), settings }));
+    const net = fakeTailnet();
+    const done = publicHostCommand({ ...base.deps, platform: "linux", version: "e2e", env: {}, signal: stop.signal, out: () => {} },
+      { config: join(dir, "host.json"), check: false }, net.io);
+    const kit = client(await net.handler);
+    try {
+      const [node] = await discover(kit.deps);
+      expect(node?.contractMismatch ?? false).toBe(false);
+      for (const { calls } of pluginCalls) for (const call of calls) {
+        const out: string[] = [];
+        expect(await publicMain(["@lab", ...call.args, "--json"], { ...kit.deps, out: s => out.push(s) })).toBe(0);
+        call.check(JSON.parse(out.join("")));
+      }
+    } finally {
+      stop.abort();
+      await done;
+      kit.cleanup();
+    }
+  } finally {
+    stop.abort();
+    base.cleanup();
+    rmSync(dir, { recursive: true, force: true });
+  }
+}, 60000);

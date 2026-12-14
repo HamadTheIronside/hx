@@ -1,6 +1,7 @@
 // `hx [@<node>|@all] plugin list`: the official plugins compiled into this client, or what each node's host has
 // installed (compiled in) and enabled, as its /.well-known/hx advertises. Shared by the public and fleet builds.
 import { discover } from "./discovery.ts";
+import { WELL_KNOWN } from "./host/define.ts";
 import { catalogStatus, officialPlugins } from "./host/plugins.ts";
 import type { Deps, NodeInfo } from "./types.ts";
 
@@ -19,11 +20,13 @@ export function installedPlugins(deps: Pick<Deps, "version">, changelogs = false
     ...(changelogs ? { changelog: officialPlugins[name as keyof typeof officialPlugins].changelog } : {}) }));
 }
 
-/** One node's advertised catalog; anything malformed is dropped, a host that advertises none says so. */
+/** One node's advertised catalog; anything malformed is dropped, a host that advertises none says why. */
 export function nodePlugins(info: NodeInfo, client: Map<string, string>): (NodePlugin | NodeWithoutCatalog)[] {
   const node = info.peer.name;
   if (info.status !== "ok" || !info.host) return [{ node, status: info.error ?? info.status }];
-  if (!Array.isArray(info.host.plugins)) return [{ node, status: "no plugin catalog (older hx host)" }];
+  // Only the server host's contract has the well-known documents as procedures; light hosts reserve that path.
+  if (!Array.isArray(info.host.plugins)) return [{ node, status: info.doc?.paths[WELL_KNOWN]
+    ? "server host (no light-host plugin catalog)" : "no plugin catalog (older hx host)" }];
   return info.host.plugins.flatMap(p => p && NAME.test(String(p.name)) && printable(p.version) && printable(p.access, 16) && typeof p.enabled === "boolean"
     ? [{ node, plugin: p.name, version: p.version, access: p.access, enabled: p.enabled, client: client.get(p.name) ?? null }] : []);
 }

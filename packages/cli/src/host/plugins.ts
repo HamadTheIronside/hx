@@ -3,7 +3,7 @@
 // until named: the public host defaults to the read-only preset, the fleet host enables the whole catalog
 // with settings from site config (fleetPlugins in real.ts).
 //
-// Adding one (specs, gpu, logs, svc, power, wake, health, secrets ... next):
+// Adding one (logs, svc, secrets ... next):
 //   1. Put the module under modules/<name>/ with its own real IO, exporting `<name>Module(deps)` and, when it
 //      can run with defaults, a ready `procedures` export (so it also loads by file path). Settings change what a
 //      procedure does, never its schema: a client checks a plugin against the schema embedded in its own build.
@@ -15,6 +15,16 @@
 import type { Procedure } from "@hx/sdk";
 import { diskModule } from "../../modules/disk/index.ts";
 import { realDiskDeps, type RealDiskOptions } from "../../modules/disk/io.ts";
+import { specsModule, specsSettings } from "../../modules/specs/index.ts";
+import { realSpecsDeps } from "../../modules/specs/io.ts";
+import { gpuModule, gpuSettings } from "../../modules/gpu/index.ts";
+import { realGpuDeps } from "../../modules/gpu/io.ts";
+import { healthModule, healthSettings, type HealthSettings } from "../../modules/health/index.ts";
+import { realHealthDeps } from "../../modules/health/io.ts";
+import { powerModule, type PowerSettings } from "../../modules/power/index.ts";
+import { realPowerDeps } from "../../modules/power/io.ts";
+import { wakeModule } from "../../modules/wake/index.ts";
+import { realWakeDeps } from "../../modules/wake/io.ts";
 import { enableHint, OFFICIAL_PLUGINS, type OfficialPluginName } from "../plugin-names.ts";
 
 /** The most a plugin can do: read the machine, change it, or handle secrets. */
@@ -39,6 +49,16 @@ export interface OfficialPlugin<Settings = never> extends PluginInfo {
 /** Settings each official plugin accepts from its host. */
 export interface PluginSettings {
   disk: RealDiskOptions;
+  /** Takes none; anything but {} is refused. */
+  specs: unknown;
+  /** Takes none; anything but {} is refused. */
+  gpu: unknown;
+  /** Thresholds (load per CPU, memory available, disk warn/fail) and failed units to ignore; validated. */
+  health: HealthSettings;
+  /** `protected` refuses every action; `actions` (default suspend only) and `delaySeconds`; validated. */
+  power: Partial<PowerSettings>;
+  /** The relay config: `targets` by name ({mac, broadcast?, port?}) and `packets`; validated. Callers name a target only. */
+  wake: unknown;
 }
 
 export type OfficialCatalog = { readonly [N in OfficialPluginName]: OfficialPlugin<PluginSettings[N]> };
@@ -52,6 +72,16 @@ export type PluginCatalog = Readonly<Record<string, CatalogEntry>>;
 export const officialPlugins: OfficialCatalog = {
   disk: { summary: "Filesystems, pools and physical disks", access: "read", changelog: "apps/hx/cli/modules/disk/CHANGELOG.md",
     procedures: settings => diskModule(realDiskDeps(settings)) },
+  specs: { summary: "Hardware inventory: system, CPU, memory, GPU, storage, network, PCI, USB, sensors", access: "read",
+    changelog: "apps/hx/cli/modules/specs/CHANGELOG.md", procedures: settings => (specsSettings(settings), specsModule(realSpecsDeps())) },
+  gpu: { summary: "GPU cards: model, driver, utilisation, memory, temperature, power and NVIDIA processes", access: "read",
+    changelog: "apps/hx/cli/modules/gpu/CHANGELOG.md", procedures: settings => (gpuSettings(settings), gpuModule(realGpuDeps())) },
+  health: { summary: "Lightweight health checks: load, memory, swap, filesystems, failed units, clock sync, reboot", access: "read",
+    changelog: "apps/hx/cli/modules/health/CHANGELOG.md", procedures: settings => healthModule(realHealthDeps(), healthSettings(settings)) },
+  power: { summary: "Suspend, reboot or power off this machine: previewed, one-time token, audited (suspend only unless enabled)", access: "write",
+    changelog: "apps/hx/cli/modules/power/CHANGELOG.md", procedures: settings => powerModule(realPowerDeps(), settings) },
+  wake: { summary: "Wake-on-LAN relay: magic packets to machines named in this host's config", access: "write",
+    changelog: "apps/hx/cli/modules/wake/CHANGELOG.md", procedures: settings => wakeModule(realWakeDeps(), settings) },
 };
 
 /** Every plugin's procedures with default settings: the schemas clients embed to recognise official plugins. */

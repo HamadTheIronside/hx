@@ -1,0 +1,19 @@
+# health plugin changelog
+
+The `health` official plugin (`health.check`, `GET /health/check`). Until it is
+released on its own, its version is the hx build version (`YYYY.MM.DD-<sha>`);
+each heading below is the date part of the first build that carries the change.
+
+## 2026.12.14
+
+- Official plugin `health`, the lightweight machine health check: read-only, in
+  the public host's read-only preset.
+- Generic Linux checks of load per CPU, available memory, swap, storage
+  filesystem use, failed systemd units, clock sync, uptime and a pending reboot,
+  rolled up to the worst status (`unknown` counts as `warn`).
+- Each check is bounded and independent: a reader that fails or hangs makes that
+  check `unknown`, never the whole answer.
+- Optional settings for the load, memory and filesystem thresholds and exact
+  unit names to ignore; settings never change the response schema.
+- Owns its real IO, so `modules/health/index.ts` also loads by file path from a
+  host config with nothing injected.

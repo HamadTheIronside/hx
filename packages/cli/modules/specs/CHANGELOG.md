@@ -1,0 +1,19 @@
+# specs plugin changelog
+
+The `specs` official plugin (`specs.collect`, `GET /specs`). Until it is released
+on its own, its version is the hx build version (`YYYY.MM.DD-<sha>`); each heading
+below is the date part of the first build that carries the change.
+
+## 2026.12.14
+
+- Official plugin `specs`, read-only, in the public host's read-only preset: the
+  hardware inventory of this machine (system, CPU, memory, GPU, storage,
+  network, PCI, USB, sensors, displays, battery) as rows of values per section.
+- Owns its real IO, so `modules/specs/index.ts` also loads by file path from a
+  host config with nothing injected. Takes no settings.
+- Serial numbers and MAC addresses are redacted by default; `reveal=true`
+  shows them.
+- `section=<name>` returns one section; an unknown or repeated section answers
+  400.
+- Extracted from the fleet's hardware inventory collector, which now runs on
+  this module with the site's expected disks.
