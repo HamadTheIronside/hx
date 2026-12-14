@@ -82,13 +82,7 @@ Tailscale supplies identity, and hx sends no credentials of its own. A host list
 
 ## Licensing
 
-| Part | License |
-| --- | --- |
-| Core (CLI and host) | [AGPL-3.0](LICENSE) with the [hx Module Exception](MODULE-EXCEPTION.md) |
-| `@hx/sdk`, the module API | [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0) |
-| Your modules | Your choice, including private or proprietary, if they use only the public `@hx/sdk` API. |
-
-Modules load into the AGPL-licensed host process, so the SDK's Apache license is not enough on its own. The [hx Module Exception](MODULE-EXCEPTION.md) is an additional permission under section 7 of the AGPLv3: a module that interacts with hx only through the public module interface does not have to be licensed under the AGPL. It does not cover changes to hx itself or code copied from the core. This is a summary; the exception text governs.
+hx is [MIT](LICENSE) licensed: the CLI, the host, `@hx/sdk` and this documentation. Your modules are yours, and you can license them on any terms, including private or proprietary.
 
 ## Roadmap
 
