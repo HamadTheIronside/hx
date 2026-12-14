@@ -11,7 +11,7 @@ import { base } from '../data/nav';
 
   <section class="wrap prose">
     <h2>Can I use it today?</h2>
-    <p>No. The client and host are built, but they aren’t published, so there is nothing to install yet. See <a href={`${base}install/`}>installation status</a>.</p>
+    <p>Yes, as a pre-1.0 release for Linux and macOS. See <a href={`${base}install/`}>install</a>. The module API may still change.</p>
 
     <h2>How is it different from SSH?</h2>
     <p>SSH gives you a shell, and you have to remember which machine to ask and what to type. An hx node advertises named commands with typed results, and the client discovers them. A caller of a host command gets that command, not a shell. For the shell itself, <code>hx ssh</code> and <code>hx @all run</code> wrap Tailscale SSH.</p>

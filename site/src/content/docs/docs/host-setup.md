@@ -3,10 +3,6 @@ title: Host setup
 description: How an hx host runs, what it serves and how to check it.
 ---
 
-:::caution[Pre-release]
-The host is not published yet. This page describes how it behaves, so you can plan for it.
-:::
-
 ## Before you start
 
 - A Linux machine running `tailscaled`, signed in as the same user as your client. It can't be a tagged node.

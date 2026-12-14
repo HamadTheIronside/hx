@@ -3,14 +3,10 @@ title: Quickstart
 description: From a host to your first command.
 ---
 
-:::caution[Pre-release]
-You can't install hx yet. This page shows how the built client and host behave, so you know what to expect when they are published.
-:::
-
 ## What you need
 
 - Two machines, here `pc` and `nas`, signed in to Tailscale as the same user. Neither can be a tagged node.
-- The `tailscale` command and Bun 1.4.4 on both, plus the hx client bundle. The examples call it `hx`.
+- The `tailscale` command and hx on both: `curl -fsSL https://github.com/HamadTheIronside/hx/releases/latest/download/install.sh | sh`.
 - A tailnet policy that lets `pc` reach port 7710 on `nas`.
 
 `hx init` installs Tailscale, names a device and signs it in. Add `--dry-run` to see the steps first.

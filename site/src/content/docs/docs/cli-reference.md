@@ -3,8 +3,8 @@ title: CLI reference
 description: Commands and options of the hx client.
 ---
 
-:::caution[Pre-release]
-The client is built but not published, so you can't install it yet.
+:::note[Pre-1.0]
+Commands and output may still change between releases. [Install hx](https://hamadtheironside.github.io/hx/install/) first.
 :::
 
 ## Module commands

@@ -1,0 +1,51 @@
+name: Release
+
+# Push a tag vX.Y.Z on main to build every binary, attest it and publish the GitHub release.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun run test
+      - name: Build binaries, SDK tarball and checksums
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          test "$(jq -r .version packages/cli/package.json)" = "$version"
+          HX_VERSION="$version" bun run release
+          ./dist/release/hx-linux-x64 version | grep -Fx "hx $version (linux-x64)"
+          (cd packages/sdk && npm pack --pack-destination ../../dist/release)
+          cp install.sh dist/release/install.sh
+          cd dist/release
+          sha256sum hx-* hx-sdk-*.tgz install.sh > checksums.txt
+          cat checksums.txt
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            dist/release/hx-*
+            dist/release/install.sh
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" dist/release/* --repo "$GITHUB_REPOSITORY" --title "hx $TAG" --notes-file "docs/releases/$TAG.md" --verify-tag

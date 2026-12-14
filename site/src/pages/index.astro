@@ -60,7 +60,7 @@ const features: { title: string; status: keyof typeof chips; body: string; code:
 <Page title={`hx: ${tagline}`} description={description}>
   <section class="wrap hero">
     <div>
-      <p class="pill"><span></span>Pre-release · MIT</p>
+      <p class="pill"><span></span>v0.1.0 · MIT</p>
       <h1>one command line for every node on your <em>tailnet</em></h1>
       <p class="lede">{description}</p>
       <p class="kicker">typed commands · extendable modules · Tailscale</p>
@@ -118,12 +118,13 @@ const features: { title: string; status: keyof typeof chips; body: string; code:
   <section class="wrap" aria-labelledby="install">
     <div class="install">
       <div>
-        <h2 id="install">Install: coming soon</h2>
-        <p>The client and host are built and tested, but their source and builds aren’t published yet. The repository holds the documentation, the license and the <a href={`${repo}/tree/main/packages/sdk`}>SDK source</a>.</p>
+        <h2 id="install">Install</h2>
+        <p>One binary for Linux x64, Linux arm64 and macOS arm64, checked against the release checksums and installed for your user only.</p>
+        <pre><code>curl -fsSL https://github.com/HamadTheIronside/hx/releases/latest/download/install.sh | sh</code></pre>
       </div>
       <div>
-        <p>See what you will need, what you can do today and what is planned.</p>
-        <p><a class="button" href={`${base}install/`}>Installation status</a></p>
+        <p>Other platforms, manual download and provenance checks.</p>
+        <p><a class="button" href={`${base}install/`}>Install options</a></p>
       </div>
     </div>
   </section>

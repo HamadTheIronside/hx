@@ -1,8 +1,9 @@
 ![hx: one command line for every node on your tailnet](assets/poster.svg)
 
 [![License: MIT](https://img.shields.io/github/license/HamadTheIronside/hx?labelColor=0d1117&color=3fb950)](LICENSE)
-[![Release: pre-release](https://img.shields.io/badge/release-pre--release-3fb950?labelColor=0d1117&color=3fb950)](#install)
-[![Platform: Linux and macOS](https://img.shields.io/badge/platform-linux%20%7C%20macOS-3fb950?labelColor=0d1117&color=3fb950)](#install)
+[![Release](https://img.shields.io/github/v/release/HamadTheIronside/hx?include_prereleases&sort=semver&labelColor=0d1117&color=3fb950)](#install)
+[![CI](https://img.shields.io/github/actions/workflow/status/HamadTheIronside/hx/ci.yml?branch=main&label=CI&labelColor=0d1117)](https://github.com/HamadTheIronside/hx/actions/workflows/ci.yml)
+[![Platform: Linux and macOS](https://img.shields.io/badge/platform-linux%20x64%20%7C%20linux%20arm64%20%7C%20macOS%20arm64-3fb950?labelColor=0d1117&color=3fb950)](#install)
 [![Runtime: Bun](https://img.shields.io/badge/runtime-Bun-3fb950?labelColor=0d1117&color=3fb950&logo=bun&logoColor=white)](https://bun.sh)
 [![Network: Tailscale](https://img.shields.io/badge/network-Tailscale-3fb950?labelColor=0d1117&color=3fb950&logo=tailscale&logoColor=white)](https://tailscale.com)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-3fb950?labelColor=0d1117&color=3fb950)](CONTRIBUTING.md)
@@ -12,7 +13,13 @@ When your fleet outgrows SSH aliases and hope, Kubernetes can feel like a lot ju
 
 ## Install
 
-**Coming: you can't install hx yet.** The client and host are built, but their source and builds aren't published. Watch this repository for the first release, or see [install status](https://hamadtheironside.github.io/hx/install/).
+```sh
+curl -fsSL https://github.com/HamadTheIronside/hx/releases/latest/download/install.sh | sh
+```
+
+This puts `hx` in `~/.local/bin` for Linux x64, Linux arm64 or macOS arm64, after checking it against the release's `checksums.txt`. It never uses sudo. Pin a version with `HX_VERSION=0.1.0`, or pick another directory with `HX_INSTALL_DIR`. Prefer to check first? Download a binary and `checksums.txt` from the [latest release](https://github.com/HamadTheIronside/hx/releases/latest), run `sha256sum -c checksums.txt --ignore-missing`, and verify where it was built with `gh attestation verify hx-linux-x64 --repo HamadTheIronside/hx`.
+
+Then, on each machine signed in to Tailscale as you: `hx host` to serve it, `hx nodes` to see the others. See the [quickstart](https://hamadtheironside.github.io/hx/docs/quickstart/). To build from source, see [releasing](docs/releasing.md).
 
 ## Example
 
@@ -20,7 +27,7 @@ When your fleet outgrows SSH aliases and hope, Kubernetes can feel like a lot ju
 $ hx nodes
 NODE           ADDRESS     STATUS      VERSION             MODULES
 laptop (this)  100.64.0.1  no hx host  -                   -
-nas            100.64.0.2  ok          2026.12.14-abc1234  disk
+nas            100.64.0.2  ok          0.1.0               disk
 
 $ hx @nas
 MODULE  ACTION  NODES  SUMMARY
@@ -31,7 +38,7 @@ $ hx @nas disk usage
 
 ## Plugins
 
-Official plugins add commands to a host; with no config, a host serves the read-only ones. `disk` is built; more are planned. You can also write your own module in TypeScript with [`@hx/sdk`](packages/sdk/). Plugins and modules are not sandboxed. See the [plugin catalog](https://hamadtheironside.github.io/hx/plugins/).
+Official plugins add commands to a host; with no config, a host serves the read-only ones. `disk` ships in every binary; more are planned. You can also write your own module in TypeScript with [`@hx/sdk`](packages/sdk/). Plugins and modules are not sandboxed. See the [plugin catalog](https://hamadtheironside.github.io/hx/plugins/).
 
 ## Links
 

@@ -4,7 +4,7 @@ description: Build a command and load it on a host.
 ---
 
 :::caution[Pre-release]
-The API may change. `@hx/sdk` is not published to a package registry, and the host that loads modules is not published yet.
+The API may change. `@hx/sdk` is not on a package registry yet: use the `hx-sdk` tarball from the [latest release](https://github.com/HamadTheIronside/hx/releases/latest) or the [source](https://github.com/HamadTheIronside/hx/tree/main/packages/sdk).
 :::
 
 ## A complete module
