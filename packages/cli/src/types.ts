@@ -123,6 +123,8 @@ export interface Flag {
   schema: Schema;
   required: boolean;
   description: string;
+  /** A write-only body field (`writeOnly: true`): read from a hidden prompt or stdin, never a command-line option. */
+  secret?: true;
 }
 
 export interface Operation {
@@ -141,8 +143,10 @@ export interface Operation {
   /** Set when the JSON body is not an object; supplied with --body '<json>'. */
   rawBody?: { required: boolean; schema: Schema };
   hasBody: boolean;
-  /** JSON Schema of the success response body (`$ref`s resolved); drives the human output. */
+  /** JSON Schema of the success response body, or of each event of a stream (`$ref`s resolved); drives the human output. */
   response?: Schema;
   /** Images declared by the success response, if any. */
   responseImages?: string[];
+  /** `secret`: one host at a time, a fresh whois per call on the host; MCP leaves its writes out unless allowed. */
+  access?: "secret";
 }

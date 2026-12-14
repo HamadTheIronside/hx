@@ -29,7 +29,8 @@ export function publicBuildConfig(version: string, bundled: boolean): Bun.BuildC
   return {
     entrypoints: [resolve(root, "src/public.ts")],
     target: "bun", minify: true,
-    define: { HX_PUBLIC: "true", HX_VERSION: JSON.stringify(version), HX_BUNDLED: String(bundled) },
+    // HX_UPDATE_URL: the signed update channel this build trusts (docs/update-channel.md); empty disables updates.
+    define: { HX_PUBLIC: "true", HX_VERSION: JSON.stringify(version), HX_BUNDLED: String(bundled), HX_UPDATE_URL: JSON.stringify(process.env.HX_UPDATE_URL ?? "") },
     plugins: [{
       name: "runtime-only-contracts",
       setup(builder) {

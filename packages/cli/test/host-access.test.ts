@@ -1,0 +1,407 @@
+// hx 0.2 host foundations: allowedLogins with read/write ceilings (tagged peers and tagged hosts), host config
+// schema versions and migration, and the boot service (hx host install / uninstall / status).
+import { afterEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createCoreApp, type HostFetch, type HostIO } from "../src/host/core.ts";
+import { HOST_CONFIG_SCHEMA, migrateHostConfig } from "../src/host/config-schema.ts";
+import { loadHostConfig } from "../src/host/config.ts";
+import { createGate, type AllowedLogins } from "../src/host/gate.ts";
+import { hostService, hostUnit, MARKER, parseUnit, serviceOptions, systemdWord, USER_COMMENT, type ServiceIO } from "../src/host/host-service.ts";
+import type { LocalStatus, Whois } from "../src/host/localapi.ts";
+import { publicHostCommand } from "../src/host/public-host.ts";
+import { UNIT_PATH } from "../src/host/service.ts";
+import type { Deps } from "../src/types.ts";
+import { makeKit } from "./helpers.ts";
+
+const OWNER = "owner@example.com";
+const dirs: string[] = [];
+const kits: { cleanup: () => void }[] = [];
+const tempDir = () => { const dir = mkdtempSync(join(tmpdir(), "hx-host-access-")); dirs.push(dir); return dir; };
+const kitFor = (...args: Parameters<typeof makeKit>) => { const kit = makeKit(...args); kits.push(kit); return kit; };
+afterEach(() => {
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  for (const kit of kits.splice(0)) kit.cleanup();
+});
+
+const self = (tags?: string[]): LocalStatus => ({
+  BackendState: "Running",
+  Self: { HostName: "lab", DNSName: "lab.tail.ts.net.", UserID: 1, TailscaleIPs: ["100.64.0.1"], ...(tags ? { Tags: tags } : {}) },
+  User: { 1: { LoginName: OWNER } },
+});
+const user = (login: string): Whois => ({ Node: { Name: "laptop.", Tags: null }, UserProfile: { LoginName: login } });
+// A tagged node's profile is the shared "tagged-devices" user; a crafted one may even show a real login.
+const tagged = (tags: string[], login = "tagged-devices"): Whois => ({ Node: { Name: "ci.", Tags: tags }, UserProfile: { LoginName: login } });
+
+function gateWith(peers: Record<string, Whois>, allowedLogins?: AllowedLogins, status = self(), extra: Partial<Parameters<typeof createGate>[0]> = {}) {
+  const seen: { ip: string; ceiling: string }[] = [];
+  const whois: string[] = [];
+  const gate = createGate({
+    now: () => 0, ...(allowedLogins ? { allowedLogins } : {}), ...extra,
+    localapi: { status: async () => status, whois: async addr => { whois.push(addr); const body = peers[addr.replace(/:\d+$/, "")]; return body ? { status: 200, body } : { status: 404 }; } },
+    handle: (_r, ip, ceiling) => (seen.push({ ip, ceiling }), Response.json({ ceiling })),
+  });
+  const call = async (ip: string, path = "/x") => {
+    const res = await gate(new Request(`http://100.64.0.1:7710${path}`), { requestIP: () => ({ address: ip, port: 1 }) });
+    return { status: res.status, body: await res.json() as { ceiling?: string; error?: string } };
+  };
+  return { call, seen, whois };
+}
+
+describe("allowedLogins at the gate", () => {
+  test("without allowedLogins only the owner gets in, with the write ceiling (0.1 behaviour)", async () => {
+    const g = gateWith({ "100.64.0.9": user("OWNER@example.com"), "100.64.0.2": user("friend@example.com") });
+    expect(await g.call("100.64.0.9")).toEqual({ status: 200, body: { ceiling: "write" } });
+    expect((await g.call("100.64.0.2")).status).toBe(403);
+  });
+
+  test("an allowed login gets its ceiling; logins compare case-insensitively; others are still refused", async () => {
+    const g = gateWith({ "100.64.0.2": user("Friend@Example.com"), "100.64.0.3": user("helper@example.com"), "100.64.0.4": user("stranger@example.com") },
+      { "friend@example.com": "read", "HELPER@example.com": "write" });
+    expect(await g.call("100.64.0.2")).toEqual({ status: 200, body: { ceiling: "read" } });
+    expect(await g.call("100.64.0.3")).toEqual({ status: 200, body: { ceiling: "write" } });
+    expect((await g.call("100.64.0.4")).status).toBe(403);
+  });
+
+  test("tagged refusal: a tagged peer is refused unless one of its tags is allowed, whatever login its profile shows", async () => {
+    const peers = { "100.64.0.5": tagged(["tag:ci"]), "100.64.0.6": tagged(["tag:other"], OWNER), "100.64.0.7": tagged(["tag:ci"], "friend@example.com") };
+    const none = gateWith(peers);
+    for (const ip of Object.keys(peers)) expect(await none.call(ip)).toEqual({ status: 403, body: { error: "tagged nodes are not allowed" } });
+    expect(none.seen).toEqual([]);
+    // The tag admits it; a login entry never admits a tagged node, not even the owner's login.
+    const some = gateWith(peers, { "tag:CI": "read", "friend@example.com": "write" });
+    expect(await some.call("100.64.0.5")).toEqual({ status: 200, body: { ceiling: "read" } });
+    expect((await some.call("100.64.0.6")).status).toBe(403);
+    expect(await some.call("100.64.0.7")).toEqual({ status: 200, body: { ceiling: "read" } });
+    // Several matching tags: the highest ceiling.
+    const both = gateWith({ "100.64.0.8": tagged(["tag:ci", "tag:deploy"]) }, { "tag:ci": "read", "tag:deploy": "write" });
+    expect(await both.call("100.64.0.8")).toEqual({ status: 200, body: { ceiling: "write" } });
+  });
+
+  test("a tagged host has no owner: nobody gets in without allowedLogins, and with them only those listed", async () => {
+    const peers = { "100.64.0.9": user(OWNER), "100.64.0.2": user("friend@example.com"), "100.64.0.5": tagged(["tag:monitor"]) };
+    const bare = gateWith(peers, undefined, self(["tag:server"]));
+    expect(await bare.call("100.64.0.9")).toEqual({ status: 403, body: { error: "this node has no owner login; allow callers with allowedLogins in the host config" } });
+    expect(bare.whois).toEqual([]);
+    const server = gateWith(peers, { "friend@example.com": "write", "tag:monitor": "read" }, self(["tag:server"]));
+    expect((await server.call("100.64.0.9")).status).toBe(403); // the login that tagged it is not its owner
+    expect(await server.call("100.64.0.2")).toEqual({ status: 200, body: { ceiling: "write" } });
+    expect(await server.call("100.64.0.5")).toEqual({ status: 200, body: { ceiling: "read" } });
+  });
+
+  test("owner-only routes ignore allowedLogins; the cache keeps each peer's own ceiling", async () => {
+    const g = gateWith({ "100.64.0.9": user(OWNER), "100.64.0.2": user("friend@example.com"), "100.64.0.5": tagged(["tag:ci"]) },
+      { "friend@example.com": "write", "tag:ci": "write" }, self(), { operatorLogin: OWNER, operatorPaths: new Set(["/secret"]) });
+    expect((await g.call("100.64.0.2", "/secret")).status).toBe(403);
+    expect((await g.call("100.64.0.5", "/secret")).status).toBe(403);
+    expect((await g.call("100.64.0.9", "/secret")).status).toBe(200);
+    const r = gateWith({ "100.64.0.2": user("friend@example.com") }, { "friend@example.com": "read" });
+    await r.call("100.64.0.2");
+    expect(await r.call("100.64.0.2")).toEqual({ status: 200, body: { ceiling: "read" } });
+    expect(r.whois).toHaveLength(1);
+  });
+});
+
+const module = `
+  import { defineModule } from "@hx-exec/sdk";
+  let n = 0;
+  export const procedures = defineModule("counter", [
+    { action: "get", summary: "Read", method: "GET", path: "/counter", hx: { readOnly: true, scope: "read" }, response: { type: "object" }, handler: async () => ({ n }) },
+    { action: "bump", summary: "Bump", method: "POST", path: "/counter", hx: { readOnly: false, scope: "write" }, response: { type: "object" }, handler: async () => ({ n: ++n }) },
+  ]);
+`;
+
+describe("read ceiling end to end on the public host", () => {
+  test("a read-only caller reads but is refused writes before the handler runs; a write caller and the owner write", async () => {
+    const dir = tempDir();
+    writeFileSync(join(dir, "counter.ts"), module);
+    writeFileSync(join(dir, "host.json"), JSON.stringify({ schemaVersion: 2, modules: ["./counter.ts"],
+      allowedLogins: { "friend@example.com": "read", "tag:ci": "read", "helper@example.com": "write" } }));
+    const peers: Record<string, Whois> = { "100.64.0.9": user(OWNER), "100.64.0.2": user("friend@example.com"), "100.64.0.5": tagged(["tag:ci"]), "100.64.0.3": user("helper@example.com") };
+    const listening = Promise.withResolvers<HostFetch>();
+    const io: HostIO = {
+      now: () => 1, log: () => {},
+      localapi: { status: async () => self(), whois: async addr => ({ status: 200, body: peers[addr.replace(/:\d+$/, "")]! }) },
+      serve: ({ port, fetch }) => (listening.resolve(fetch), { port, stop: () => {} }),
+      sleep: (_, signal) => new Promise(done => signal.aborted ? done() : signal.addEventListener("abort", () => done(), { once: true })),
+    };
+    const kit = kitFor();
+    const stop = new AbortController();
+    const done = publicHostCommand({ ...kit.deps, env: {}, signal: stop.signal, out: () => {} }, { config: join(dir, "host.json"), check: false }, io);
+    try {
+      const handler = await listening.promise;
+      const call = async (ip: string, method: string) => {
+        const res = await handler(new Request("http://100.64.0.1:7710/counter", { method, headers: { host: "100.64.0.1:7710" } }), { requestIP: () => ({ address: ip, port: 1 }) });
+        return { status: res.status, body: await res.json() };
+      };
+      expect(await call("100.64.0.2", "GET")).toEqual({ status: 200, body: { n: 0 } });
+      expect(await call("100.64.0.2", "POST")).toEqual({ status: 403, body: { error: "counter.bump changes this machine; your access to this host is read-only" } });
+      expect(await call("100.64.0.5", "POST")).toMatchObject({ status: 403 });
+      expect(await call("100.64.0.9", "GET")).toEqual({ status: 200, body: { n: 0 } }); // no refused write ran
+      expect(await call("100.64.0.3", "POST")).toEqual({ status: 200, body: { n: 1 } });
+      expect(await call("100.64.0.9", "POST")).toEqual({ status: 200, body: { n: 2 } });
+    } finally {
+      stop.abort();
+      await done;
+    }
+  });
+
+  test("the well-known documents stay readable under a read ceiling", async () => {
+    const app = createCoreApp({ node: "lab", version: "t", procedures: [], onError: () => {} });
+    expect((await app(new Request("http://x/.well-known/hx"), "100.64.0.2", "read")).status).toBe(200);
+  });
+});
+
+describe("host config schema versions", () => {
+  const write = (body: unknown) => { const file = join(tempDir(), "host.json"); writeFileSync(file, JSON.stringify(body)); return file; };
+
+  test("a 0.1 config (no schemaVersion) loads unchanged: same plugins and procedures, same check output, file untouched", async () => {
+    const file = write({ plugins: ["disk"], settings: {} });
+    const before = readFileSync(file, "utf8");
+    const loaded = await loadHostConfig(file, []);
+    expect(loaded.schemaVersion).toBe(1);
+    expect(loaded.allowedLogins).toEqual({});
+    expect(loaded.plugins).toEqual(["disk"]);
+    const v2 = await loadHostConfig(write({ schemaVersion: 2, plugins: ["disk"] }), []);
+    expect(loaded.procedures.map(p => `${p.method} ${p.path}`)).toEqual(v2.procedures.map(p => `${p.method} ${p.path}`));
+    const kit = kitFor();
+    expect(await publicHostCommand(kit.deps, { config: file, check: true })).toBe(0);
+    expect(kit.out()).toBe("Host config OK (plugins: disk; 0 local procedures)\n");
+    expect(readFileSync(file, "utf8")).toBe(before);
+  });
+
+  test("migration: 1 -> current, explicit 1 accepted, unknown keys and malformed values refused", () => {
+    expect(migrateHostConfig({ plugins: ["disk"] })).toEqual({ from: 1, config: { schemaVersion: HOST_CONFIG_SCHEMA, plugins: ["disk"], modules: [], settings: {}, allowedLogins: {} } });
+    expect(migrateHostConfig({ schemaVersion: 1, modules: ["./m.ts"] }).config.modules).toEqual(["./m.ts"]);
+    expect(migrateHostConfig({ schemaVersion: 2 }).config).toEqual({ schemaVersion: 2, plugins: [], modules: [], settings: {}, allowedLogins: {} });
+    expect(() => migrateHostConfig({})).toThrow("expected");
+    expect(() => migrateHostConfig({ plugins: [], extra: 1 })).toThrow("expected");
+    expect(() => migrateHostConfig({ schemaVersion: 2, extra: 1 })).toThrow("expected");
+    expect(() => migrateHostConfig({ schemaVersion: 1, allowedLogins: {} })).toThrow(`allowedLogins needs "schemaVersion": 2`);
+    expect(() => migrateHostConfig({ schemaVersion: 2.5 })).toThrow("whole number");
+    expect(() => migrateHostConfig({ schemaVersion: 0 })).toThrow("whole number");
+  });
+
+  test("a newer schema is refused, and so is allowedLogins in a file without a version", async () => {
+    await expect(loadHostConfig(write({ schemaVersion: 3, plugins: ["disk"] }), [])).rejects.toThrow("schemaVersion 3 is newer than this hx understands (up to 2); update hx");
+    await expect(loadHostConfig(write({ plugins: ["disk"], allowedLogins: { "a@b.c": "read" } }), [])).rejects.toThrow(`allowedLogins needs "schemaVersion": 2`);
+  });
+
+  test("allowedLogins entries: logins or tags, read or write, no duplicates; the check lists them", async () => {
+    for (const [allowedLogins, message] of [
+      [["a@b.c"], "expected {"], [{ "not-a-login": "read" }, "neither a login"], [{ "tag:": "read" }, "neither a login"],
+      [{ "a@b.c": "admin" }, `"a@b.c" must be "read" or "write"`], [{ "a@b.c": "read", "A@B.C": "write" }, "listed twice"],
+    ] as const) {
+      await expect(loadHostConfig(write({ schemaVersion: 2, allowedLogins }), [])).rejects.toThrow(message);
+    }
+    const kit = kitFor();
+    const file = write({ schemaVersion: 2, plugins: ["disk"], allowedLogins: { "friend@example.com": "read", "tag:ci": "write" } });
+    expect(await publicHostCommand(kit.deps, { config: file, check: true })).toBe(0);
+    expect(kit.out()).toBe("Host config OK (plugins: disk; 0 local procedures; allowed: friend@example.com (read), tag:ci (write))\n");
+  });
+});
+
+describe("hx host install / uninstall / status", () => {
+  const BIN = "/usr/local/bin/hx";
+
+  /**
+   * A fake root shell and systemd: files, users, enabled units and running units. `reboot()` stops everything
+   * and starts what multi-user.target wants, which is what a real boot does with an enabled unit.
+   */
+  function machine(o: { socket?: number; users?: string[]; unit?: string; probe?: number } = {}) {
+    const files = new Map<string, string>(o.unit === undefined ? [] : [[UNIT_PATH, o.unit]]);
+    const users = new Map((o.users ?? []).map(name => [name, "someone"]));
+    const wants = new Set<string>();
+    const active = new Set<string>();
+    const runs: string[][] = [];
+    const wantedBy = (text: string | undefined) => /\n\[Install\]\n(?:.*\n)*?WantedBy=multi-user\.target\n/.test(text ?? "");
+    const exec = (argv: string[]) => {
+      runs.push(argv);
+      const ok = (stdout = "") => ({ code: 0, stdout, stderr: "" });
+      const [cmd, a, b, c] = argv;
+      if (cmd === "getent" && a === "passwd") return users.has(b!) ? ok(`${b}:x:990:990:${users.get(b!)}:/var/lib/hx:/usr/sbin/nologin\n`) : { code: 2, stdout: "", stderr: "" };
+      if (cmd === "useradd") return (users.set(argv.at(-1)!, argv[argv.indexOf("--comment") + 1]!), ok());
+      if (cmd === "userdel") return (users.delete(a!), ok());
+      if (cmd === "runuser") return { code: o.probe ?? 0, stdout: "", stderr: o.probe ? "permission denied" : "" };
+      if (cmd === "sh" && a === "-c") {
+        const m = /^printf %s '([\s\S]*)' > '?([^' ]+)\.new'? && mv/.exec(b!);
+        if (!m) throw new Error(`unexpected shell: ${b}`);
+        return (files.set(m[2]!, m[1]!.replace(/'\\''/g, "'")), ok());
+      }
+      if (cmd === "rm") return (files.delete(argv.at(-1)!), ok());
+      if (cmd === "systemctl") {
+        const unit = argv.at(-1)!.replace(/\.service$/, "");
+        if (a === "daemon-reload") return ok();
+        if (a === "enable") { if (!wantedBy(files.get(UNIT_PATH))) return { code: 1, stdout: "", stderr: "no [Install]" }; wants.add(unit); return ok(); }
+        if (a === "restart") return (active.add(unit), ok());
+        if (a === "disable" && b === "--now") return (wants.delete(c!.replace(/\.service$/, "")), active.delete(c!.replace(/\.service$/, "")), ok());
+        if (a === "is-enabled") return files.has(UNIT_PATH) ? (wants.has(unit) ? ok("enabled\n") : { code: 1, stdout: "disabled\n", stderr: "" }) : { code: 1, stdout: "", stderr: "" };
+        if (a === "is-active") return active.has(unit) ? ok("active\n") : { code: 3, stdout: "inactive\n", stderr: "" };
+      }
+      throw new Error(`unexpected command: ${argv.join(" ")}`);
+    };
+    const io: ServiceIO = { readUnit: async () => files.get(UNIT_PATH), socketMode: async () => o.socket };
+    const reboot = () => { active.clear(); for (const unit of wants) if (wantedBy(files.get(`/etc/systemd/system/${unit}.service`))) active.add(unit); };
+    return { files, users, wants, active, runs, exec, io, reboot };
+  }
+
+  function run(m: ReturnType<typeof machine>, args: string[], over: Partial<Deps> = {}) {
+    const kit = kitFor({ isRoot: true, execPath: BIN, exec: m.exec });
+    const checked: (string | undefined)[] = [];
+    const done = hostService({ ...kit.deps, ...over }, serviceOptions(args), async config => void checked.push(config), m.io);
+    return { kit, checked, done };
+  }
+
+  test("reboot survival: install enables a unit multi-user.target wants, starts it, and it is running again after a reboot", async () => {
+    const m = machine({ socket: 0o666 });
+    const { kit, done } = run(m, ["install", "--config", "/etc/hx/host.json"]);
+    expect(await done).toBe(0);
+    const unit = m.files.get(UNIT_PATH)!;
+    expect(unit).toContain("\n[Install]\nWantedBy=multi-user.target\n");
+    expect(unit).toContain("\nRestart=on-failure\n");
+    expect(unit).toContain("\nAfter=network-online.target tailscaled.service\n");
+    expect(unit).toContain(`\nExecStart=${BIN} host --config /etc/hx/host.json\n`);
+    expect(m.wants.has("hx-host")).toBe(true);
+    m.reboot();
+    expect(m.active.has("hx-host")).toBe(true);
+    expect(kit.out()).toContain("hx-host.service enabled, active; starts at boot");
+  });
+
+  test("a dedicated hx user when the tailscaled socket is open to all users: created, proven able to read the config, sandboxed", async () => {
+    const m = machine({ socket: 0o666 });
+    const { kit, checked, done } = run(m, ["install", "--config", "/etc/hx/host.json"]);
+    expect(await done).toBe(0);
+    expect(checked).toEqual(["/etc/hx/host.json"]);
+    expect(m.users.has("hx")).toBe(true);
+    expect(m.runs.map(r => r[0])).toEqual(["getent", "useradd", "runuser", "sh", "systemctl", "systemctl", "systemctl", "systemctl", "systemctl"]);
+    expect(m.runs.find(r => r[0] === "runuser")).toEqual(["runuser", "-u", "hx", "--", "env", "HOME=/var/lib/hx", "XDG_STATE_HOME=/var/lib", "XDG_CONFIG_HOME=/etc", BIN, "host", "--config", "/etc/hx/host.json", "--check-config"]);
+    const unit = m.files.get(UNIT_PATH)!;
+    for (const line of ["User=hx", "Environment=HOME=/var/lib/hx XDG_STATE_HOME=/var/lib XDG_CONFIG_HOME=/etc", "StateDirectory=hx", "ProtectSystem=strict", "NoNewPrivileges=yes"]) expect(unit).toContain(`${line}\n`);
+    expect(m.users.get("hx")).toBe(USER_COMMENT);
+    expect(parseUnit(unit)).toEqual({ ours: true, user: "hx", exec: `${BIN} host --config /etc/hx/host.json` });
+  });
+
+  test("root when the socket is closed to other users; an existing unit from elsewhere is never replaced", async () => {
+    const closed = machine({ socket: 0o600 });
+    const { kit, done } = run(closed, ["install"]);
+    expect(await done).toBe(0);
+    expect(closed.users.size).toBe(0);
+    expect(parseUnit(closed.files.get(UNIT_PATH)!).user).toBe("root");
+    expect(closed.files.get(UNIT_PATH)).toContain(`ExecStart=${BIN} host\n`);
+    expect(kit.out()).toContain("is not open to other users (mode 600); the host runs as root");
+    await expect(run(machine({ socket: 0o600 }), ["install", "--user", "svc"]).done).rejects.toThrow("only root can check callers");
+
+    const fleet = machine({ socket: 0o666, unit: "[Unit]\nDescription=fleet\n" });
+    await expect(run(fleet, ["install"]).done).rejects.toThrow("was not written by hx host install");
+    await expect(run(fleet, ["uninstall"]).done).rejects.toThrow("not removing it");
+    expect(fleet.files.get(UNIT_PATH)).toBe("[Unit]\nDescription=fleet\n");
+  });
+
+  test("if the hx user cannot read the files, nothing is installed and the new user is removed", async () => {
+    const m = machine({ socket: 0o666, probe: 1 });
+    await expect(run(m, ["install", "--config", "/home/me/host.json"]).done).rejects.toThrow("hx cannot run this hx or read its config and modules");
+    expect(m.files.has(UNIT_PATH)).toBe(false);
+    expect(m.users.has("hx")).toBe(false);
+  });
+
+  test("install and uninstall need root unless --dry-run; --dry-run changes nothing", async () => {
+    const m = machine({ socket: 0o666 });
+    await expect(run(m, ["install"], { isRoot: false }).done).rejects.toThrow("run it as root (sudo), or add --dry-run");
+    const { kit, done } = run(m, ["install", "--dry-run"], { isRoot: false });
+    expect(await done).toBe(0);
+    expect(kit.out()).toContain(MARKER);
+    expect(kit.out()).toContain("  useradd --system");
+    expect(m.runs.map(r => r[0])).toEqual(["getent"]);
+    expect(m.files.size).toBe(0);
+  });
+
+  test("uninstall disables and removes the unit, keeps state and user unless --purge; after a reboot nothing runs", async () => {
+    const m = machine({ socket: 0o666 });
+    await run(m, ["install"]).done;
+    const kept = run(m, ["uninstall"]);
+    expect(await kept.done).toBe(0);
+    expect(kept.kit.out()).toContain("kept /var/lib/hx and user hx (--purge removes them)");
+    expect(m.files.has(UNIT_PATH)).toBe(false);
+    m.reboot();
+    expect(m.active.size).toBe(0);
+    expect(m.users.has("hx")).toBe(true);
+    // Reinstall reuses the user, which still says install created it; --purge removes it.
+    await run(m, ["install"]).done;
+    expect(m.runs.filter(r => r[0] === "useradd")).toHaveLength(1);
+    await run(m, ["uninstall", "--purge"]).done;
+    expect(m.users.has("hx")).toBe(false);
+    expect(m.runs).toContainEqual(["rm", "-rf", "/var/lib/hx"]);
+    expect(m.runs).toContainEqual(["userdel", "hx"]);
+    const again = run(m, ["uninstall"]);
+    expect(await again.done).toBe(0);
+    expect(again.kit.out()).toBe("hx-host.service is not installed\n");
+  });
+
+  test("an existing --user is used and never removed by --purge", async () => {
+    const m = machine({ socket: 0o666, users: ["svc"] });
+    await run(m, ["install", "--user", "svc"]).done;
+    expect(parseUnit(m.files.get(UNIT_PATH)!)).toEqual({ ours: true, user: "svc", exec: `${BIN} host` });
+    await run(m, ["uninstall", "--purge"]).done;
+    expect(m.users.has("svc")).toBe(true);
+    await expect(run(machine({ socket: 0o666 }), ["install", "--user", "nobody2"]).done).rejects.toThrow("--user nobody2: no such user");
+  });
+
+  test("status reports the unit, its user and state; 0 only when enabled and active", async () => {
+    const m = machine({ socket: 0o666 });
+    const before = run(m, ["status", "--json"], { isRoot: false });
+    expect(await before.done).toBe(3);
+    expect(JSON.parse(before.kit.out())).toEqual({ installed: false });
+    await run(m, ["install"]).done;
+    const after = run(m, ["status", "--json"], { isRoot: false });
+    expect(await after.done).toBe(0);
+    expect(JSON.parse(after.kit.out())).toEqual({ installed: true, managed: true, user: "hx", exec: `${BIN} host`, enabled: "enabled", active: "active" });
+    m.active.clear();
+    const stopped = run(m, ["status"], { isRoot: false });
+    expect(await stopped.done).toBe(3);
+    expect(stopped.kit.out()).toContain("  active   inactive\n");
+  });
+
+  test("the bundle runs through its runtime; a bare runtime is refused; odd paths are quoted for systemd", async () => {
+    const m = machine({ socket: 0o600 });
+    await run(m, ["install"], { execPath: "/opt/hx/bun", bundlePath: "/opt/hx/hx-public.js" }).done;
+    expect(parseUnit(m.files.get(UNIT_PATH)!).exec).toBe("/opt/hx/bun /opt/hx/hx-public.js host");
+    await expect(run(machine(), ["install"], { execPath: "/usr/bin/bun" }).done).rejects.toThrow("not running from a compiled hx binary");
+    expect(systemdWord("/etc/hx/my host.json")).toBe('"/etc/hx/my host.json"');
+    expect(systemdWord("/srv/100%/$HOME")).toBe("/srv/100%%/$$HOME");
+    expect(() => systemdWord("a\nb")).toThrow("cannot put");
+  });
+
+  test("flags are per action", () => {
+    expect(serviceOptions(["install", "--config", "/a.json", "--dry-run"])).toEqual({ action: "install", config: "/a.json", dryRun: true });
+    for (const args of [["install", "--purge"], ["status", "--dry-run"], ["uninstall", "--config", "/a"], ["restart"], ["install", "--user", "Bad User"]]) {
+      expect(() => serviceOptions(args)).toThrow();
+    }
+  });
+
+  test.skipIf(!Bun.which("systemd-analyze"))("systemd accepts the generated unit", () => {
+    const dir = tempDir();
+    const file = join(dir, "hx-host.service");
+    writeFileSync(file, hostUnit({ command: ["/bin/true"], config: "/etc/hx/host.json" }));
+    const result = Bun.spawnSync(["systemd-analyze", "verify", "--man=no", file]);
+    expect(result.stderr.toString().split("\n").filter(line => line.includes("hx-host.service:"))).toEqual([]);
+  });
+});
+
+describe("hx plugin enable/disable keeps the file's schema", () => {
+  test("a schema 2 file keeps schemaVersion and allowedLogins; a 0.1 file stays schema 1", async () => {
+    const { managePlugin } = await import("../src/plugin-manage.ts");
+    const dir = tempDir();
+    const v2 = join(dir, "v2.json");
+    const v1 = join(dir, "v1.json");
+    writeFileSync(v2, JSON.stringify({ schemaVersion: 2, plugins: ["disk"], allowedLogins: { "friend@example.com": "read" } }));
+    writeFileSync(v1, JSON.stringify({ plugins: ["disk"] }));
+    const kit = kitFor();
+    expect(await managePlugin("enable", "specs", kit.deps, { config: v2 })).toBe(0);
+    expect(JSON.parse(readFileSync(v2, "utf8"))).toEqual({ schemaVersion: 2, plugins: ["disk", "specs"], allowedLogins: { "friend@example.com": "read" } });
+    expect(await managePlugin("enable", "specs", kit.deps, { config: v1 })).toBe(0);
+    expect(JSON.parse(readFileSync(v1, "utf8"))).toEqual({ plugins: ["disk", "specs"] });
+    writeFileSync(v1, JSON.stringify({ schemaVersion: 3, plugins: [] }));
+    await expect(managePlugin("enable", "specs", kit.deps, { config: v1 })).rejects.toThrow("newer than this hx understands");
+  });
+});

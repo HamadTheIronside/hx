@@ -1,10 +1,12 @@
-import { defineModule, defineProcedure, type Procedure } from "@hx-exec/sdk";
+import { defineModule, defineProcedure, fail, isProcedureError, ProcedureError, type Procedure } from "@hx-exec/sdk";
 import { readFile, stat } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { HxError } from "../discovery.ts";
 import type { ModuleOrigin } from "./core.ts";
 import { checkProcedures, WELL_KNOWN } from "./define.ts";
 import { officialPlugins, pluginNames, type PluginCatalog } from "./plugins.ts";
+import { ConfigError, localPath, migrateHostConfig } from "./config-schema.ts";
+import type { AllowedLogins } from "./gate.ts";
 
 export function hostOptions(args: string[]) {
   let config: string | undefined;
@@ -19,10 +21,6 @@ export function hostOptions(args: string[]) {
   }
   if (!config) throw usage();
   return { config, check };
-}
-
-function localPath(value: unknown): value is string {
-  return typeof value === "string" && !!value.trim() && !/^(?:[\w+.-]+:|\/\/)/.test(value.trim()) && !value.includes("\0");
 }
 
 function validProcedure(p: Procedure, reserved: readonly string[]) {
@@ -43,7 +41,7 @@ function provideSdk() {
   if (sdkRegistered) return;
   Bun.plugin({ name: "hx-sdk", setup(build) {
     for (const specifier of SDK_SPECIFIERS) {
-      build.module(specifier, () => ({ loader: "object", exports: { defineModule, defineProcedure } }));
+      build.module(specifier, () => ({ loader: "object", exports: { defineModule, defineProcedure, ProcedureError, fail, isProcedureError } }));
     }
   } });
   sdkRegistered = true;
@@ -61,6 +59,9 @@ export function enablePlugins(registry: Procedure[], origins: Map<string, Module
     const plugin = Object.hasOwn(catalog, name) ? catalog[name] : undefined;
     if (!plugin) throw new Error(`unknown plugin "${name}"; official plugins: ${pluginNames(catalog).join(", ") || "none"}`);
     if (served.has(name)) continue;
+    if (plugin.requiresSettings && options.settings?.[name] === undefined) {
+      throw new Error(`plugin "${name}" has no defaults; give its settings in "settings": {"${name}": {...}}`);
+    }
     let procedures: Procedure[];
     try { procedures = plugin.procedures(options.settings?.[name]); }
     catch (error) { throw new Error(`plugin "${name}" settings: ${(error as Error).message}`); }
@@ -73,8 +74,6 @@ export function enablePlugins(registry: Procedure[], origins: Map<string, Module
   return registry;
 }
 
-const SHAPE = '{"plugins": ["disk"], "modules": ["./module.ts"], "settings": {"<plugin>": {...}}} (all optional; modules are local file paths only; settings only for listed plugins)';
-
 export interface LoadedConfig {
   /** Builtins, then enabled plugins, then local modules. */
   procedures: Procedure[];
@@ -84,6 +83,10 @@ export interface LoadedConfig {
   plugins: string[];
   /** Procedures added by local modules. */
   local: number;
+  /** Callers admitted besides the owner. */
+  allowedLogins: AllowedLogins;
+  /** The schema version the file was written in (it is migrated in memory, never rewritten). */
+  schemaVersion: number;
 }
 
 /**
@@ -102,16 +105,10 @@ export async function loadHostConfig(file: string, builtins: Procedure[],
   let config;
   try { config = JSON.parse(source); }
   catch { throw fail("invalid JSON"); }
-  const keys = config && typeof config === "object" && !Array.isArray(config) ? Object.keys(config) : [];
-  const plugins: unknown = config?.plugins ?? [];
-  const modules: unknown = config?.modules ?? [];
-  const settings: unknown = config?.settings ?? {};
-  if (!keys.length || keys.some(key => key !== "plugins" && key !== "modules" && key !== "settings") ||
-      !Array.isArray(plugins) || !Array.isArray(modules) || !modules.every(localPath) ||
-      !plugins.every(name => typeof name === "string") ||
-      !settings || typeof settings !== "object" || Array.isArray(settings)) {
-    throw fail(`expected ${SHAPE}`);
-  }
+  let migrated;
+  try { migrated = migrateHostConfig(config); }
+  catch (error) { if (error instanceof ConfigError) throw fail(error.message); throw error; }
+  const { plugins, modules, settings, allowedLogins } = migrated.config;
   const repeated = plugins.find((name, i) => plugins.indexOf(name) !== i);
   if (repeated !== undefined) throw fail(`plugin "${repeated}" is listed twice`);
   // Settings configure a plugin this config enables; anything else is a typo or a leftover.
@@ -124,8 +121,8 @@ export async function loadHostConfig(file: string, builtins: Procedure[],
     try { checkProcedures(registry); }
     catch (error) { throw fail(`${what}: ${(error as Error).message}`); }
   };
-  const merged = { ...options.settings, ...settings as Record<string, unknown> };
-  try { enablePlugins(registry, origins, plugins as string[], { catalog, settings: merged }); }
+  const merged = { ...options.settings, ...settings };
+  try { enablePlugins(registry, origins, plugins, { catalog, settings: merged }); }
   catch (error) { throw fail((error as Error).message); }
 
   if (modules.length) provideSdk();
@@ -145,5 +142,5 @@ export async function loadHostConfig(file: string, builtins: Procedure[],
     local += procedures.length;
     check(entry);
   }
-  return { procedures: registry, origins, plugins: plugins as string[], local };
+  return { procedures: registry, origins, plugins, local, allowedLogins, schemaVersion: migrated.from };
 }

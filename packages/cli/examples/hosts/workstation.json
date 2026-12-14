@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 2,
+  "plugins": [
+    "disk",
+    "specs",
+    "gpu",
+    "health",
+    "power"
+  ],
+  "settings": {
+    "health": {
+      "diskWarnPct": 85,
+      "ignoreUnits": [
+        "fwupd-refresh.service"
+      ]
+    },
+    "power": {
+      "actions": [
+        "suspend"
+      ],
+      "delaySeconds": 5
+    }
+  }
+}

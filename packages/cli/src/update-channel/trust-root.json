@@ -1,0 +1,7 @@
+{
+  "schema": "hx-keyring/v1",
+  "version": 1,
+  "repository": "https://example.invalid/unconfigured/hx",
+  "keys": {},
+  "thresholds": { "root": 1, "release": 1, "attestation": 1 }
+}

@@ -3,15 +3,17 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, test } from "bun:test";
-import { defineModule } from "@hx-exec/sdk";
+import { defineModule, ProcedureError, type Procedure } from "@hx-exec/sdk";
 import { createCoreApp } from "../src/host/core.ts";
 import { publicMain } from "../src/public.ts";
-import { createPublicMcpSession } from "../src/public/mcp.ts";
+import { STREAM_HEADERS_TIMEOUT_MS } from "../src/public/dispatch.ts";
+import { createPublicMcpSession, parseMcpFlags, type PublicMcpOptions } from "../src/public/mcp.ts";
+import { HxError } from "../src/tailnet-inventory.ts";
 import { makeKit, tsStatus, type Kit } from "./helpers.ts";
 
 const NODES = { "100.64.0.1": "lab", "100.64.0.2": "shed" } as const;
 // Fleet built-ins and names that must never surface in public output.
-const FLEET_WORDS = /\b(deploy|secret|infra|check|me|gpu|health|wake|sleep|specs|apply|logs|svc|jobs|gap|backup|update|audit)\b|--environment|darwin-executor/;
+const FLEET_WORDS = /\b(deploy|secret|infra|check|me|gpu|health|wake|sleep|specs|apply|logs|svc|jobs|gap|backup|audit)\b|--environment|darwin-executor/;
 
 interface Fixture { kit: Kit; hits: { node: string; method: string; path: string; body: string }[]; dropWrites: boolean; refuse: boolean }
 
@@ -41,12 +43,13 @@ afterEach(() => {
   current = configDir = undefined;
 });
 
-function fixture(opts: { env?: Record<string, string>; tty?: boolean } = {}): Fixture {
+function fixture(opts: { env?: Record<string, string>; tty?: boolean; columns?: number; signal?: AbortSignal; extra?: Procedure[] } = {}): Fixture {
   const fx = { hits: [], dropWrites: false, refuse: false } as unknown as Fixture;
-  const apps = Object.fromEntries(Object.entries(NODES).map(([ip, node]) => [ip, createCoreApp({ node, version: `v-${node}`, procedures: greenhouse(fx), onError: (e) => { throw e; } })]));
+  const apps = Object.fromEntries(Object.entries(NODES).map(([ip, node]) => [ip, createCoreApp({ node, version: `v-${node}`,
+    procedures: [...greenhouse(fx), ...(opts.extra ?? [])], onError: (e) => { throw e; } })]));
   fx.kit = makeKit({
     status: tsStatus([{ name: "lab", self: true, ip: "100.64.0.1" }, { name: "shed", ip: "100.64.0.2" }]),
-    env: { USER: "casey", ...opts.env }, tty: opts.tty,
+    env: { USER: "casey", ...opts.env }, tty: opts.tty, columns: opts.columns, signal: opts.signal,
     exec: (argv) => argv[0] === "logger" ? { code: 0, stdout: "", stderr: "" } : undefined,
   });
   fx.kit.deps.hostUrl = (peer) => `http://${peer.ips[0]}:7710`;
@@ -167,8 +170,177 @@ test("streams print each event, prefixed per node on fan-out", async () => {
   expect(fx.kit.out()).toBe('{"degrees":21}\n{"degrees":22}\n');
   expect(await publicMain(["@all", "greenhouse", "watch"], fx.kit.deps)).toBe(0);
   const lines = fx.kit.out().split("\n").slice(2).filter(Boolean).sort();
-  expect(lines).toHaveLength(4);
-  expect(lines[0]).toStartWith("[lab] ");
+  expect(lines).toEqual(["[lab]  degrees=21", "[lab]  degrees=22", "[shed] degrees=21", "[shed] degrees=22"]);
+  expect(fx.kit.err()).toBe("");
+  expect(await publicMain(["@all", "greenhouse", "watch", "--json"], fx.kit.deps)).toBe(0);
+  expect(fx.kit.out().split("\n").slice(6).filter(Boolean).map((l) => JSON.parse(l))).toContainEqual({ node: "shed", data: { degrees: 22 } });
+});
+
+// ---- output, streaming and error polish -------------------------------------------------------------
+
+// The events first; on the next read the stream closes, fails, or waits for the request to be aborted.
+const sse = (chunks: string[], end: "close" | "error" | "hang" = "close", signal?: AbortSignal) => {
+  let sent = false;
+  return new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (!sent) {
+        sent = true;
+        for (const c of chunks) controller.enqueue(new TextEncoder().encode(c));
+        return;
+      }
+      if (end === "close") controller.close();
+      if (end === "error") controller.error(new Error("socket closed"));
+      if (end === "hang") return new Promise<void>((resolve) => signal?.addEventListener("abort", () => { controller.error(new Error("aborted")); resolve(); }, { once: true }));
+    },
+  });
+};
+const journalSchema = { type: "object", properties: { timestamp: { type: "string" }, unit: { type: "string" }, priority: { type: ["integer", "null"] }, message: { type: "string" } } };
+const journalEvent = (message: string, priority = 4) =>
+  `event: message\ndata: ${JSON.stringify({ timestamp: "2026-12-10T23:04:05Z", unit: "pump.service", priority, message })}\n\n: ping\n\n`;
+
+function logs(end: "close" | "error" | "hang" | "event-error") {
+  return defineModule("pump", [{ action: "follow", summary: "Follow the pump log", method: "GET", path: "/pump/follow", stream: true,
+    hx: { readOnly: true, scope: "read" }, response: journalSchema,
+    handler: async ({ request }) => new Response(sse([journalEvent("pressure low"),
+      ...(end === "event-error" ? ['event: error\ndata: {"error":"Journal follow failed","hint":"see hx host log"}\n\n', journalEvent("never shown")] : [])],
+    end === "event-error" ? "close" : end, request.signal), { headers: { "content-type": "text/event-stream" } }) }]);
+}
+
+test("fan-out results are @node sections with the body indented; errors are one marked line without repeating the node", async () => {
+  const fx = fixture();
+  expect(await publicMain(["@all", "greenhouse", "reading"], fx.kit.deps)).toBe(0);
+  expect(fx.kit.out().slice(fx.kit.out().indexOf("@lab"))).toBe("@lab\n  Degrees  21\n\n@shed\n  Degrees  21\n");
+  fx.refuse = true;
+  const before = fx.kit.out().length;
+  expect(await publicMain(["@all", "greenhouse", "water", "--litres", "1", "--yes"], fx.kit.deps)).toBe(1);
+  expect(fx.kit.out().slice(before)).toBe("@lab  error: beds are full (HTTP 409)\n\n@shed  error: beds are full (HTTP 409)\n");
+});
+
+test("a stream event is formatted with the event schema: a journal line, not inline JSON", async () => {
+  const fx = fixture({ extra: logs("close") });
+  expect(await publicMain(["@lab", "pump", "follow"], fx.kit.deps)).toBe(0);
+  expect(fx.kit.out().split("\n").at(-2)).toBe("2026-12-10 23:04:05 UTC pump.service warning pressure low");
+  expect(fx.kit.err()).toBe("");
+  expect(await publicMain(["@lab", "pump", "follow", "--json"], fx.kit.deps)).toBe(0);
+  expect(JSON.parse(fx.kit.out().split("\n").at(-2)!)).toEqual({ timestamp: "2026-12-10T23:04:05Z", unit: "pump.service", priority: 4, message: "pressure low" });
+});
+
+test("a host-ended stream exits 0 and says so on a terminal; event: error and a dropped connection exit 1 on stderr", async () => {
+  const tty = fixture({ tty: true, extra: logs("close") });
+  expect(await publicMain(["@lab", "pump", "follow"], tty.kit.deps)).toBe(0);
+  expect(tty.kit.err()).toBe("hx: @lab: stream ended by host\n");
+  tty.kit.cleanup();
+
+  const failed = fixture({ extra: logs("event-error") });
+  expect(await publicMain(["@lab", "pump", "follow"], failed.kit.deps)).toBe(1);
+  expect(failed.kit.out()).toContain("pressure low");
+  expect(failed.kit.out()).not.toContain("never shown");
+  expect(failed.kit.out()).not.toContain("Journal follow failed");
+  expect(failed.kit.err()).toBe("hx: @lab: Journal follow failed\nhint: see hx host log\n");
+  failed.kit.cleanup();
+
+  const dropped = fixture({ tty: true, extra: logs("error") });
+  expect(await publicMain(["@lab", "pump", "follow"], dropped.kit.deps)).toBe(1);
+  expect(dropped.kit.out()).toContain("pressure low");
+  expect(dropped.kit.err()).toBe("hx: @lab: stream interrupted: socket closed\n");
+});
+
+test("Ctrl-C stops a stream cleanly with exit 130 and no error", async () => {
+  const stop = new AbortController();
+  const fx = fixture({ signal: stop.signal, extra: logs("hang") });
+  const out = fx.kit.deps.out;
+  fx.kit.deps.out = (s) => { out(s); if (s.includes("pressure low")) stop.abort(); };
+  expect(await publicMain(["@lab", "pump", "follow"], fx.kit.deps)).toBe(130);
+  expect(fx.kit.err()).toBe("");
+});
+
+test("a stream must send its headers in time, but the stream itself is not capped", async () => {
+  let deadline = new AbortController();
+  const timedOut = () => deadline.abort(new DOMException("The operation timed out.", "TimeoutError"));
+  let printed: () => void = () => {};
+  const fx = fixture({ extra: [...logs("close"), ...defineModule("slow", [{ action: "follow", summary: "s", method: "GET", path: "/slow", stream: true,
+    hx: { readOnly: true, scope: "read" }, response: journalSchema,
+    // One event; the deadline passes once it is printed; then a second event, unless the request was aborted.
+    handler: async ({ request }) => {
+      const first = new Promise<void>((resolve) => { printed = resolve; });
+      let pulls = 0;
+      return new Response(new ReadableStream<Uint8Array>({ async pull(controller) {
+        if (pulls++ === 0) return controller.enqueue(new TextEncoder().encode(journalEvent("first")));
+        await first;
+        if (request.signal.aborted) return controller.error(new Error("aborted")); // as a real fetch body would
+        controller.enqueue(new TextEncoder().encode(journalEvent("still flowing")));
+        controller.close();
+      } }));
+    } }])] });
+  const asked: number[] = [];
+  fx.kit.deps.timeoutSignal = (ms) => { asked.push(ms); return ms === STREAM_HEADERS_TIMEOUT_MS ? deadline.signal : AbortSignal.timeout(ms); };
+  const real = fx.kit.deps.fetch;
+  // A host that accepts the connection and never answers.
+  fx.kit.deps.fetch = (url, init) => new URL(url).pathname !== "/pump/follow" ? real(url, init) : new Promise((_, reject) => {
+    init!.signal!.addEventListener("abort", () => reject(init!.signal!.reason), { once: true });
+    timedOut();
+  });
+  expect(await publicMain(["@lab", "pump", "follow"], fx.kit.deps)).toBe(1);
+  expect(fx.kit.err()).toBe("hx: no response from the hx host on @lab within 30 s; is hx host running there? Check: hx @lab nodes\n");
+  expect(asked).toContain(STREAM_HEADERS_TIMEOUT_MS);
+
+  deadline = new AbortController();
+  const out = fx.kit.deps.out;
+  fx.kit.deps.out = (s) => { out(s); if (s.includes("first")) { timedOut(); printed(); } };
+  expect(await publicMain(["@lab", "slow", "follow"], fx.kit.deps)).toBe(0);
+  expect(deadline.signal.aborted).toBe(true);
+  expect(fx.kit.out()).toContain("still flowing");
+  expect(fx.kit.err()).toEndWith("nodes\n");
+});
+
+test("host errors show the error, the HTTP status and the host's hint", async () => {
+  const fx = fixture({ extra: defineModule("bed", [{ action: "show", summary: "s", method: "GET", path: "/bed", hx: { readOnly: true, scope: "read" }, response: {},
+    handler: async () => { throw new ProcedureError(404, "No such bed", { hint: "list beds with: hx bed list" }); } }]) });
+  await expect(publicMain(["@shed", "bed", "show"], fx.kit.deps)).rejects.toThrow("@shed: bed show: No such bed (HTTP 404)\nhint: list beds with: hx bed list");
+  // A disabled route's hint from an older client's point of view: the host's 404 hint reaches the caller.
+  const real = fx.kit.deps.fetch;
+  fx.kit.deps.fetch = async (url, init) => new URL(url).pathname === "/temperature"
+    ? Response.json({ error: "Not Found", hint: 'add "greenhouse" to "plugins"' }, { status: 404 }) : real(url, init);
+  await expect(publicMain(["@shed", "greenhouse", "reading"], fx.kit.deps)).rejects.toThrow('Not Found (HTTP 404)\nhint: add "greenhouse" to "plugins"');
+});
+
+test("transport failures name the node and say what to check; writes keep the uncertain outcome", async () => {
+  const fx = fixture();
+  const real = fx.kit.deps.fetch;
+  let failure: Error = Object.assign(new Error("Unable to connect. Is the computer able to access the url?"), { code: "ConnectionRefused" });
+  fx.kit.deps.fetch = async (url, init) => ["/temperature", "/water"].includes(new URL(url).pathname) ? Promise.reject(failure) : real(url, init);
+  await expect(publicMain(["@shed", "greenhouse", "reading"], fx.kit.deps))
+    .rejects.toThrow("cannot connect to the hx host on @shed (connection refused); is hx host running there? Check: hx @shed nodes");
+  failure = new DOMException("The operation timed out.", "TimeoutError");
+  await expect(publicMain(["@shed", "greenhouse", "reading"], fx.kit.deps)).rejects.toThrow("no response from the hx host on @shed within 240 s");
+  failure = Object.assign(new Error("getaddrinfo ENOTFOUND shed"), { code: "ENOTFOUND" });
+  await expect(publicMain(["@shed", "greenhouse", "reading"], fx.kit.deps)).rejects.toThrow("cannot resolve the address of @shed");
+  failure = new Error("connection reset");
+  await expect(publicMain(["@shed", "greenhouse", "water", "--litres", "4", "--yes"], fx.kit.deps))
+    .rejects.toThrow("@shed: greenhouse water: outcome uncertain (response lost: connection reset). Inspect the target before retrying; hx did not repeat the write.");
+});
+
+test("typos get a did-you-mean; flag errors keep the --help hint", async () => {
+  const fx = fixture();
+  await expect(publicMain(["@shed", "greenhous", "reading"], fx.kit.deps)).rejects.toThrow('unknown module "greenhous" on @shed (did you mean "greenhouse"?)');
+  await expect(publicMain(["@shed", "greenhouse", "redaing"], fx.kit.deps)).rejects.toThrow('has no action "redaing" on @shed (did you mean "greenhouse reading"?)');
+  await expect(publicMain(["@shed", "zzz", "reading"], fx.kit.deps)).rejects.toThrow(/unknown module "zzz" on @shed$/);
+  await expect(publicMain(["@shed", "greenhouse", "water", "--litre", "3", "--yes"], fx.kit.deps))
+    .rejects.toThrow(/^unknown flag --litre \(did you mean --litres\?\)\n(.*\n)*Try: hx greenhouse water --help$/);
+});
+
+test("the command list fits the terminal: summaries are cut with an ellipsis, never wrapped; piped output is whole", async () => {
+  const long = "Read the temperature of every bed in the greenhouse and report the average";
+  const extra = defineModule("verbose", [{ action: "read", summary: long, method: "GET", path: "/verbose", hx: { readOnly: true, scope: "read" }, response: {}, handler: async () => ({}) }]);
+  const tty = fixture({ tty: true, columns: 60, extra, env: { NO_COLOR: "1" } });
+  expect(await publicMain(["@shed"], tty.kit.deps)).toBe(0);
+  const lines = tty.kit.out().trimEnd().split("\n");
+  for (const line of lines) expect(line.length).toBeLessThanOrEqual(60);
+  expect(lines.find((l) => l.startsWith("verbose"))).toEndWith("…");
+  tty.kit.cleanup();
+  const piped = fixture({ extra });
+  expect(await publicMain(["@shed"], piped.kit.deps)).toBe(0);
+  expect(piped.kit.out()).toContain(long);
 });
 
 test("run, ssh and cp log in from the config file, else as the current user, never root", async () => {
@@ -257,6 +429,128 @@ test("MCP lists nodes, disk and module tools; run only behind --allow-run; write
   expect(open.replies[1]!.result.tools.map((t: { name: string }) => t.name)).toContain("run");
   await open.call({ id: 3, method: "tools/call", params: { name: "run", arguments: { node: "shed", command: ["id"], confirm: true } } });
   expect(fx.kit.execed.at(-1)).toContain("casey@100.64.0.2");
+});
+
+type McpReply = { id: number; result: { tools: { name: string }[]; isError?: boolean; content: { text: string }[]; structuredContent?: unknown; instructions?: string } };
+async function mcpSession(fx: Fixture, opts: Partial<PublicMcpOptions> = {}) {
+  const replies: McpReply[] = [];
+  const s = createPublicMcpSession(fx.kit.deps, (r) => { replies.push(r as McpReply); }, { allowRun: false, login: () => "casey", ...opts });
+  let id = 0;
+  const request = async (method: string, params?: object) => {
+    await s.receive(JSON.stringify({ jsonrpc: "2.0", id: ++id, method, ...(params ? { params } : {}) }));
+    return replies.find((r) => r.id === id)!.result;
+  };
+  const init = await request("initialize", { protocolVersion: "2025-11-25" });
+  await s.receive(JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }));
+  return {
+    init,
+    names: async () => (await request("tools/list")).tools.map((t) => t.name),
+    call: (name: string, args: object) => request("tools/call", { name, arguments: args }),
+  };
+}
+
+test("MCP without filters is unchanged: no instructions, every tool", async () => {
+  const fx = fixture();
+  const mcp = await mcpSession(fx);
+  expect(mcp.init).not.toHaveProperty("instructions");
+  expect(await mcp.names()).toEqual(["nodes", "disk", "greenhouse_reading", "greenhouse_water"]);
+  expect(fx.kit.err()).toBe("");
+});
+
+test("MCP --read-only lists no write tool and refuses one called by name before sending", async () => {
+  const fx = fixture();
+  const mcp = await mcpSession(fx, { readOnly: true });
+  expect(mcp.init.instructions).toBe("hx mcp filters: read-only (write tools and run are not served).");
+  expect(await mcp.names()).toEqual(["nodes", "disk", "greenhouse_reading"]);
+  const refused = await mcp.call("greenhouse_water", { node: "shed", litres: 2, confirm: true });
+  expect(refused).toMatchObject({ isError: true, content: [{ text: "hx mcp is read-only; nothing was sent" }] });
+  expect(writes(fx)).toEqual([]);
+  expect((await mcp.call("greenhouse_reading", { node: "shed" })).structuredContent).toEqual({ degrees: 21 });
+
+  // Even a session constructed with both flags never serves or runs run.
+  const both = await mcpSession(fx, { readOnly: true, allowRun: true });
+  expect(await both.names()).not.toContain("run");
+  expect((await both.call("run", { node: "shed", command: ["id"], confirm: true })).content[0]!.text).toBe("hx mcp is read-only; nothing was sent");
+  expect(fx.kit.execed.some((argv) => argv[0] === "ssh")).toBe(false);
+});
+
+test("MCP --plugin and --exclude-plugin filter module tools and the disk builtin on list and call", async () => {
+  const fx = fixture();
+  const only = await mcpSession(fx, { plugins: ["disk"] });
+  expect(only.init.instructions).toBe("hx mcp filters: modules limited to disk.");
+  expect(await only.names()).toEqual(["nodes", "disk"]);
+  expect(await only.call("greenhouse_reading", { node: "shed" })).toMatchObject({ isError: true, content: [{ text: "unknown tool greenhouse_reading" }] });
+  expect(fx.hits.filter((h) => h.path === "/temperature")).toEqual([]);
+
+  const greenhouse = await mcpSession(fx, { plugins: ["greenhouse"], readOnly: true });
+  expect(greenhouse.init.instructions).toBe("hx mcp filters: read-only (write tools and run are not served); modules limited to greenhouse.");
+  expect(await greenhouse.names()).toEqual(["nodes", "greenhouse_reading"]);
+  expect((await greenhouse.call("disk", { node: "shed" })).content[0]!.text).toBe("unknown tool disk");
+
+  const without = await mcpSession(fx, { excludePlugins: ["greenhouse"] });
+  expect(await without.names()).toEqual(["nodes", "disk"]);
+  expect((await without.call("greenhouse_water", { node: "shed", litres: 2, confirm: true })).content[0]!.text).toBe("unknown tool greenhouse_water");
+  expect(writes(fx)).toEqual([]);
+  expect(fx.kit.err()).toBe("");
+
+  // Names that are neither official plugins nor served anywhere get one stderr warning per session; official ones do not.
+  const typo = await mcpSession(fx, { plugins: ["greenhose", "gpu"] });
+  expect(await typo.names()).toEqual(["nodes"]);
+  await typo.names();
+  expect(fx.kit.err()).toBe("hx: warning: no node serves greenhose and it is not an official plugin\n");
+});
+
+test("hx mcp flag parsing: filters, the --allow-run conflict and usage errors", async () => {
+  expect(parseMcpFlags([])).toEqual({ allowRun: false, allowSecretWrites: false, readOnly: false, excludePlugins: [] });
+  expect(parseMcpFlags(["--read-only", "--plugin", "disk,health", "--plugin=greenhouse", "--exclude-plugin", "gpu"]))
+    .toEqual({ allowRun: false, allowSecretWrites: false, readOnly: true, plugins: ["disk", "health", "greenhouse"], excludePlugins: ["gpu"] });
+  expect(parseMcpFlags(["--allow-run"])).toMatchObject({ allowRun: true, readOnly: false });
+  expect(parseMcpFlags(["--allow-secrets-writes", "--plugin", "secrets"])).toMatchObject({ allowSecretWrites: true, plugins: ["secrets"] });
+  const bad: [string[], string][] = [
+    [["--read-only", "--allow-run"], "--read-only and --allow-run cannot be combined"],
+    [["--plugin"], "--plugin needs a module name"],
+    [["--plugin="], "--plugin needs a module name"],
+    [["--plugin", "disk,"], 'invalid module name ""'],
+    [["--plugin", "Disk"], 'invalid module name "Disk"'],
+    [["--exclude-plugin", "a-b"], 'invalid module name "a-b"'],
+    [["--plugin", "disk", "--plugin", "disk"], "--plugin disk given twice"],
+    [["--read-only", "--read-only"], "--read-only given twice"],
+    [["--read-only", "--allow-secrets-writes"], "--read-only and --allow-secrets-writes cannot be combined"],
+    [["--allow-secrets-writes", "--allow-secrets-writes"], "--allow-secrets-writes given twice"],
+    [["--plugin", "disk", "--exclude-plugin", "disk"], "disk is both included and excluded"],
+    [["--plugins", "disk"], 'unknown argument "--plugins"'],
+    [["stdio"], 'unknown argument "stdio"'],
+  ];
+  for (const [args, message] of bad) {
+    let thrown: unknown;
+    try { parseMcpFlags(args); } catch (e) { thrown = e; }
+    expect(thrown).toBeInstanceOf(HxError);
+    expect((thrown as HxError).message).toContain(message);
+    expect((thrown as HxError).code).toBe(2);
+  }
+
+  const fx = fixture();
+  await expect(publicMain(["mcp", "--read-only", "--allow-run"], fx.kit.deps)).rejects.toMatchObject({ code: 2, message: expect.stringContaining("cannot be combined") });
+  await expect(publicMain(["mcp", "--json"], fx.kit.deps)).rejects.toMatchObject({ code: 2 });
+  await expect(publicMain(["mcp", "--yes"], fx.kit.deps)).rejects.toMatchObject({ code: 2 });
+  expect(await publicMain(["mcp", "--help"], fx.kit.deps)).toBe(0);
+  expect(fx.kit.out()).toContain("--exclude-plugin");
+  expect(fx.kit.out()).toContain("nodes is always served");
+});
+
+test("completion offers hx mcp flags and module names after --plugin", async () => {
+  const fx = fixture();
+  await publicMain(["nodes"], fx.kit.deps);
+  const words = async (...line: string[]) => {
+    const out: string[] = [];
+    expect(await publicMain(["__complete", "bash", String(line.length), "--", "hx", ...line], { ...fx.kit.deps, out: (s) => out.push(s) })).toBe(0);
+    return out.join("").split("\n").filter(Boolean);
+  };
+  expect(await words("mcp", "--")).toEqual(["--allow-run", "--allow-secrets-writes", "--read-only", "--plugin", "--exclude-plugin"]);
+  expect(await words("mcp", "--read-only", "--")).toEqual(["--plugin", "--exclude-plugin"]);
+  expect(await words("mcp", "--allow-run", "--")).toEqual(["--allow-secrets-writes", "--plugin", "--exclude-plugin"]);
+  expect(await words("mcp", "--plugin", "gr")).toEqual(["greenhouse"]);
+  expect(await words("mcp", "--exclude-plugin", "disk,gre")).toEqual(["disk,greenhouse"]);
 });
 
 test("init is the Tailscale core: no hx install, host service, completion or personal environment", async () => {

@@ -1,0 +1,5 @@
+{
+  "mcpServers": {
+    "hx": {"command": "hx", "args": ["mcp", "--read-only"]}
+  }
+}

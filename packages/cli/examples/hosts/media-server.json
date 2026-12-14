@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 2,
+  "plugins": [
+    "disk",
+    "health",
+    "logs",
+    "svc"
+  ],
+  "settings": {
+    "logs": {
+      "units": [
+        "jellyfin",
+        "nginx",
+        "smbd"
+      ],
+      "redact": [
+        "api_key=[A-Za-z0-9]{32}"
+      ]
+    },
+    "svc": {
+      "units": [
+        "jellyfin",
+        "nginx"
+      ]
+    }
+  },
+  "allowedLogins": {
+    "tag:monitor": "read"
+  }
+}

@@ -16,6 +16,7 @@ export function checkProcedures(procedures: HostProcedure[]): HostProcedure[] {
     if (!/^[a-z][a-z0-9]*$/.test(p.module) || !/^[a-z][A-Za-z0-9]*$/.test(p.action)) throw new Error(`bad operation id ${id}`);
     if (!p.summary) throw new Error(`${id}: summary is required`);
     if (!p.path.startsWith("/")) throw new Error(`${id}: path must start with /`);
+    if (p.hx.access !== undefined && p.hx.access !== "secret") throw new Error(`${id}: hx.access must be "secret" when set`);
     if (p.path === WELL_KNOWN || p.path.startsWith(`${WELL_KNOWN}/`)) throw new Error(`${id}: ${WELL_KNOWN} is reserved for the host`);
     if (ids.has(id)) throw new Error(`repeated operationId ${id}`);
     if (routes.has(route)) throw new Error(`repeated route ${route}`);
@@ -35,7 +36,8 @@ export function openApiDocument(procedures: HostProcedure[], node: string): Open
         operationId: `${p.module}.${p.action}`,
         summary: p.summary,
         tags: [p.module],
-        "x-hx": { readOnly: p.hx.readOnly, scope: p.hx.scope, ...(p.hx.confirm ? { confirm: true } : {}), ...(p.hx.confirmToken ? { confirmToken: p.hx.confirmToken } : {}) },
+        "x-hx": { readOnly: p.hx.readOnly, scope: p.hx.scope, ...(p.hx.confirm ? { confirm: true } : {}), ...(p.hx.confirmToken ? { confirmToken: p.hx.confirmToken } : {}),
+          ...(p.hx.access ? { access: p.hx.access } : {}) },
         ...(p.query ? { parameters: Object.entries(p.query).map(([name, schema]) => ({ name, in: "query", required: p.requiredQuery?.includes(name) ?? false, schema })) } : {}),
         ...(p.body ? { requestBody: { required: true, content: { "application/json": { schema: p.body } } } } : {}),
         responses: { "200": { description: "ok", content: { [p.stream ? "text/event-stream" : "application/json"]: { schema: p.response } } } },

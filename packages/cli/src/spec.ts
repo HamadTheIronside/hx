@@ -95,6 +95,7 @@ export function parseOperations(doc: OpenApiDoc, includeResponse = true): Operat
               schema: ps,
               required: req.has(prop),
               description: ps.description ?? "",
+              ...(ps.writeOnly === true ? { secret: true as const } : {}),
             });
           }
         } else {
@@ -112,7 +113,8 @@ export function parseOperations(doc: OpenApiDoc, includeResponse = true): Operat
       const stream = Object.values<any>(responses).some((r) => r?.content?.["text/event-stream"]);
 
       const ok = Object.entries<any>(responses).find(([code]) => /^2\d\d$/.test(code) && code !== "204")?.[1];
-      const respSchema = ok?.content?.["application/json"]?.schema;
+      // A stream's schema describes each event.
+      const respSchema = ok?.content?.["application/json"]?.schema ?? (stream ? ok?.content?.["text/event-stream"]?.schema : undefined);
 
       ops.push({
         id: raw.operationId,
@@ -131,6 +133,7 @@ export function parseOperations(doc: OpenApiDoc, includeResponse = true): Operat
         hasBody,
         response: respSchema && includeResponse ? deref(respSchema, doc) : undefined,
         responseImages: Object.keys(ok?.content ?? {}).filter((type) => /^image\/(jpeg|png|webp|gif)$/.test(type)),
+        ...(x.access === "secret" ? { access: "secret" as const } : {}),
       });
     }
   }

@@ -2,10 +2,12 @@
 import { parseTop } from "../args.ts";
 import { cachedCommands, cachedPeers } from "../command-cache.ts";
 import { generateCompletion } from "../completion-stubs.ts";
+import { OFFICIAL_PLUGINS } from "../plugin-names.ts";
 import { selectPeer } from "../tailnet-inventory.ts";
 import type { Deps } from "../types.ts";
 
 export const SHELL_NAMES = ["bash", "zsh", "fish"];
+const MCP_FLAGS = ["--allow-run", "--allow-secrets-writes", "--read-only", "--plugin", "--exclude-plugin"];
 export const completionScript = generateCompletion;
 
 export interface CompletionTable {
@@ -45,8 +47,23 @@ export async function complete(argv: string[], deps: Deps, table: CompletionTabl
       candidates = [...(top.selector ? table.selected : table.local), ...new Set(modules)];
     }
   } else if (more.length === 0 && first === "completion") candidates = SHELL_NAMES;
+  else if (first === "plugin" && !top.selector && more.length === 0) candidates = ["list", "enable", "disable"];
+  else if (first === "plugin" && !top.selector && more.length === 1 && (more[0] === "enable" || more[0] === "disable")) candidates = [...OFFICIAL_PLUGINS];
   else if (more.length === 0 && first === "help") candidates = table.local;
   else if (more.length === 0 && first === "ssh" && !top.selector) candidates = names;
+  else if (first === "mcp" && !top.selector) {
+    if (previous.at(-1) === "--plugin" || previous.at(-1) === "--exclude-plugin") {
+      // Comma-separated: complete the last name, keeping the ones already typed.
+      const typed = current.slice(0, current.lastIndexOf(",") + 1);
+      const modules = (await cachedCommands(deps, peers).catch(() => [])).flatMap(({ data }) => data?.modules ?? []);
+      candidates = [...new Set([...OFFICIAL_PLUGINS, ...modules])].sort().map((name) => typed + name);
+    } else {
+      // --read-only excludes the flags that serve writes, and the other way round.
+      const writes = ["--allow-run", "--allow-secrets-writes"];
+      const excluded = more.includes("--read-only") ? writes : writes.some((f) => more.includes(f)) ? ["--read-only"] : [];
+      candidates = MCP_FLAGS.filter((f) => !more.includes(f) && !excluded.includes(f));
+    }
+  }
   else if ((first === "cp" || first === "sync") && current.startsWith("@")) candidates = names.map((n) => `@${n}:`);
   const out = candidates.filter((c) => c.startsWith(current)).map((c) => bashAt ? c.slice(1) : c);
   if (out.length) deps.out(out.join("\n") + "\n");

@@ -1,4 +1,3 @@
-declare const HX_PUBLIC: boolean | undefined;
 // Real-world implementation of Deps (the only file that touches processes, tty and the network directly).
 import { createInterface } from "node:readline/promises";
 import { homedir, hostname } from "node:os";
@@ -119,7 +118,7 @@ export function realDeps(signal: AbortSignal): Deps {
     out: (s) => void process.stdout.write(s),
     flushOutput: () => new Promise((resolve, reject) => process.stdout.write("", (error) => error ? reject(error) : resolve())),
     err: (s) => void process.stderr.write(s),
-    ...(typeof HX_PUBLIC === "undefined" ? { readSecret: () => readSecret(signal) } : {}),
+    readSecret: () => readSecret(signal),
     async prompt(q) {
       const rl = createInterface({ input: process.stdin, output: process.stderr });
       try {

@@ -94,6 +94,11 @@ export function parseOpArgs(op: Operation, args: string[]): ParsedOp {
       flag = byName.get(name.slice(3));
       name = name.slice(3);
     }
+    if (flag?.secret) {
+      errors.push(`--${name} is write-only: hx reads it from a hidden prompt or stdin, never from the command line`);
+      if (inline === undefined && args[i + 1] !== undefined && !looksLikeFlag(args[i + 1]!)) i++;
+      continue;
+    }
     if (!flag) {
       errors.push(`unknown flag --${name}${suggest(name, op)}`);
       if (inline === undefined && args[i + 1] !== undefined && !looksLikeFlag(args[i + 1]!)) i++;
@@ -153,7 +158,8 @@ export function buildRequest(op: Operation, parsed: ParsedOp, confirmed: boolean
   for (const f of op.flags) {
     const raws = parsed.values.get(f.name);
     if (!raws) {
-      if (f.required) errors.push(`missing required flag --${f.name} (${flagType(f)}${f.description ? ": " + f.description : ""})`);
+      // A write-only field is filled from a prompt or stdin once the rest parses; it is never missing as a flag.
+      if (f.required && !f.secret) errors.push(`missing required flag --${f.name} (${flagType(f)}${f.description ? ": " + f.description : ""})`);
       continue;
     }
     const isArr = isArraySchema(f.schema);
@@ -166,7 +172,7 @@ export function buildRequest(op: Operation, parsed: ParsedOp, confirmed: boolean
     for (const raw of raws) {
       const c = coerce(raw, f.schema);
       if (!c.ok) {
-        errors.push(`--${f.name}: ${c.error}`);
+        errors.push(`--${f.name}: ${f.secret ? "the value does not fit the host's schema (not shown)" : c.error}`);
         failed = true;
         break;
       }
@@ -176,7 +182,8 @@ export function buildRequest(op: Operation, parsed: ParsedOp, confirmed: boolean
     if (failed) continue;
     const value = isArr ? items : items[0];
     const problems = validate(value, f.schema, `--${f.name}`);
-    if (problems.length) errors.push(...problems);
+    // A write-only value never appears in a message.
+    if (problems.length) errors.push(...(f.secret ? [`--${f.name}: the value does not fit the host's schema (not shown)`] : problems));
     else typed.set(f, value);
   }
 

@@ -1,9 +1,10 @@
 // The generic light host, shared by the fleet and public builds: the well-known documents, procedure
 // dispatch, and a listener that follows this node's Tailscale IPv4 address (never 0.0.0.0, so nothing on the
 // LAN or any other interface can reach it). Fleet-only routes live in serve.ts; nothing here knows the site.
-import type { Procedure } from "@hx-exec/sdk";
+import { isProcedureError, type Procedure } from "@hx-exec/sdk";
 import { HX_CONTRACT_GENERATION } from "../../../contract/src/generation.ts";
 import { contractHash, moduleHash, openApiDocument, WELL_KNOWN } from "./define.ts";
+import type { Ceiling } from "./gate.ts";
 import { tailscaleIPv4, type LocalApi } from "./localapi.ts";
 
 export const HOST_PORT = 7710;
@@ -85,7 +86,9 @@ export interface CoreOptions {
   plugins?: readonly { name: string; version: string; access: string; enabled: boolean }[];
   /** `METHOD /path` of a route that exists but is switched off -> what to tell the caller. */
   disabled?: ReadonlyMap<string, string>;
-  /** The HTTP status a handler error stands for; anything else is a 500. */
+  /** The durable audit sink handed to procedures as `ctx.audit`; unset, procedures see none. */
+  audit?: (row: Readonly<Record<string, string | number | boolean | null>>) => Promise<void>;
+  /** The HTTP status a handler error stands for; a ProcedureError carries its own; anything else is a 500. */
   errorStatus?: (e: unknown) => number | undefined;
   onError: (e: unknown) => void;
 }
@@ -117,8 +120,14 @@ export function hostCore(opts: CoreOptions) {
       if (url.pathname === wellKnown.openapi) return json(200, doc);
       return undefined;
     },
-    /** Run the procedure for this route. `after` sees a successful result before it is sent. */
-    async dispatch(request: Request, url: URL, peer: string, after?: (procedure: Procedure, result: unknown) => void): Promise<Response> {
+    /** Paths of procedures with `access: "secret"`: the gate checks these with a fresh whois on every call. */
+    freshPaths: new Set(opts.procedures.filter(p => p.hx.access === "secret").map(p => p.path)) as ReadonlySet<string>,
+    /**
+     * Run the procedure for this route. `after` sees a successful result before it is sent. A `read` ceiling
+     * (from the gate) refuses a write procedure before its handler runs. `login` is the owner login the gate
+     * verified with a fresh whois for this call.
+     */
+    async dispatch(request: Request, url: URL, peer: string, after?: (procedure: Procedure, result: unknown) => void, ceiling: Ceiling = "write", login?: string): Promise<Response> {
       const route = `${request.method} ${url.pathname}`;
       const procedure = routes.get(route);
       if (!procedure) {
@@ -126,13 +135,23 @@ export function hostCore(opts: CoreOptions) {
         return json(404, hint ? { error: "Not Found", hint } : { error: "Not Found" });
       }
       const write = !procedure.hx.readOnly;
+      if (write && ceiling !== "write") {
+        return json(403, { error: `${procedure.module}.${procedure.action} changes this machine; your access to this host is read-only` });
+      }
       const n = write ? 1 : 0;
+      // The verified login reaches only secret-access procedures, and only when the gate checked it on this call.
+      const caller = procedure.hx.access === "secret" && login ? { caller: login } : {};
       return tracked(write, async () => {
         try {
-          const result = await procedure.handler({ url, request, node: opts.node, peer, otherWrites: () => activeWrites - n });
+          const result = await procedure.handler({ url, request, node: opts.node, peer, ...caller, ...(opts.audit ? { audit: opts.audit } : {}),
+            otherWrites: () => activeWrites - n });
           after?.(procedure, result);
           return result instanceof Response ? result : json(200, result);
         } catch (e) {
+          if (isProcedureError(e)) {
+            const status = Number.isInteger(e.status) && e.status >= 400 && e.status <= 599 ? e.status : 500;
+            return json(status, { error: e.message, ...(typeof e.hint === "string" && e.hint ? { hint: e.hint } : {}) });
+          }
           const status = opts.errorStatus?.(e);
           if (status) return json(status, { error: (e as Error).message });
           opts.onError(e);
@@ -146,10 +165,11 @@ export function hostCore(opts: CoreOptions) {
 /** The core app with no extra routes. */
 export function createCoreApp(opts: CoreOptions) {
   const core = hostCore(opts);
-  return async (request: Request, peer = ""): Promise<Response> => {
+  const app = async (request: Request, peer = "", ceiling: Ceiling = "write", login?: string): Promise<Response> => {
     const url = new URL(request.url);
-    return core.documents(request, url) ?? core.dispatch(request, url, peer);
+    return core.documents(request, url) ?? core.dispatch(request, url, peer, undefined, ceiling, login);
   };
+  return Object.assign(app, { freshPaths: core.freshPaths });
 }
 
 /** Log one line per request (unless `quiet` says otherwise) around the gated handler. */

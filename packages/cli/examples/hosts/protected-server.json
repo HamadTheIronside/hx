@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 2,
+  "plugins": [
+    "disk",
+    "health",
+    "power"
+  ],
+  "settings": {
+    "power": {
+      "protected": true
+    }
+  }
+}

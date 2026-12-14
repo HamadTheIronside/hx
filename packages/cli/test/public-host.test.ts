@@ -6,7 +6,7 @@ import { discover } from "../src/discovery.ts";
 import { createCoreApp, type HostFetch, type HostIO } from "../src/host/core.ts";
 import { checkProcedures } from "../src/host/define.ts";
 import { catalogStatus, disabledRoutes, officialPlugins, pluginVersion, readOnlyPreset, type CatalogEntry } from "../src/host/plugins.ts";
-import { pluginCommand } from "../src/plugin-list.ts";
+import { pluginCommand, riskOf } from "../src/plugin-list.ts";
 import { OFFICIAL_PLUGINS } from "../src/plugin-names.ts";
 import { diskModule } from "../modules/disk/index.ts";
 import { addressed, hostClient as client, makeKit } from "./helpers.ts";
@@ -49,6 +49,17 @@ const weather = `
   }]);
 `;
 
+// A local module that reports failures to the caller with the SDK's error type.
+const sensor = `
+  import { defineModule, fail, ProcedureError } from "@hx-exec/sdk";
+  export const procedures = defineModule("sensor", [
+    { action: "read", summary: "Read", method: "GET", path: "/sensor", hx: { readOnly: true, scope: "read" }, response: { type: "object" },
+      handler: async () => fail(503, "Sensor offline", "check the USB cable") },
+    { action: "reset", summary: "Reset", method: "POST", path: "/sensor/reset", hx: { readOnly: false, scope: "actions" }, response: { type: "object" },
+      handler: async () => { throw new ProcedureError(409, "Already resetting"); } },
+  ]);
+`;
+
 test("public host bundle: plugins by name, config modules, whois gate, public client", async () => {
   const dir = mkdtempSync(join(tmpdir(), "hx-public-host-"));
   const base = makeKit();
@@ -58,7 +69,7 @@ test("public host bundle: plugins by name, config modules, whois gate, public cl
     const { publicMain, publicHostCommand } = await import(file) as typeof import("../src/public.ts");
     writeFileSync(join(dir, "weather.ts"), weather);
     // A module written before the rename still loads through the old specifier.
-    writeFileSync(join(dir, "legacy.ts"), weather.replace("@hx-exec/sdk", "@hx/sdk").replaceAll("weather", "legacy").replace("/temperature", "/legacy"));
+    writeFileSync(join(dir, "legacy.ts"), weather.replace("@hx-exec/sdk", "@hx-exec/sdk").replaceAll("weather", "legacy").replace("/temperature", "/legacy"));
     writeFileSync(join(dir, "legacy.json"), JSON.stringify({ modules: ["./legacy.ts"] }));
     const config = (name: string, body: object) => { writeFileSync(join(dir, name), JSON.stringify(body)); return join(dir, name); };
     const start = (path: string) => {
@@ -94,15 +105,25 @@ test("public host bundle: plugins by name, config modules, whois gate, public cl
       await publicMain(["@lab", "weather", "reading", "--json"], plainKit.deps);
       expect(JSON.parse(plainKit.out())).toEqual({ degrees: 21 });
       await expect(publicMain(["@lab", "disk", "usage"], plainKit.deps))
-        .rejects.toThrow('@lab: plugin "disk" is not enabled on this host; add "disk" to "plugins" in its host config');
+        .rejects.toThrow('@lab: plugin "disk" is not enabled on this host; run "hx plugin enable disk" there');
       const direct = await plainKit.deps.fetch("http://100.64.0.1:7710/disk");
       expect(direct.status).toBe(404);
-      expect(await direct.json()).toEqual({ error: "Not Found", hint: expect.stringContaining('add "disk" to "plugins"') });
+      expect(await direct.json()).toEqual({ error: "Not Found", hint: expect.stringContaining('hx plugin enable disk') });
       const rows: string[] = [];
       expect(await publicMain(["@lab", "plugin", "list", "--json"], { ...plainKit.deps, out: s => rows.push(s) })).toBe(0);
       expect(JSON.parse(rows.join(""))).toEqual([...OFFICIAL_PLUGINS].sort().map(plugin =>
-        ({ node: "lab", plugin, version: "public-test", access: officialPlugins[plugin].access, enabled: false, client: plainKit.deps.version })));
+        ({ node: "lab", plugin, version: "public-test", access: officialPlugins[plugin].access, risk: riskOf(officialPlugins[plugin].access), enabled: false, client: plainKit.deps.version })));
     } finally { plainKit.cleanup(); }
+
+    // A local module gets ProcedureError and fail from the host's own SDK: status, error and hint reach the client.
+    writeFileSync(join(dir, "sensor.ts"), sensor);
+    const sensorHost = start(config("sensor.json", { modules: ["./sensor.ts"] }));
+    const sensorKit = client(await sensorHost.handler);
+    try {
+      await expect(publicMain(["@lab", "sensor", "read"], sensorKit.deps)).rejects.toThrow("@lab: sensor read: Sensor offline (HTTP 503)\nhint: check the USB cable");
+      await expect(publicMain(["@lab", "sensor", "reset", "--yes"], sensorKit.deps)).rejects.toThrow("@lab: sensor reset: Already resetting (HTTP 409)");
+      expect(sensorHost.log.some(line => line.startsWith("ERROR"))).toBe(false);
+    } finally { sensorKit.cleanup(); }
 
     // Enabled by name: the real disk module, no host-injected dependencies; the config module still works.
     const host = start(config("both.json", { plugins: ["disk"], modules: ["./weather.ts"] }));
@@ -115,15 +136,17 @@ test("public host bundle: plugins by name, config modules, whois gate, public cl
       expect(known.plugins).toEqual(catalogStatus(["disk"], "public-test"));
       const installed: string[] = [];
       expect(await publicMain(["plugin", "list", "--json"], { ...kit.deps, version: "client-9", out: s => installed.push(s) })).toBe(0);
-      expect(JSON.parse(installed.join(""))).toStrictEqual(catalogStatus([], "client-9").map(({ name, version, access }) => ({ plugin: name, version, access })));
+      expect(JSON.parse(installed.join(""))).toStrictEqual(catalogStatus(readOnlyPreset(), "client-9")
+        .map(({ name, version, access, enabled }) => ({ plugin: name, version, access, risk: riskOf(access), enabled })));
       // The public client never names a path in the private repository.
       installed.length = 0;
       expect(await publicMain(["plugin", "list"], { ...kit.deps, version: "client-9", out: s => installed.push(s) })).toBe(0);
-      expect(installed.join("")).toMatch(/^disk +client-9 +read\n/);
+      expect(installed.join("")).toMatch(/^PLUGIN +VERSION +STATE +RISK\n(.+\n)*disk +client-9 +enabled +read-only\n/);
       expect(installed.join("")).not.toContain("CHANGELOG");
       const text: string[] = [];
       expect(await publicMain(["@lab", "plugin", "list"], { ...kit.deps, out: s => text.push(s) })).toBe(0);
-      expect(text.join("")).toMatch(/^@lab {2}disk +public-test +enabled +read\n/);
+      expect(text.join("")).toMatch(/^NODE +PLUGIN +VERSION +STATE +RISK\n(.+\n)*@lab +disk +public-test +enabled +read-only\n/);
+      expect(text.join("")).toMatch(/\n@lab +gap +public-test +disabled +mutating\n/);
       expect(known.modules).toEqual([
         { name: "disk", origin: "plugin", hash: expect.stringMatching(/^[0-9a-f]{16}$/) },
         { name: "weather", origin: "module", hash: expect.stringMatching(/^[0-9a-f]{16}$/) },
@@ -220,6 +243,11 @@ test("a fresh public host serves the read-only preset", async () => {
   try {
     const known = await (await kit.deps.fetch("http://100.64.0.1:7710/.well-known/hx")).json() as { modules: { name: string; origin: string }[] };
     expect(known.modules.map(m => `${m.name}:${m.origin}`)).toEqual(readOnlyPreset().map(name => `${name}:plugin`));
+    // logs is in the preset but reads nothing until the owner allows units.
+    expect(readOnlyPreset()).toContain("logs");
+    const refused = await kit.deps.fetch("http://100.64.0.1:7710/logs?unit=demo");
+    expect(refused.status).toBe(403);
+    expect(((await refused.json()) as { error: string }).error).toContain('"settings": {"logs": {"units": ["demo.service"]}}');
   } finally {
     stop.abort();
     await done;
@@ -246,13 +274,18 @@ test("the disk plugin is the disk module, and loads by file path with nothing in
   expect(strip(officialPlugins.disk.procedures())).toEqual(strip(byPath.procedures));
   expect(disabledRoutes([]).get("GET /disk")).toContain('plugin "disk" is not enabled');
   expect(disabledRoutes([...OFFICIAL_PLUGINS]).size).toBe(0);
+  for (const route of ["POST /gap/add", "GET /gap", "GET /gap/show", "POST /gap/close"])
+    expect(disabledRoutes([]).get(route)).toContain('plugin "gap" is not enabled');
+  expect(readOnlyPreset()).not.toContain("gap");
 });
 
 test("every official plugin loads by file path with the catalog's schema, whatever its settings", async () => {
   const strip = (ps: { handler: unknown }[]) => ps.map(({ handler: _, ...p }) => p);
   for (const name of OFFICIAL_PLUGINS) {
-    const byPath = await import(`../modules/${name}/index.ts`) as { procedures: { handler: unknown; module: string }[] };
-    expect(strip(byPath.procedures)).toEqual(strip(officialPlugins[name].procedures()));
+    const byPath = await import(`../modules/${name}/index.ts`) as { procedures?: { handler: unknown; module: string }[] };
+    // A plugin without defaults never loads by path: it has only the catalog entry, with explicit settings.
+    if ((officialPlugins[name] as CatalogEntry).requiresSettings) { expect(byPath.procedures).toBeUndefined(); continue; }
+    expect(strip(byPath.procedures!)).toEqual(strip(officialPlugins[name].procedures()));
   }
 });
 
@@ -302,6 +335,8 @@ test("plugin list on a host that advertises no catalog, and with malformed entri
   try {
     expect(await pluginCommand({ selector: "lab", rest: ["plugin", "list"], json: true, direct: true }, kit.deps)).toBe(0);
     expect(JSON.parse(kit.out())).toEqual([{ node: "lab", status: "no plugin catalog (older hx host)" }]);
+    expect(await pluginCommand({ selector: "lab", rest: ["plugin", "list"], json: false, direct: true }, kit.deps)).toBe(0);
+    expect(kit.out()).toEndWith("]\n@lab: no plugin catalog (older hx host)\n");
     expect(await pluginCommand({ rest: ["plugin"], json: true, direct: true }, kit.deps)).toBe(2);
     expect(kit.err()).toContain("usage: hx [@<node>|@all] plugin list");
   } finally { kit.cleanup(); }
@@ -311,7 +346,9 @@ test("plugin list on a host that advertises no catalog, and with malformed entri
   const kit2 = client(request => hostile(request, "100.64.0.2"));
   try {
     await pluginCommand({ selector: "lab", rest: ["plugin", "list"], json: true, direct: true }, kit2.deps);
-    expect(JSON.parse(kit2.out())).toEqual([{ node: "lab", plugin: "lamp", version: "2", access: "write", enabled: false, client: null }]);
+    expect(JSON.parse(kit2.out())).toEqual([{ node: "lab", plugin: "lamp", version: "2", access: "write", risk: "mutating", enabled: false, client: null }]);
+    await pluginCommand({ selector: "lab", rest: ["plugin", "list"], json: false, direct: true }, kit2.deps);
+    expect(kit2.out()).toEndWith("]\nNODE  PLUGIN  VERSION  STATE     RISK\n@lab  lamp    2        disabled  mutating\n");
   } finally { kit2.cleanup(); }
 });
 

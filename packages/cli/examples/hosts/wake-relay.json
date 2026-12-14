@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 2,
+  "plugins": [
+    "health",
+    "wake"
+  ],
+  "settings": {
+    "wake": {
+      "targets": {
+        "desk": {
+          "mac": "02:00:00:00:00:01",
+          "broadcast": "192.168.1.255"
+        }
+      }
+    }
+  }
+}

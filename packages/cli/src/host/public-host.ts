@@ -1,15 +1,22 @@
 // `hx host [--config <file>]` in the public build: official plugins enabled by name (default: the read-only
 // preset) plus trusted local modules,
-// on this node's Tailscale address behind the whois gate (owner login only). No fleet routes or site values.
+// on this node's Tailscale address behind the whois gate (the owner, plus the config's allowedLogins). No fleet routes or site values.
+// Secret-access procedures get a fresh whois on every call (node owner only, whatever allowedLogins says) and an
+// append-only audit file ($XDG_STATE_HOME/hx/audit.jsonl, default ~/.local/state/hx/audit.jsonl).
 import { HxError } from "../discovery.ts";
 import type { Deps } from "../types.ts";
-import { enablePlugins, loadHostConfig, type LoadedConfig } from "./config.ts";
+import { enablePlugins, type LoadedConfig } from "./config.ts";
+import { hostConfigPath, loadPublicConfig, readHostConfigFile } from "./config-file.ts";
 import { abortableSleep, createCoreApp, followAddress, guardBrowser, HOST_PORT, logged, type HostIO } from "./core.ts";
+import { defaultAuditFile, fileAuditSink } from "./audit-sink.ts";
 import { createGate } from "./gate.ts";
 import { socketLocalApi } from "./localapi.ts";
-import { catalogStatus, disabledRoutes, readOnlyPreset } from "./plugins.ts";
+import { defaultGapFile } from "../../modules/gap/io.ts";
+import { HOST_CONFIG_SCHEMA } from "./config-schema.ts";
+import type { AllowedLogins } from "./gate.ts";
+import { catalogStatus, disabledRoutes, readOnlyPreset, type PluginSettings } from "./plugins.ts";
 
-/** `hx host [--config <file>] [--check-config]`: without a config, the read-only preset. */
+/** `hx host [--config <file>] [--check-config]`: without either a flag or a default file, the read-only preset. */
 export function publicHostOptions(args: string[]) {
   let config: string | undefined;
   let check = false;
@@ -24,11 +31,20 @@ export function publicHostOptions(args: string[]) {
   return { ...(config ? { config } : {}), check };
 }
 
-function presetConfig(): LoadedConfig {
+function presetConfig(settings: Partial<PluginSettings>): LoadedConfig {
   const origins = new Map();
   const plugins = readOnlyPreset();
-  return { procedures: enablePlugins([], origins, plugins), origins, plugins, local: 0 };
+  return { procedures: enablePlugins([], origins, plugins, { settings }), origins, plugins, local: 0, allowedLogins: {}, schemaVersion: HOST_CONFIG_SCHEMA };
 }
+
+/** `; allowed: a@x (read), tag:ci (read)` when the config admits callers besides the owner. */
+export function allowedSummary(allowed: AllowedLogins): string {
+  const entries = Object.entries(allowed);
+  return entries.length ? `; allowed: ${entries.map(([name, ceiling]) => `${name} (${ceiling})`).join(", ")}` : "";
+}
+
+/** What the public host supplies to plugins: paths under this user's home and XDG state directory. */
+const publicSettings = (deps: Deps): Partial<PluginSettings> => ({ gap: { file: defaultGapFile(deps.env, deps.homedir) } });
 
 /** Plain Bun.serve with the light host's limits: small bodies, no long-running routes. */
 export function publicHostIO(deps: Deps): HostIO {
@@ -47,22 +63,30 @@ export function publicHostIO(deps: Deps): HostIO {
 
 export async function publicHostCommand(deps: Deps, options: { config?: string; check: boolean }, io: HostIO = publicHostIO(deps)): Promise<number> {
   if (deps.platform !== "linux") throw new HxError("hx host runs on Linux only", 2);
-  const loaded = options.config ? await loadHostConfig(options.config, []) : presetConfig();
-  const operatorOnly = loaded.procedures.find(p => p.operatorOnly);
-  if (operatorOnly) throw new HxError(`host config ${options.config}: ${operatorOnly.module}.${operatorOnly.action} is operator-only; the public host has no operator`, 2);
+  const settings = publicSettings(deps);
+  const path = hostConfigPath(deps);
+  const config = options.config ?? (await readHostConfigFile(path) ? path : undefined);
+  const loaded = config ? await loadPublicConfig(config, { settings }) : presetConfig(settings);
   if (options.check) {
     const plugins = loaded.plugins.length ? loaded.plugins.join(", ") : "none";
-    deps.out(`Host config OK (${options.config ? "" : "read-only preset; "}plugins: ${plugins}; ${loaded.local} local procedures)\n`);
+    deps.out(`Host config OK (${options.config ? "" : config ? `${config}; ` : "read-only preset; "}plugins: ${plugins}; ${loaded.local} local procedures${allowedSummary(loaded.allowedLogins)})\n`);
     return 0;
   }
   const port = Number(deps.env.HX_PORT) || HOST_PORT;
   const disabled = disabledRoutes(loaded.plugins);
   const plugins = catalogStatus(loaded.plugins, deps.version);
+  let node = "";
+  // Procedures read `ctx.audit`; gate refusals on secret-access routes land in the same file.
+  const audit = fileAuditSink(defaultAuditFile(deps.env, deps.homedir), () => node, io.now, io.log);
   return followAddress(io, deps.signal, where => {
     let bound = port;
-    const app = createCoreApp({ node: where.node, version: deps.version, procedures: loaded.procedures, origins: loaded.origins, plugins, disabled,
+    node = where.node;
+    const app = createCoreApp({ node: where.node, version: deps.version, procedures: loaded.procedures, origins: loaded.origins, plugins, disabled, audit,
       onError: (e) => io.log(`ERROR ${e instanceof Error ? (e.stack ?? e.message) : String(e)}`) });
-    const gate = createGate({ localapi: io.localapi, now: io.now, handle: app });
+    const gate = createGate({ localapi: io.localapi, now: io.now, handle: app, allowedLogins: loaded.allowedLogins,
+      fresh: url => app.freshPaths.has(url.pathname),
+      onRefused: (url, peer, status, error) => audit({ procedure: `${url.pathname}`, peer, outcome: "refused", reason: `${error} (HTTP ${status})` })
+        .catch(() => io.log(`ERROR audit: could not record a refusal on ${url.pathname}`)) });
     const server = io.serve({ hostname: where.ip, port, fetch: logged(io, guardBrowser(where, () => bound, gate)) });
     bound = server.port;
     io.log(`hx host ${deps.version} for ${where.node} listening on ${where.ip}:${server.port}`);

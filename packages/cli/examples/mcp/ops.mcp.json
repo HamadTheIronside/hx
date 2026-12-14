@@ -1,0 +1,6 @@
+{
+  "mcpServers": {
+    "hx-health": {"command": "hx", "args": ["mcp", "--read-only", "--plugin", "disk,health,logs"]},
+    "hx-services": {"command": "hx", "args": ["mcp", "--plugin", "svc,logs"]}
+  }
+}

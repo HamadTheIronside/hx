@@ -26,6 +26,8 @@ interface Cell {
   style?: Style;
   /** Numbers and timestamps: never cut to fit a column. */
   fixed?: boolean;
+  /** A quantity (count, size, percent, duration): right-aligned in tables. */
+  num?: boolean;
 }
 type Fmt = "kib-per-sec" | "bytes" | "bytes-per-sec" | "bytes-per-day" | "percent" | "epoch-ms" | "epoch-s" | "duration-ms" | "duration-s" | "celsius" | "iso" | "hidden";
 
@@ -201,7 +203,11 @@ const LEVEL_STYLE: Record<string, Style> = {
 /** Format one scalar. `detail` adds the relative time to timestamps (key/value views, not table cells). */
 function scalarCell(v: unknown, key: string, schema: Schema, opts: FormatOpts, detail: boolean, inherited?: Fmt): Cell {
   const c = scalarText(v, key, schema, opts, detail, inherited);
-  return typeof v === "number" || typeof v === "boolean" || v === null || v === undefined || (typeof v === "string" && ISO_RE.test(v)) ? { ...c, fixed: true } : c;
+  if (typeof v === "number") {
+    const fmt = hintOf(schema) ?? inherited ?? heuristic(key, v);
+    return { ...c, fixed: true, num: fmt !== "epoch-ms" && fmt !== "epoch-s" };
+  }
+  return typeof v === "boolean" || v === null || v === undefined || (typeof v === "string" && ISO_RE.test(v)) ? { ...c, fixed: true } : c;
 }
 
 function scalarText(v: unknown, key: string, schema: Schema, opts: FormatOpts, detail: boolean, inherited?: Fmt): Cell {
@@ -229,6 +235,7 @@ function scalarText(v: unknown, key: string, schema: Schema, opts: FormatOpts, d
       if (!Number.isNaN(ms)) return { t: epoch(ms, opts, detail) };
     }
     const t = v.replace(/\s+/g, " ").trim();
+    if (!t) return { t: "-" };
     const levelField = key === "level" || key === "verdict" || key === "severity" || (Array.isArray(schema.enum) && schema.enum.some((e: unknown) => e === "ok" || e === "crit"));
     return { t, style: levelField ? LEVEL_STYLE[t.toLowerCase()] : undefined };
   }
@@ -353,6 +360,30 @@ interface Column {
   cells: Cell[];
 }
 
+/** Shrink the widest columns above their floor, one column at a time, until the row fits. */
+function narrow(natural: number[], floor: number[], avail: number): number[] {
+  const ws = [...natural];
+  const total = () => ws.reduce((a, b) => a + b, 0) + 2 * Math.max(0, ws.length - 1);
+  while (total() > avail) {
+    let i = -1;
+    for (let j = 0; j < ws.length; j++) if (ws[j]! > floor[j]! && (i < 0 || ws[j]! > ws[i]!)) i = j;
+    if (i < 0) break;
+    ws[i]!--;
+  }
+  return ws;
+}
+
+/** One table row: cells cut to width with an ellipsis, padded outside any escape codes, no trailing space. */
+function gridLine(cells: { t: string; style?: Style | "bold" }[], widths: number[], right: boolean[], pad: string, color: boolean): string {
+  const last = cells.length - 1;
+  return (pad + cells.map((c, i) => {
+    const text = clip(c.t, widths[i]!);
+    const painted = color && c.style && text ? ANSI[c.style] + text + ANSI.reset : text;
+    const gap = " ".repeat(Math.max(0, widths[i]! - text.length));
+    return right[i] ? gap + painted : i === last ? painted : painted + gap;
+  }).join("  ")).trimEnd();
+}
+
 const empty = (v: unknown) => v === null || v === undefined || (Array.isArray(v) && v.length === 0);
 
 class Renderer {
@@ -446,8 +477,9 @@ class Renderer {
     const total = (ws: number[]) => ws.reduce((a, b) => a + b, 0) + 2 * Math.max(0, ws.length - 1);
 
     if (total(natural(cols)) <= avail) return [...this.grid(cols, natural(cols), pad), ...more, ...this.detail(shown, rowSchema, cols, indent, depth)];
+    // --full never cuts a value: rows become key/value cards, which wrap long text under its label.
     const few = rows.length <= CARD_ROWS;
-    if (few && (this.opts.full || cols.some((c) => c.nested))) return this.cards(shown, rowSchema, cols, indent, depth).concat(more);
+    if (this.opts.full || (few && cols.some((c) => c.nested))) return this.cards(shown, rowSchema, cols, indent, depth).concat(more);
 
     // Too wide: narrow the text columns (never numbers or times); leave out nested summaries first.
     let use = cols;
@@ -462,33 +494,18 @@ class Renderer {
       use = use.slice(0, -1);
       hiddenCols++;
     }
-    const floor = use.map(floorOf);
-    const ws = natural(use);
-    while (total(ws) > avail) {
-      let i = -1;
-      for (let j = 0; j < ws.length; j++) if (ws[j]! > floor[j]! && (i < 0 || ws[j]! > ws[i]!)) i = j;
-      if (i < 0) break;
-      ws[i]!--;
-    }
+    const ws = narrow(natural(use), use.map(floorOf), avail);
     const out = [...this.grid(use, ws, pad), ...more];
     if (hiddenCols > 0) out.push(`${pad}(${plural(hiddenCols, "column", "columns")} not shown at this width; --json has everything)`);
     return out;
   }
 
   private grid(cols: Column[], widths: number[], pad: string): string[] {
-    const n = cols.length;
     const rowCount = cols[0]?.cells.length ?? 0;
-    const line = (cells: Cell[], header: boolean) =>
-      pad +
-      cells
-        .map((c, i) => {
-          const text = clip(c.t, widths[i]!);
-          const painted = paint(text, header ? "bold" : c.style, this.opts);
-          return i === n - 1 ? painted : painted + " ".repeat(widths[i]! - text.length);
-        })
-        .join("  ")
-        .trimEnd();
-    return [line(cols.map((c) => ({ t: c.header })), true), ...Array.from({ length: rowCount }, (_, r) => line(cols.map((c) => c.cells[r]!), false))];
+    // A column of quantities (and placeholders) reads right-aligned, its header too.
+    const right = cols.map((c) => c.cells.some((x) => x.num) && c.cells.every((x) => x.num || x.t === "-"));
+    const rows = [cols.map((c) => ({ t: c.header, style: "bold" as const })), ...Array.from({ length: rowCount }, (_, r) => cols.map((c) => c.cells[r]!))];
+    return rows.map((cells) => gridLine(cells, widths, right, pad, this.opts.color));
   }
 
   /** One key/value block per row, titled by the row's first scalar column. */
@@ -524,24 +541,103 @@ export function format(data: unknown, schema?: Schema, opts: Partial<FormatOpts>
   return new Renderer(o).value(data, norm(schema), 0).join("\n");
 }
 
-/** One-line rendering for stream events; a `type` discriminator is shown first. */
-export function inline(data: unknown, opts: Partial<FormatOpts> = {}): string {
+/** One-line rendering for stream events; a `type` discriminator is shown first. The schema, if any, supplies display hints. */
+export function inline(data: unknown, opts: Partial<FormatOpts> = {}, schema?: Schema): string {
   const o = { ...DEFAULT_OPTS, ...opts };
+  const s = norm(schema);
   if (isObj(data)) {
-    const entries = Object.entries(data);
+    const entries = Object.entries(data).filter(([k]) => hintOf(propSchema(s, k).schema) !== "hidden");
     const type = entries.filter(([k]) => k === "type");
-    return [...type, ...entries.filter(([k]) => k !== "type")].map(([k, v]) => `${k}=${summarize(v, k, {}, o)}`).join(" ");
+    return [...type, ...entries.filter(([k]) => k !== "type")].map(([k, v]) => `${k}=${summarize(v, k, propSchema(s, k).schema, o)}`).join(" ");
   }
-  return summarize(data, "", {}, o);
+  return summarize(data, "", s, o);
 }
 
-/** Plain aligned table of preformatted strings (nodes, disk). */
-export function table(headers: string[], rows: string[][]): string {
-  const widths = headers.map((h, i) => Math.max(h.length, ...rows.map((r) => (r[i] ?? "").length)));
-  const line = (r: string[]) =>
-    r
-      .map((c, i) => (i === r.length - 1 ? c : c.padEnd(widths[i]!)))
-      .join("  ")
-      .trimEnd();
-  return [line(headers), ...rows.map(line)].join("\n");
+// ---- stream events ------------------------------------------------------------------------------
+
+const MESSAGE_KEYS = ["message", "msg", "line", "text"];
+const TIME_KEYS = ["timestamp", "time", "ts", "at"];
+const SOURCE_KEYS = ["unit", "source", "service", "logger"];
+const LEVEL_KEYS = ["priority", "level", "severity"];
+/** syslog(3) priorities, as journald reports them. */
+const PRIORITIES = ["emerg", "alert", "crit", "err", "warning", "notice", "info", "debug"];
+const PRIORITY_STYLE: Record<string, Style | undefined> = { emerg: "crit", alert: "crit", crit: "crit", err: "crit", error: "crit", fatal: "crit", warning: "warn", warn: "warn" };
+
+/** Event text comes from the host and whatever it reads: no escape sequences, bidi overrides or forged extra lines. */
+export function terminalSafe(text: string): string {
+  return text.replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g,
+    (char) => char === "\n" ? "\\n" : `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`);
+}
+
+/**
+ * One stream event as one line. A log-like object (a message plus a time, source or level) reads like a journal line:
+ * `2026-12-10 23:04:05 UTC nginx.service warning upstream timed out`; anything else is `key=value` pairs with the
+ * event schema's display hints. Strings print as they are; all of it is made terminal-safe.
+ */
+export function eventLine(data: unknown, schema?: Schema, opts: Partial<FormatOpts> = {}): string {
+  const o = { ...DEFAULT_OPTS, ...opts };
+  if (!isObj(data)) return terminalSafe(typeof data === "string" ? data : inline(data, o, schema));
+  const s = norm(schema);
+  const first = (keys: string[], ok: (v: unknown) => boolean) => keys.find((k) => k in data && ok(data[k]));
+  const messageKey = first(MESSAGE_KEYS, (v) => typeof v === "string");
+  const timeKey = first(TIME_KEYS, (v) => typeof v === "string" || typeof v === "number");
+  const sourceKey = first(SOURCE_KEYS, (v) => typeof v === "string");
+  const levelKey = first(LEVEL_KEYS, (v) => typeof v === "string" || typeof v === "number" || v === null);
+  if (!messageKey || !(timeKey || sourceKey || levelKey)) return terminalSafe(inline(data, o, s));
+
+  const parts: string[] = [];
+  if (timeKey) {
+    const v = data[timeKey];
+    const fmt = hintOf(propSchema(s, timeKey).schema) ?? (typeof v === "number" ? (v >= 1e11 ? "epoch-ms" : "epoch-s") : "iso");
+    const ms = typeof v === "string" ? Date.parse(v) : fmt === "epoch-s" ? (v as number) * 1000 : (v as number);
+    parts.push(terminalSafe(Number.isFinite(ms) ? siteStamp(ms, o.timeZone, true) : String(v)));
+  }
+  if (sourceKey && data[sourceKey]) parts.push(terminalSafe(data[sourceKey] as string));
+  if (levelKey && data[levelKey] !== null && data[levelKey] !== "") {
+    const v = data[levelKey];
+    const label = typeof v === "number" && Number.isInteger(v) && v >= 0 && v < PRIORITIES.length ? PRIORITIES[v]! : terminalSafe(String(v));
+    parts.push(paint(label, PRIORITY_STYLE[label.toLowerCase()], o));
+  }
+  const used = new Set([messageKey, timeKey, sourceKey, levelKey]);
+  const rest = Object.fromEntries(Object.entries(data).filter(([k, v]) => !used.has(k) && v !== null && v !== undefined));
+  parts.push(terminalSafe(data[messageKey] as string));
+  if (Object.keys(rest).length) parts.push(`(${terminalSafe(inline(rest, o, s))})`);
+  return parts.join(" ");
+}
+
+// ---- tables and sections for commands -----------------------------------------------------------
+
+export interface TableOpts {
+  /** Fit rows to this many columns: text columns are cut with an ellipsis, never wrapped. Omit for natural widths. */
+  width?: number;
+  /** Bold headers (only with color). */
+  color?: boolean;
+  /** Right-align these columns (numbers). */
+  right?: number[];
+  /** Never cut these columns (versions, addresses, numbers). */
+  fixed?: number[];
+}
+
+/** Plain aligned table of preformatted strings (nodes, disk, plugins). */
+export function table(headers: string[], rows: string[][], o: TableOpts = {}): string {
+  const natural = headers.map((h, i) => Math.max(h.length, ...rows.map((r) => (r[i] ?? "").length)));
+  const floor = natural.map((n, i) => (o.fixed?.includes(i) ? n : Math.min(n, Math.max(headers[i]!.length, 8))));
+  const widths = o.width ? narrow(natural, floor, o.width) : natural;
+  const right = headers.map((_, i) => o.right?.includes(i) ?? false);
+  const line = (r: string[], header: boolean) =>
+    gridLine(headers.map((_, i) => ({ t: r[i] ?? "", ...(header ? { style: "bold" as const } : {}) })), widths, right, "", !!o.color);
+  return [line(headers, true), ...rows.map((r) => line(r, false))].join("\n");
+}
+
+/**
+ * One node's part of a fan-out: `@node` as a header with the body indented under it, or `@node  error: ...` on one
+ * line. The caller renders the body for `width - 2` columns.
+ */
+export function nodeSection(node: string, result: { ok: true; body: string } | { ok: false; error: string }, opts: Pick<FormatOpts, "color">): string {
+  const title = paint(`@${node}`, "bold", { ...DEFAULT_OPTS, ...opts });
+  if (!result.ok) {
+    const [first, ...more] = result.error.split("\n");
+    return [`${title}  ${paint("error:", "crit", { ...DEFAULT_OPTS, ...opts })} ${first}`, ...more.map((l) => `  ${l}`)].join("\n");
+  }
+  return [title, ...result.body.split("\n").map((l) => (l ? `  ${l}` : l))].join("\n");
 }

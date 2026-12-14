@@ -1,0 +1,85 @@
+// The host config file's schema versions. A file names its version in `schemaVersion`; a file without one is
+// schema 1 (hx 0.1: plugins, modules, settings). Older files are migrated in memory, one version at a time, and
+// never rewritten, so a 0.1 config keeps working unchanged. A file newer than this build is refused rather than
+// half-understood: an access rule hx cannot read must never be dropped silently.
+import type { AllowedLogins, Ceiling } from "./gate.ts";
+
+export const HOST_CONFIG_SCHEMA = 2;
+
+/** The current shape, after migration. */
+export interface HostConfig {
+  schemaVersion: typeof HOST_CONFIG_SCHEMA;
+  plugins: string[];
+  modules: string[];
+  settings: Record<string, unknown>;
+  /** Callers admitted besides the owner: a login or `tag:<name>` -> `read` or `write`. */
+  allowedLogins: AllowedLogins;
+}
+
+const V1_KEYS = ["plugins", "modules", "settings"];
+const V2_KEYS = ["schemaVersion", ...V1_KEYS, "allowedLogins"];
+
+export const CONFIG_SHAPE = `{"schemaVersion": ${HOST_CONFIG_SCHEMA}, "plugins": ["disk"], "modules": ["./module.ts"], "settings": {"<plugin>": {...}}, ` +
+  `"allowedLogins": {"friend@example.com": "read", "tag:monitor": "read"}} (all optional; modules are local file paths only; ` +
+  `settings only for listed plugins; allowedLogins ceilings are "read" or "write")`;
+
+export class ConfigError extends Error {}
+
+export function localPath(value: unknown): value is string {
+  return typeof value === "string" && !!value.trim() && !/^(?:[\w+.-]+:|\/\/)/.test(value.trim()) && !value.includes("\0");
+}
+
+const isObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
+const LOGIN = /^[^\s@]+@[^\s@]+$/;
+const TAG = /^tag:[a-z0-9][a-z0-9-]*$/i;
+
+function common(config: Record<string, unknown>) {
+  const plugins: unknown = config.plugins ?? [];
+  const modules: unknown = config.modules ?? [];
+  const settings: unknown = config.settings ?? {};
+  if (!Array.isArray(plugins) || !Array.isArray(modules) || !modules.every(localPath) ||
+      !plugins.every(name => typeof name === "string") || !isObject(settings)) throw new ConfigError(`expected ${CONFIG_SHAPE}`);
+  return { plugins: plugins as string[], modules: modules as string[], settings };
+}
+
+function allowed(value: unknown): AllowedLogins {
+  if (value === undefined) return {};
+  if (!isObject(value)) throw new ConfigError(`allowedLogins: expected {"<login or tag:name>": "read" | "write"}`);
+  const out: Record<string, Ceiling> = {};
+  const seen = new Set<string>();
+  for (const [name, ceiling] of Object.entries(value)) {
+    if (!LOGIN.test(name) && !TAG.test(name)) throw new ConfigError(`allowedLogins: "${name}" is neither a login (name@domain) nor a tag (tag:name)`);
+    if (ceiling !== "read" && ceiling !== "write") throw new ConfigError(`allowedLogins: "${name}" must be "read" or "write"`);
+    const key = name.toLowerCase();
+    if (seen.has(key)) throw new ConfigError(`allowedLogins: "${name}" is listed twice`);
+    seen.add(key);
+    out[name] = ceiling;
+  }
+  return out;
+}
+
+/** Validate a file of any supported schema and bring it to the current one. `from` is the file's own version. */
+export function migrateHostConfig(raw: unknown): { config: HostConfig; from: number } {
+  if (!isObject(raw)) throw new ConfigError(`expected ${CONFIG_SHAPE}`);
+  const version = raw.schemaVersion;
+  if (version === undefined) {
+    // Schema 1 (hx 0.1): exactly the keys it had, at least one of them. New keys need the new version, so an
+    // older hx reading a newer file fails on the unknown key instead of ignoring it.
+    const keys = Object.keys(raw);
+    if (!keys.length || keys.some(key => !V1_KEYS.includes(key))) {
+      if (keys.includes("allowedLogins")) throw new ConfigError(`allowedLogins needs "schemaVersion": ${HOST_CONFIG_SCHEMA}`);
+      throw new ConfigError(`expected ${CONFIG_SHAPE}`);
+    }
+    return { config: { schemaVersion: HOST_CONFIG_SCHEMA, ...common(raw), allowedLogins: {} }, from: 1 };
+  }
+  if (!Number.isInteger(version) || (version as number) < 1) throw new ConfigError(`schemaVersion: expected a whole number from 1 to ${HOST_CONFIG_SCHEMA}`);
+  if ((version as number) > HOST_CONFIG_SCHEMA) {
+    throw new ConfigError(`schemaVersion ${version} is newer than this hx understands (up to ${HOST_CONFIG_SCHEMA}); update hx`);
+  }
+  if (version === 1) {
+    const { schemaVersion: _, ...rest } = raw;
+    return { config: migrateHostConfig(rest).config, from: 1 };
+  }
+  if (Object.keys(raw).some(key => !V2_KEYS.includes(key))) throw new ConfigError(`expected ${CONFIG_SHAPE}`);
+  return { config: { schemaVersion: HOST_CONFIG_SCHEMA, ...common(raw), allowedLogins: allowed(raw.allowedLogins) }, from: 2 };
+}

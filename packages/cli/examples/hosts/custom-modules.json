@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 2,
+  "plugins": [
+    "disk"
+  ],
+  "modules": [
+    "../modules/uptime.ts",
+    "../modules/motd.ts"
+  ]
+}
