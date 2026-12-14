@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-labelledby="t">
+  <title id="t">hx concept A: node H</title>
+  <!-- Four machines (circles) wired to one command line (square hub). -->
+  <path d="M12 12V52M52 12V52M12 32H52" fill="none" stroke="#0d1117" stroke-width="8"/>
+  <g fill="#0d1117">
+    <circle cx="12" cy="12" r="8"/>
+    <circle cx="52" cy="12" r="8"/>
+    <circle cx="12" cy="52" r="8"/>
+    <circle cx="52" cy="52" r="8"/>
+    <rect x="24" y="24" width="16" height="16" rx="3"/>
+  </g>
+</svg>

@@ -1,3 +1,5 @@
+![hx: one command line for every node on your tailnet](assets/poster.svg)
+
 # hx
 
 one command line for every node on your tailnet

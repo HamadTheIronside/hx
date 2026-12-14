@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 400" width="1280" height="400" role="img" aria-labelledby="t">
+  <title id="t">hx: one command line for every node on your tailnet</title>
+  <defs>
+    <pattern id="dots" width="32" height="32" patternUnits="userSpaceOnUse">
+      <circle cx="16" cy="16" r="1.2" fill="#8b949e" opacity=".22"/>
+    </pattern>
+  </defs>
+  <rect width="1280" height="400" rx="16" fill="#0d1117"/>
+  <rect width="1280" height="400" rx="16" fill="url(#dots)"/>
+
+  <!-- Mark -->
+  <g transform="translate(80 72) scale(2)">
+    <path d="M12 12V52M52 12V52M12 32H52" fill="none" stroke="#f0f6fc" stroke-width="8"/>
+    <g fill="#f0f6fc">
+      <circle cx="12" cy="12" r="8"/>
+      <circle cx="52" cy="12" r="8"/>
+      <circle cx="12" cy="52" r="8"/>
+      <circle cx="52" cy="52" r="8"/>
+    </g>
+    <rect x="24" y="24" width="16" height="16" rx="3" fill="#3fb950"/>
+  </g>
+
+  <!-- Wordmark, drawn as strokes so it needs no font -->
+  <g transform="translate(256 72)" fill="none" stroke="#f0f6fc" stroke-width="18" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M9 9V119M9 74C9 56 22 46 38 46S66 57 66 75V119"/>
+    <path d="M100 48L164 119M164 48L100 119"/>
+  </g>
+
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'DejaVu Sans Mono', monospace">
+    <text x="80" y="272" font-size="27" fill="#f0f6fc" textLength="738" lengthAdjust="spacingAndGlyphs">one command line for every node on your tailnet</text>
+    <text x="80" y="320" font-size="19" fill="#8b949e" textLength="540" lengthAdjust="spacingAndGlyphs">typed commands · extendable modules · Tailscale</text>
+  </g>
+
+  <!-- Node graph: one prompt, many machines -->
+  <g fill="none" stroke="#3fb950" stroke-width="2" opacity=".45">
+    <path d="M1040 200L940 92M1040 200L1176 104M1040 200L1184 290M1040 200L934 312"/>
+    <path d="M940 92L1176 104L1184 290L934 312" stroke="#8b949e" stroke-dasharray="3 9"/>
+  </g>
+  <g fill="#0d1117" stroke="#8b949e" stroke-width="2">
+    <path d="M940 66l22.5 13v26L940 118l-22.5-13V79z"/>
+    <path d="M1176 78l22.5 13v26L1176 130l-22.5-13V91z"/>
+    <path d="M1184 264l22.5 13v26L1184 316l-22.5-13v-26z"/>
+    <path d="M934 286l22.5 13v26L934 338l-22.5-13v-26z"/>
+  </g>
+  <g fill="#3fb950">
+    <circle cx="940" cy="92" r="5"/>
+    <circle cx="1176" cy="104" r="5"/>
+    <circle cx="1184" cy="290" r="5"/>
+    <circle cx="934" cy="312" r="5"/>
+  </g>
+  <rect x="992" y="172" width="96" height="56" rx="10" fill="#161b22" stroke="#3fb950" stroke-width="2"/>
+  <path d="M1014 188l13 12-13 12" fill="none" stroke="#3fb950" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M1042 212h24" fill="none" stroke="#f0f6fc" stroke-width="5" stroke-linecap="round"/>
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'DejaVu Sans Mono', monospace" font-size="16" fill="#8b949e" text-anchor="middle">
+    <text x="940" y="142">nas</text>
+    <text x="1176" y="154">vps</text>
+    <text x="1184" y="340">desktop</text>
+    <text x="934" y="362">pi</text>
+  </g>
+</svg>
