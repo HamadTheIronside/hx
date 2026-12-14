@@ -1,0 +1,32 @@
+---
+import { render } from 'astro:content';
+import Page from '../../layouts/Page.astro';
+import { getPosts, isoDate } from '../../data/blog';
+
+export async function getStaticPaths() {
+  return (await getPosts()).map((post) => ({ params: { id: post.id }, props: { post } }));
+}
+
+const { post } = Astro.props;
+const { title, description, date, draft } = post.data;
+const { Content } = await render(post);
+---
+
+<Page title={`${draft ? 'Draft: ' : ''}${title} · hx`} description={description}>
+  <article>
+    <section class="wrap intro">
+      <p class="meta">
+        <time datetime={isoDate(date)}>{isoDate(date)}</time>
+        {draft && <span class="chip planned">draft</span>}
+      </p>
+      <h1>{title}</h1>
+      {draft && (
+        <p class="notice"><strong>Draft devlog, not a release announcement.</strong> The wording and the plans in it may change. You can’t install hx yet.</p>
+      )}
+    </section>
+
+    <section class="wrap prose">
+      <Content />
+    </section>
+  </article>
+</Page>

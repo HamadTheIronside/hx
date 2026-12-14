@@ -46,6 +46,7 @@ export default defineConfig({
             { label: 'Install', link: '/install/' },
             { label: 'Security', link: '/security/' },
             { label: 'FAQ', link: '/faq/' },
+            { label: 'Blog', link: '/blog/' },
           ],
         },
       ],

@@ -1,0 +1,29 @@
+---
+import Page from '../../layouts/Page.astro';
+import { base } from '../../data/nav';
+import { getPosts, isoDate } from '../../data/blog';
+
+const posts = await getPosts();
+---
+
+<Page title="hx blog" description="Devlog for hx: what changed, what is still unpublished and what comes next.">
+  <section class="wrap intro">
+    <h1>Blog</h1>
+    <p class="lede">Devlog for hx. <a href={`${base}blog/rss.xml`}>RSS feed</a></p>
+  </section>
+
+  <section class="wrap prose">
+    <ul class="posts">
+      {posts.map((post) => (
+        <li>
+          <p class="meta">
+            <time datetime={isoDate(post.data.date)}>{isoDate(post.data.date)}</time>
+            {post.data.draft && <span class="chip planned">draft</span>}
+          </p>
+          <h2><a href={`${base}blog/${post.id}/`}>{post.data.title}</a></h2>
+          <p>{post.data.description}</p>
+        </li>
+      ))}
+    </ul>
+  </section>
+</Page>

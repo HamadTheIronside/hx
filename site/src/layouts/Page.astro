@@ -28,13 +28,14 @@ const links = [...nav, { label: 'GitHub', href: repo }];
     <meta property="og:type" content="website" />
     <link rel="canonical" href={new URL(here, Astro.site)} />
     <link rel="sitemap" href={`${base}sitemap-index.xml`} />
+    <link rel="alternate" type="application/rss+xml" title="hx blog" href={`${base}blog/rss.xml`} />
     <link rel="icon" href={`${base}favicon.svg`} type="image/svg+xml" />
   </head>
   <body>
     <header class="wrap nav">
       <a class="brand" href={base}><img src={logo.src} alt="" width="28" height="28" />hx</a>
       <nav aria-label="Main">
-        {links.map((l) => <a href={l.href} aria-current={l.href === here ? 'page' : undefined}>{l.label}</a>)}
+        {links.map((l) => <a href={l.href} aria-current={l.href === here ? 'page' : l.label === 'Blog' && here.startsWith(l.href) ? 'true' : undefined}>{l.label}</a>)}
       </nav>
     </header>
 

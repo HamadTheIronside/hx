@@ -9,4 +9,5 @@ export const nav = [
   { label: 'Docs', href: `${base}docs/` },
   { label: 'Security', href: `${base}security/` },
   { label: 'FAQ', href: `${base}faq/` },
+  { label: 'Blog', href: `${base}blog/` },
 ];

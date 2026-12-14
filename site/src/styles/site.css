@@ -125,7 +125,7 @@ footer { padding-block: 2rem 3rem; border-top: 1px solid var(--line); color: var
   max-width: 48rem; margin: 1.25rem 0 0; padding: .9rem 1.1rem;
   border: 1px solid rgb(210 153 34 / .45); border-radius: 10px; background: rgb(210 153 34 / .08); color: #e6edf3;
 }
-nav a[aria-current='page'] { color: var(--text); text-decoration: underline; text-decoration-color: var(--green); text-underline-offset: .4em; }
+nav a[aria-current] { color: var(--text); text-decoration: underline; text-decoration-color: var(--green); text-underline-offset: .4em; }
 
 .prose { padding-top: 1rem; }
 .prose > * { max-width: 48rem; }
@@ -157,3 +157,9 @@ th { color: var(--muted); font-weight: 600; }
   .levels { grid-template-columns: 1fr; }
   .nav nav { gap: 1rem; font-size: .92rem; }
 }
+
+.posts { margin: 0; padding: 0; list-style: none; }
+.posts li { padding-block: 1.25rem; border-bottom: 1px solid var(--line); }
+.posts h2 { margin: .3rem 0; font-size: 1.45rem; }
+.posts p { margin: 0; }
+.meta { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin: 0; font: .85rem var(--mono); color: var(--muted); }
