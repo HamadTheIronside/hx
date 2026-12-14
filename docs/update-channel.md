@@ -174,9 +174,9 @@ public entries written to
 
 ### Publishing a release to the channel
 
-Nothing below is typed by hand. The version is `packages/cli/package.json`'s
-`version`, which the tag must equal and the SDK shares. `release-sign.ts
-release` derives `--version` from it, `--repository` from the trust root, and
+Nothing below is typed by hand. The release tag is the only source of a
+version. `release-sign.ts release` derives `--version` from the latest GitHub
+release of the trust root's repository, `--repository` from the trust root, and
 `--sequence` and `--keyring` from the live channel, checked with the client's
 own code: one past the published sequence (the same one when re-signing the
 version it already offers, 1 on an empty channel) and the newest keyring the

@@ -2,14 +2,14 @@
 import Page from '../layouts/Page.astro';
 import { base, repo } from '../data/nav';
 import { changelog, plugins, statusText } from '../data/plugins';
-import { next, released } from '../data/release';
+import { released } from '../data/release';
 ---
 
 <Page title="hx plugins" description="The official plugin catalog for hx: what each plugin does, how risky it is and whether it exists yet.">
   <section class="wrap intro">
     <h1>Plugins</h1>
     <p class="lede">Official plugins are first-party modules compiled into hx. A host serves the ones <strong>its config names</strong>. Without a config, it serves the read-only ones.</p>
-    <p class="notice">All thirteen are on <code>main</code>. Only <code>disk</code> is in a release (v{released}). The other twelve belong to <strong>{next}, which is not released yet</strong>: to try them, <a href={`${base}install/#from-source`}>build from source</a>.</p>
+    <p class="notice">All thirteen are on <code>main</code>. Only <code>disk</code> is in a release (v{released}). The other twelve are on <code>main</code> and <strong>not released yet</strong>: to try them, <a href={`${base}install/#from-source`}>build from source</a>.</p>
   </section>
 
   <section class="wrap tight" aria-label="Plugin catalog">

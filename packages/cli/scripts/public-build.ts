@@ -3,15 +3,15 @@
 //   bun scripts/public-build.ts [--target bun-linux-x64] [--outfile dist/hx]   one standalone executable
 //   bun scripts/public-build.ts --release dist/release                       every release target + checksums.txt
 //   bun scripts/public-build.ts --print release-version|channel-url          what a release build would embed
-// Nothing here is a literal: a release build's version is package.json's `version` and its update channel is the
-// GitHub Releases of the trust root's repository (releaseVersion, channelUrl). HX_VERSION and HX_UPDATE_URL override
-// both. Other builds are versioned <commit date (UTC)>-<short sha> from git and embed no channel.
+// Nothing here is a literal. A release build's version is its release tag (vX.Y.Z): HX_VERSION, which the release
+// workflow sets from the pushed tag, else a v* tag on HEAD; there is no version in any package.json. Its update channel
+// is the GitHub Releases of the trust root's repository (HX_UPDATE_URL overrides). Other builds are versioned
+// <commit date (UTC)>-<short sha> from git and embed no channel.
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import trustRoot from "../src/update-channel/trust-root.json" with { type: "json" };
-import pkg from "../package.json" with { type: "json" };
 
 /** Release targets: asset name -> Bun compile target. */
 export const RELEASE_TARGETS = {
@@ -29,9 +29,19 @@ function gitVersion(): string {
   return sha && date ? `${date}-${sha}` : "dev";
 }
 
-/** A release build's version: `HX_VERSION`, else this package's version (the release tag must match it). */
-export function releaseVersion(env: Record<string, string | undefined> = process.env, version: string = pkg.version): string {
-  return (env.HX_VERSION || version).replace(/^v/, "");
+/** The `v*` release tag on HEAD, if any. */
+function tagAtHead(): string | undefined {
+  const r = Bun.spawnSync(["git", "describe", "--tags", "--exact-match", "--match", "v[0-9]*", "HEAD"], { cwd: root, stderr: "ignore" });
+  return r.exitCode === 0 ? r.stdout.toString().trim() || undefined : undefined;
+}
+
+/** A release build's version, from its tag: `HX_VERSION` (the pushed tag, in CI), else a `v*` tag on HEAD. */
+export function releaseVersion(env: Record<string, string | undefined> = process.env, tag: () => string | undefined = tagAtHead): string {
+  const raw = env.HX_VERSION || tag();
+  if (!raw) throw new Error("a release build is versioned by its tag: set HX_VERSION=vX.Y.Z or build at a commit tagged vX.Y.Z");
+  const version = raw.replace(/^v/, "");
+  if (!/^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.]+)?$/.test(version)) throw new Error(`not a release version: ${raw}`);
+  return version;
 }
 
 /**
@@ -94,10 +104,12 @@ if (import.meta.main) {
   const opt = (name: string) => { const i = args.indexOf(`--${name}`); return i >= 0 ? args[i + 1] : undefined; };
   const print = opt("print");
   if (print) {
-    const value = print === "release-version" ? releaseVersion() : print === "channel-url" ? channelUrl(true) : undefined;
-    if (value === undefined) throw new Error("--print takes release-version or channel-url");
-    console.log(value);
-    process.exit(0);
+    try {
+      const value = print === "release-version" ? releaseVersion() : print === "channel-url" ? channelUrl(true) : undefined;
+      if (value === undefined) throw new Error("--print takes release-version or channel-url");
+      console.log(value);
+      process.exit(0);
+    } catch (e) { console.error(`public-build: ${(e as Error).message}`); process.exit(1); }
   }
   const version = process.env.HX_VERSION || gitVersion();
   // Compile in a private temp directory; Bun may write transpile caches there.

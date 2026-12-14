@@ -6,8 +6,9 @@
 //   bun scripts/release-sign.ts release --dir <assets> --out <channel dir> --commit SHA --builder ID --release-key <pem|->
 //       [--attestation-key <pem|->] [--channel stable] [--expires 90d] [--version V] [--sequence N] [--keyring N] [--repository URL]
 //   bun scripts/release-sign.ts next [--channel stable] [--version V] [--base URL]
-// `release` derives what it is not given: --version from package.json (public-build releaseVersion), --repository
-// from the trust root, and --sequence and --keyring from the live channel (`next`): the newest keyring the channel
+// `release` derives what it is not given: --version from GitHub, the latest release of the trust root's repository
+// (the release tag is the only source of a version), --repository from the trust root, and --sequence and
+// --keyring from the live channel (`next`): the newest keyring the channel
 // proves from the trust root, and one past the published manifest's sequence (the same sequence when re-signing
 // the version it already offers; 1 when the channel has none).
 //   bun scripts/release-sign.ts verify --dir <channel dir> [--channel stable] [--root <keyring.json>] [--platform linux --arch x64]
@@ -17,7 +18,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { dirname, join, relative, resolve } from "node:path";
 import { BUILD_TYPE, MANIFEST_TYPE, PROVENANCE, STATEMENT_TYPE, assetPattern, parseManifest, verifyManifest, type Manifest, type Statement } from "../src/update-channel/release.ts";
 import { KEYRING_TYPE, keyIdOf, latestKeyring, openEnvelope, parseEnvelope, parseKeyring, rawPublicKey, signEnvelope, signerFromPem, type Envelope, type Keyring, type Role } from "../src/update-channel/trust.ts";
-import { channelUrl, releaseVersion } from "./public-build.ts";
+import { channelUrl } from "./public-build.ts";
 import { parseDuration } from "../src/update-channel/policy.ts";
 
 export type Signer = ReturnType<typeof signerFromPem>;
@@ -167,6 +168,20 @@ export async function nextRelease(base: string, channel: string, version: string
   return { version, sequence: m.version === version ? m.sequence : m.sequence + 1, keyring: keyring.version, published: { version: m.version, sequence: m.sequence } };
 }
 
+type Fetcher = (url: string) => Promise<Response>;
+const httpGet: Fetcher = (url) => fetch(url, { redirect: "follow", headers: { accept: "application/vnd.github+json" } });
+
+/** The version of the latest GitHub release of `repository` (prereleases such as the channel's are never latest). */
+export async function latestReleaseVersion(repository: string, fetcher: Fetcher = httpGet): Promise<string> {
+  const m = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)$/.exec(repository);
+  if (!m) throw new Error(`${repository} is not a GitHub repository: pass --version`);
+  const res = await fetcher(`https://api.github.com/repos/${m[1]}/releases/latest`);
+  if (!res.ok) throw new Error(`latest release of ${m[1]}: HTTP ${res.status} (pass --version)`);
+  const tag = ((await res.json()) as { tag_name?: unknown }).tag_name;
+  if (typeof tag !== "string" || !/^v[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.]+)?$/.test(tag)) throw new Error(`latest release of ${m[1]} has tag ${String(tag)}, not vX.Y.Z`);
+  return tag.slice(1);
+}
+
 const trustRootAt = (path?: string): Keyring => {
   const file = path ?? join(import.meta.dir, "../src/update-channel/trust-root.json");
   return parseKeyring(JSON.parse(readFileSync(file, "utf8")), file);
@@ -231,7 +246,7 @@ if (import.meta.main) {
       const expiresMs = parseDuration(opt("expires") ?? "90d");
       if (!expiresMs) throw new Error("--expires must be a duration such as 90d");
       const root = trustRootAt(opt("root"));
-      const version = opt("version") ?? releaseVersion();
+      const version = (opt("version") ?? await latestReleaseVersion(root.repository)).replace(/^v/, "");
       const derive = () => {
         const base = opt("base") ?? channelUrl(true);
         if (!base) throw new Error("no update channel to read --sequence and --keyring from: pass them, or --base");
@@ -256,7 +271,7 @@ if (import.meta.main) {
       const base = opt("base") ?? channelUrl(true);
       if (!base) throw new Error("no update channel configured: pass --base");
       const root = trustRootAt(opt("root"));
-      const version = opt("version") ?? releaseVersion();
+      const version = (opt("version") ?? await latestReleaseVersion(root.repository)).replace(/^v/, "");
       console.log(JSON.stringify({ ...(await nextRelease(base, opt("channel") ?? "stable", version, root)), tag: `v${version}`, base, repository: root.repository }));
     } else if (command === "verify") {
       await verifyDir(need("dir"), opt("channel") ?? "stable", trustRootAt(opt("root")), opt("platform") ?? "linux", opt("arch") ?? "x64");

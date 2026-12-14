@@ -30,11 +30,12 @@ on:
         required: true
         type: string
 
-# Nothing here is a literal: the version is packages/cli/package.json's (the tag must match it, and the SDK
-# carries the same one), and the update channel is the GitHub Releases of the trust root's repository, both
-# derived by scripts/public-build.ts --print. GitHub serves <base>/<tag>/<asset>, so the channel layout maps
-# onto releases: <tag>/hx-<os>-<arch> and <tag>/attestation.json on the version's release,
-# channel/<name>.json on the "channel" release, keyring/<n>.json on the "keyring" release.
+# The pushed tag is the only source of a version: no package.json carries one. The binaries (and every plugin,
+# which reports the build version) are built with it, and the SDK tarball is stamped with it. The update channel
+# is the GitHub Releases of the trust root's repository (scripts/public-build.ts --print channel-url). GitHub
+# serves <base>/<tag>/<asset>, so the channel layout maps onto releases: <tag>/hx-<os>-<arch> and
+# <tag>/attestation.json on the version's release, channel/<name>.json on the "channel" release,
+# keyring/<n>.json on the "keyring" release.
 permissions:
   contents: read
 
@@ -43,6 +44,7 @@ jobs:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
+      actions: write
       contents: write
       id-token: write
       attestations: write
@@ -58,18 +60,16 @@ jobs:
       - run: bun run test
       - name: Build binaries, SDK tarball and checksums
         env:
-          TAG: ${{ github.ref_name }}
+          HX_VERSION: ${{ github.ref_name }}
         run: |
-          version="$(bun packages/cli/scripts/public-build.ts --print release-version)"
+          version="$(bun packages/cli/scripts/public-build.ts --print release-version)"   # the tag, checked to be vX.Y.Z
           url="$(bun packages/cli/scripts/public-build.ts --print channel-url)"
-          test "v$version" = "$TAG" || { echo "::error::tag $TAG does not match packages/cli/package.json ($version)"; exit 1; }
-          test "$(jq -r .version packages/sdk/package.json)" = "$version" || { echo "::error::packages/sdk is not at $version"; exit 1; }
           test -n "$url" || { echo "::error::the trust root names no GitHub repository, so a release has no update channel"; exit 1; }
           bun run release
           ./dist/release/hx-linux-x64 version | grep -Fx "hx $version (linux-x64)"
           # The channel URL must be compiled in, not taken from the environment.
           env -u HX_UPDATE_URL ./dist/release/hx-linux-x64 update --status --json | jq -e --arg url "$url" '.url == $url'
-          (cd packages/sdk && npm pack --pack-destination ../../dist/release)
+          (cd packages/sdk && npm pkg set version="$version" && npm pack --pack-destination ../../dist/release)
           cp install.sh dist/release/install.sh
           cd dist/release
           sha256sum hx-linux-* hx-darwin-* hx-exec-sdk-*.tgz install.sh > checksums.txt
@@ -85,6 +85,8 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           gh release create "$TAG" dist/release/* --repo "$GITHUB_REPOSITORY" --title "hx $TAG" --notes-file "docs/releases/$TAG.md" --verify-tag
+          # The site reads the newest release from GitHub: rebuild it.
+          gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main
 
   channel:
     if: github.event_name == 'workflow_dispatch'

@@ -6,8 +6,9 @@ on:
     paths:
       - "site/**"
       - "assets/logo/**"
-      - "packages/cli/package.json"   # the site reads the next version from it (site/src/data/release.ts)
       - ".github/workflows/pages.yml"
+  # The site shows the newest GitHub release (site/src/data/release.ts); the release workflow dispatches this
+  # on main after publishing one (the github-pages environment deploys only from main).
   workflow_dispatch:
 
 permissions:
@@ -34,6 +35,8 @@ jobs:
           cache-dependency-path: site/package-lock.json
       - run: npm ci
       - run: npm run build
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: site/dist

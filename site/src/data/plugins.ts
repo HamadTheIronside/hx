@@ -1,5 +1,5 @@
 // The official plugin catalog. `released` plugins are in the newest release; `unreleased` ones are on main
-// for the next version and run only in a build from source. Risk matches what `hx plugin list` prints.
+// and not released yet, so they run only in a build from source. Risk matches what `hx plugin list` prints.
 import { repo } from './nav';
 import { statusLabel } from './release';
 
