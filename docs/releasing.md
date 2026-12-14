@@ -6,6 +6,10 @@ workflow stamps it before publishing `@hx-exec/sdk`, so the SDK always ships at 
 from the same tag, with the plugin pages generated from that tag's catalog. `bun packages/cli/scripts/public-build.ts --print
 channel-url` shows the update channel a release build embeds (derived from the trust root's repository).
 
+Maintainers release with one command in the source tree, `tools/hx-release vX.Y.Z`. It pushes the tag, waits for the
+workflows below, signs and publishes the update channel, and checks that the previous release updates to the new one.
+By hand, it is these steps:
+
 1. Write the notes to `docs/releases/vX.Y.Z.md`.
 2. Tag the commit on `main` and push the tag (this is the only place the version is written):
 
