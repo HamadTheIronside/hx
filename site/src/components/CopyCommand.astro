@@ -3,11 +3,13 @@
 interface Props {
   command: string;
 }
+import { Code } from 'astro:components';
+
 const { command } = Astro.props;
 ---
 
 <div class="copy">
-  <pre><code>{command}</code></pre>
+  <Code code={command} lang="sh" theme="github-dark-default" />
   <button type="button" class="copy-button" aria-label="Copy the command">Copy</button>
 </div>
 

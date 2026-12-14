@@ -3,6 +3,7 @@ import Page from '../layouts/Page.astro';
 import NodeGraph from '../components/NodeGraph.astro';
 import Terminal from '../components/Terminal.astro';
 import CopyCommand from '../components/CopyCommand.astro';
+import { Code } from 'astro:components';
 import { base, repo } from '../data/nav';
 import { plugins } from '../data/plugins';
 import { ref, version } from '../data/release';
@@ -13,6 +14,35 @@ const description = 'Each machine runs a small host that advertises typed comman
 
 const installCommand = 'curl -fsSL https://github.com/HamadTheIronside/hx/releases/latest/download/install.sh | sh';
 const latest = (await getPosts()).filter((p) => !p.data.draft).slice(0, 3);
+
+const ways: { label: string; who: string; body: string; code: string; lang: 'sh' | 'json' }[] = [
+  {
+    label: 'CLI',
+    who: 'For you, in a terminal',
+    body: 'Readable tables by default, JSON with <code>--json</code>. Commands that change state ask first.',
+    code: `hx @nas disk usage
+hx @all disk usage --json`,
+    lang: 'sh',
+  },
+  {
+    label: 'MCP',
+    who: 'For your agents',
+    body: '<code>hx mcp</code> serves each host command as a tool over stdio. Writes need <code>confirm: true</code>, and <code>--read-only</code> serves reads only.',
+    code: `{"mcpServers": {"hx": {
+  "command": "hx",
+  "args": ["mcp", "--read-only"]
+}}}`,
+    lang: 'json',
+  },
+  {
+    label: 'API',
+    who: 'For your scripts',
+    body: 'Each host describes itself at <code>/.well-known/hx</code> and publishes its commands as OpenAPI on port 7710. Plain HTTP from any device on your tailnet.',
+    code: `curl nas:7710/.well-known/hx
+curl nas:7710/disk`,
+    lang: 'sh',
+  },
+];
 
 const readOnly = plugins.filter((p) => p.defaultOn).length;
 
@@ -108,6 +138,21 @@ const features: { title: string; body: string; code: string; wide?: boolean }[] 
     <h2 id="demo">A session</h2>
     <p class="sub">The public client against made-up nodes.</p>
     <Terminal />
+  </section>
+
+  <section class="wrap" aria-labelledby="ways">
+    <h2 id="ways">CLI, MCP and API</h2>
+    <p class="sub">Every command a host serves is reachable three ways, behind the same Tailscale identity check.</p>
+    <ul class="ways">
+      {ways.map((w) => (
+        <li class="way">
+          <p class="way-label">{w.label}</p>
+          <h3>{w.who}</h3>
+          <p set:html={w.body} />
+          <Code code={w.code} lang={w.lang} theme="github-dark-default" />
+        </li>
+      ))}
+    </ul>
   </section>
 
   <section class="wrap" aria-labelledby="architecture">

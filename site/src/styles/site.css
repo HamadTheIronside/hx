@@ -172,3 +172,21 @@ nav a.github { display: inline-flex; align-items: center; gap: .4rem; }
 }
 .copy-button:hover { border-color: var(--muted); }
 .posts h3 { margin: .3rem 0; font-size: 1.25rem; }
+
+.ways { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; margin: 0; padding: 0; list-style: none; }
+.way {
+  display: flex; flex-direction: column; min-width: 0; padding: 1.4rem;
+  border: 1px solid var(--line); border-radius: 14px;
+  background: linear-gradient(160deg, rgb(22 27 34 / .95), rgb(13 17 23 / .9));
+}
+.way-label {
+  align-self: flex-start; margin: 0 0 .9rem; padding: .1rem .65rem; border: 1px solid var(--green); border-radius: 7px;
+  color: var(--green); font: 700 .8rem var(--mono); letter-spacing: .06em;
+}
+.way p { margin: 0 0 1rem; color: var(--muted); }
+.way pre { margin: auto 0 0; font-size: .78rem; }
+@media (max-width: 56rem) { .ways { grid-template-columns: 1fr; } }
+.way p code { font: .85em var(--mono); color: #c9d1d9; white-space: nowrap; }
+
+/* Shiki blocks (astro:components Code) take the site's code panel colours. */
+pre.astro-code { background-color: #010409 !important; }
