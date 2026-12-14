@@ -32,6 +32,8 @@ jobs:
           ./packages/cli/dist/hx help >/dev/null
           ./packages/cli/dist/hx plugin list
           ./packages/cli/dist/hx host --check-config
+      - name: Check the skills' hx commands against this build
+        run: bun skills/check-skills.ts packages/cli/dist/hx
 
   site:
     runs-on: ubuntu-latest
