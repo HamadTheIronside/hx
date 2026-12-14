@@ -4,7 +4,7 @@ description: Commands and options of the hx client.
 ---
 
 :::note[Pre-1.0]
-Commands and output may still change between releases. [Install hx](https://hamadtheironside.github.io/hx/install/) first. Rows marked **0.2.0** are not released and need a [build from source](/hx/install/#from-source).
+Commands and output may still change between releases. [Install hx](https://hamadtheironside.github.io/hx/install/) first. Rows marked **0.2.0** are not released yet and need a [build from source](/hx/install/#from-source).
 :::
 
 ## Module commands
@@ -43,8 +43,23 @@ The official commands are listed in the [plugin reference](/hx/docs/plugin-refer
 | `hx completion bash\|zsh\|fish` | Prints a shell completion script. |
 | `hx host [--config <file>] [--check-config]` | Serves this machine. Linux only. See [Host setup](/hx/docs/host-setup/). |
 | `hx host install\|uninstall\|status` | **0.2.0.** Runs the host at boot with systemd. |
-| `hx update [--dry-run] [--rollback] [--status] [--auto]` | **0.2.0.** [Signed updates](/hx/docs/updates/), not in service yet. |
+| `hx update [--dry-run] [--rollback] [--status] [--auto]` | **0.2.0.** [Signed updates](/hx/docs/updates/) from this project's GitHub Releases. |
+| `hx [@all] health [--json]` | **0.2.0.** One verdict over every node serving `health`: exit 0 ok, 1 warn, 2 fail. A node that answered before and now doesn't is `unknown`. |
+| `hx [@<node>\|@all] specs --diff [--section <name>]` | **0.2.0.** What hardware changed since your previous `--diff`, from a snapshot kept on this device (no serials, MACs or sensor readings). |
 | `hx mcp [--allow-run]` | Serves tools to agents over MCP stdio. |
+
+## Short forms (0.2.0)
+
+Shorter spellings of common plugin commands. They expand to the full command, so the host still validates every flag and a change still asks first.
+
+| Short form | Expands to |
+| --- | --- |
+| `hx [@<node>] logs <unit> [-f] [-n 200] [--since 1h]` | `logs read` or `logs follow --unit <unit>` |
+| `hx [@<node>] svc status\|start\|stop\|restart <unit>`, `svc list [pattern]` | `svc <action> --unit <unit>` |
+| `hx [@<node>\|@all] disk [--all]` | `disk usage` |
+| `hx [@<node>] audit [--since 24h]` | `audit list` |
+
+Without `@node`, this device answers when it serves the command, else the one node that does.
 
 ## Output and options
 

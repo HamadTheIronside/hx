@@ -3,7 +3,7 @@ title: Plugin reference
 description: Every official plugin with its commands, risk, settings, changelog and release status.
 ---
 
-Official plugins are compiled into hx. Only `disk` is in a release (v0.1.0). The rest are **0.2.0, which is not released**: [build from source](/hx/install/#from-source) to use them.
+Official plugins are compiled into hx. Only `disk` is in a release (v0.1.0). The rest are **0.2.0, which is not released yet**: [build from source](/hx/install/#from-source) to use them.
 
 | Plugin | Risk | Status | On with no config | Changelog |
 | --- | --- | --- | --- | --- |
@@ -16,7 +16,10 @@ Official plugins are compiled into hx. Only `disk` is in a release (v0.1.0). The
 | [`wake`](#wake) | mutating | 0.2.0 | no | [wake](https://github.com/HamadTheIronside/hx/blob/main/packages/cli/modules/wake/CHANGELOG.md) |
 | [`gap`](#gap) | mutating | 0.2.0 | no | [gap](https://github.com/HamadTheIronside/hx/blob/main/packages/cli/modules/gap/CHANGELOG.md) |
 | [`svc`](#svc) | mutating | 0.2.0 | no | [svc](https://github.com/HamadTheIronside/hx/blob/main/packages/cli/modules/svc/CHANGELOG.md) |
+| [`docker`](#docker) | mutating | 0.2.0 | no | [docker](https://github.com/HamadTheIronside/hx/blob/main/packages/cli/modules/docker/CHANGELOG.md) |
+| [`jobs`](#jobs) | mutating | 0.2.0 | no | [jobs](https://github.com/HamadTheIronside/hx/blob/main/packages/cli/modules/jobs/CHANGELOG.md) |
 | [`secrets`](#secrets) | sensitive | 0.2.0 | no | [secrets](https://github.com/HamadTheIronside/hx/blob/main/packages/cli/modules/secrets/CHANGELOG.md) |
+| [`audit`](#audit) | sensitive | 0.2.0 | no | [audit](https://github.com/HamadTheIronside/hx/blob/main/packages/cli/modules/audit/CHANGELOG.md) |
 
 Enable a plugin on the host it should run on, then restart that host:
 
@@ -80,6 +83,32 @@ With v0.1.0, or by hand, add the name to `"plugins"` in the [host config](/hx/do
 {"schemaVersion": 2, "plugins": ["svc"], "settings": {"svc": {"units": ["nginx"]}}}
 ```
 
+Short forms (0.2.0): `hx @nas svc restart nginx`, `hx @nas svc list 'nginx*'`, and for journals `hx @nas logs nginx -f -n 200 --since 1h`. They expand to the commands above; the host still validates every flag and a change still asks first.
+
+## docker
+
+`hx docker containers` (live CPU, memory and published ports), `docker topology` (networks, compose project, dependencies, health and whether each container is reachable on the LAN, locally or only internally), `docker logs --id <name> [--tail N]` (default 100 lines, at most 500) and `docker action --id <name> --action start|stop|restart`.
+
+- Talks to the Docker Engine over its socket: `settings.docker.socket`, default `/var/run/docker.sock` (rootless: `/run/user/<uid>/docker.sock`). The host user must be able to open it.
+- Reads cover every container. Log lines are redacted like `logs`, plus `settings.docker.redact`.
+- Actions work only for containers named in `settings.docker.containers`, which is empty until you fill it. One Engine call, never retried, then the container's new state and whether it changed.
+
+```json
+{"schemaVersion": 2, "plugins": ["docker"], "settings": {"docker": {"containers": ["jellyfin"]}}}
+```
+
+## jobs
+
+`hx jobs list [--pattern <glob>]`, `jobs status --timer <name>` and `jobs run --timer <name>`, for systemd timers.
+
+- Listing and status work for any timer: schedule, next and last run, last result and duration. `status` also says whether `run` would refuse the timer now, and why.
+- `run` starts the timer's service now, only for timers in `settings.jobs.timers` (empty until you fill it; a bare name means `<name>.timer`) and only for a loaded, idle `Type=oneshot` service (`409` otherwise). One `systemctl start --no-block`, never retried, then a re-read that must show the run.
+- The host must be root or have a polkit rule to run a timer, else it answers `403`.
+
+```json
+{"schemaVersion": 2, "plugins": ["jobs"], "settings": {"jobs": {"timers": ["backup"]}}}
+```
+
 ## secrets
 
 Write-only secrets in [SOPS](https://github.com/getsops/sops) YAML files in a Git repository, on one operator host.
@@ -89,7 +118,8 @@ Write-only secrets in [SOPS](https://github.com/getsops/sops) YAML files in a Gi
 | `hx secrets list` | Names, never values. |
 | `hx secrets check` | Whether each file is present, encrypted and decryptable. |
 | `hx secrets set --target <alias>/<key>` | Reads the value from a hidden prompt or stdin, never a flag. One verified commit on the remote branch. |
-| `hx secrets rm --target <alias>/<key>` | Removes one, as a commit. |
+| `hx secrets rm --target <alias>/<key>` | Removes one, and its expiry date, as a commit. |
+| `hx secrets expiry [--within <days>]` | Expiry dates kept beside secrets (`<key>__hx_expires_unencrypted`): `expired`, `soon` (default 14 days) or `ok`. Reads metadata only; nothing is decrypted. |
 
 It has no defaults, so `hx plugin enable` and `hx init` refuse it. Configure it by hand:
 
@@ -112,3 +142,11 @@ It has no defaults, so `hx plugin enable` and `hx init` refuse it. Configure it 
 - Every call leaves an audit row in `$XDG_STATE_HOME/hx/audit.jsonl`: caller, peer, target, outcome and commit, never a value. A write is refused if it can't be audited.
 - The client never sends it to `@all`, and `hx mcp` exposes `set` and `rm` only with `--allow-secrets-writes`.
 - Anything running on one of your signed-in devices has this access. Read the [trust model](/hx/security/).
+
+## audit
+
+`hx @node audit list --since 24h`, or the short form `hx @node audit`: the host's audit log (`$XDG_STATE_HOME/hx/audit.jsonl`), newest first. It holds the rows `secrets` writes and refused secret-access calls. Filters: `--since` (duration or ISO 8601), `--actor`, `--procedure`, `--outcome` and `--limit` (default 100, at most 500).
+
+- Node owner only, like `secrets`: a fresh whois per call, tagged nodes and `allowedLogins` refused, never sent to `@all`.
+- It is sensitive, so it isn't in the read-only preset and `hx plugin enable audit` asks first.
+- One request reads at most the newest 4 MiB; `more` says older rows may exist.

@@ -3,7 +3,7 @@ title: SDK reference
 description: The types and helpers exported by @hx-exec/sdk.
 ---
 
-`@hx-exec/sdk` is a dependency-free TypeScript package, MIT licensed. It is **not on npm yet**: a [publish workflow](https://github.com/HamadTheIronside/hx/blob/main/.github/workflows/publish-sdk.yml) using npm trusted publishing is in place and has not published anything. The API may change. A host supplies it to the modules it loads. It was named `@hx/sdk`, which is the only name hx v0.1.0 supplies; later builds accept both. The [source](https://github.com/HamadTheIronside/hx/blob/main/packages/sdk/src/index.ts) is the authority.
+`@hx-exec/sdk` is a dependency-free TypeScript package, MIT licensed. It is **not on npm yet**: a [publish workflow](https://github.com/HamadTheIronside/hx/blob/main/.github/workflows/publish-sdk.yml) using npm trusted publishing is in place and has not published anything; version 0.2.0 publishes with the hx v0.2.0 tag. The API may change. A host supplies it to the modules it loads. It was named `@hx/sdk`, which is the only name hx v0.1.0 supplies; later builds accept both. The [source](https://github.com/HamadTheIronside/hx/blob/main/packages/sdk/src/index.ts) is the authority.
 
 ## Helpers
 

@@ -25,7 +25,7 @@ Then, on each machine signed in to Tailscale as you: `hx host` to serve it, `hx 
 
 **[v0.1.0](https://github.com/HamadTheIronside/hx/releases/tag/v0.1.0) is the only release.** It is what the installer gives you, and it ships one plugin, `disk`.
 
-`main` carries **0.2.0, which is not released**. There is no tag, binary or npm package for it, and its update signing keys are not created yet. Everything marked *0.2.0* below exists only if you build it yourself (Bun 1.4.4):
+`main` carries **0.2.0, which is not released yet**. There is no tag or binary for it. Its update signing keys exist and are built in; the signed update channel goes live with the v0.2.0 release, after which hx updates itself with `hx update`. Until then, everything marked *0.2.0* below exists only if you build it yourself (Bun 1.4.4):
 
 ```sh
 git clone https://github.com/HamadTheIronside/hx && cd hx
@@ -62,9 +62,12 @@ Official plugins are compiled into hx and add commands to a host. With no config
 | [`wake`](packages/cli/modules/wake/CHANGELOG.md) | `wake targets\|send` | mutating | 0.2.0 | `hx plugin enable wake`, then list `settings.wake.targets` |
 | [`gap`](packages/cli/modules/gap/CHANGELOG.md) | `gap add\|list\|show\|close` | mutating | 0.2.0 | `hx plugin enable gap` |
 | [`svc`](packages/cli/modules/svc/CHANGELOG.md) | `svc list\|status\|start\|stop\|restart` | mutating | 0.2.0 | `hx plugin enable svc`, then list `settings.svc.units` to allow changes |
-| [`secrets`](packages/cli/modules/secrets/CHANGELOG.md) | `secrets list\|check\|set\|rm` | sensitive | 0.2.0 | By hand only: add it and all its settings to the host config |
+| [`docker`](packages/cli/modules/docker/CHANGELOG.md) | `docker containers\|topology\|logs\|action` | mutating | 0.2.0 | `hx plugin enable docker`, then list `settings.docker.containers` to allow actions |
+| [`jobs`](packages/cli/modules/jobs/CHANGELOG.md) | `jobs list\|status\|run` | mutating | 0.2.0 | `hx plugin enable jobs`, then list `settings.jobs.timers` to allow runs |
+| [`secrets`](packages/cli/modules/secrets/CHANGELOG.md) | `secrets list\|check\|set\|rm\|expiry` | sensitive | 0.2.0 | By hand only: add it and all its settings to the host config |
+| [`audit`](packages/cli/modules/audit/CHANGELOG.md) | `audit list` | sensitive | 0.2.0 | `hx plugin enable audit`; node owner only |
 
-Restart the host after changing its config. Each name links to the plugin's changelog; the [plugin reference](https://hamadtheironside.github.io/hx/docs/plugin-reference/) lists flags and settings.
+Restart the host after changing its config. 0.2.0 also has short forms (`hx @nas logs nginx -f`, `hx @nas svc restart nginx`, `hx @nas disk`, `hx @nas audit`), a fleet verdict (`hx health`: exit 0 ok, 1 warn, 2 fail) and hardware change tracking (`hx @all specs --diff`). Each name links to the plugin's changelog; the [plugin reference](https://hamadtheironside.github.io/hx/docs/plugin-reference/) lists flags and settings.
 
 You can also write your own module in TypeScript with [`@hx-exec/sdk`](packages/sdk/). The [examples gallery](packages/cli/examples/) (0.2.0) has ready host configs, local modules and MCP client entries. Plugins and modules are not sandboxed.
 

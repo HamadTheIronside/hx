@@ -14,7 +14,7 @@ import { base } from '../data/nav';
     <p>Yes: v0.1.0, a pre-1.0 release for Linux and macOS. See <a href={`${base}install/`}>install</a>. The module API may still change.</p>
 
     <h2>Is 0.2.0 out?</h2>
-    <p>No. Its source is on <code>main</code> and you can <a href={`${base}install/#from-source`}>build it</a>, but there is no tag, binary or npm package, and its update signing keys are still to be created.</p>
+    <p>Not yet. Its source is on <code>main</code> and you can <a href={`${base}install/#from-source`}>build it</a>, but there is no tag, binary or npm package for it. Its update signing keys exist and are built in, so from 0.2.0 on, <code>hx update</code> installs signed releases.</p>
 
     <h2>How is it different from SSH?</h2>
     <p>SSH gives you a shell, and you have to remember which machine to ask and what to type. An hx node advertises named commands with typed results, and the client discovers them. A caller of a host command gets that command, not a shell. For the shell itself, <code>hx ssh</code> and <code>hx @all run</code> wrap Tailscale SSH.</p>
@@ -47,7 +47,7 @@ import { base } from '../data/nav';
     <p>The client ships for Linux x64, Linux arm64 and macOS arm64. Hosting runs on Linux only.</p>
 
     <h2>Does it update itself?</h2>
-    <p>No. Re-run the installer. Signed self-update is written for 0.2.0 but is not in service: see <a href={`${base}docs/updates/`}>updates</a>.</p>
+    <p>v0.1.0 doesn’t: re-run the installer. From 0.2.0, <code>hx update</code> verifies and installs signed releases, and can do so automatically if you opt in. See <a href={`${base}docs/updates/`}>updates</a>.</p>
 
     <h2>Is there support?</h2>
     <p>Issues are welcome, with no response SLA. Pull requests are preferred over feature requests.</p>

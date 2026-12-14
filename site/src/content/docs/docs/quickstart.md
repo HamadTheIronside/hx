@@ -19,7 +19,7 @@ On `nas`, which runs Linux:
 hx host
 ```
 
-With no config, the host serves the read-only plugins: `disk` in v0.1.0, and also `specs`, `gpu`, `health` and `logs` in 0.2.0, which is not released. It listens on the node's Tailscale address only. See [Host setup](/hx/docs/host-setup/) for your own modules and running it as a service.
+With no config, the host serves the read-only plugins: `disk` in v0.1.0, and also `specs`, `gpu`, `health` and `logs` in 0.2.0, which is not released yet. It listens on the node's Tailscale address only. See [Host setup](/hx/docs/host-setup/) for your own modules and running it as a service.
 
 ## 2. Find your hosts
 

@@ -4,7 +4,7 @@ description: The host config, schema versions, allowedLogins, plugin settings an
 ---
 
 :::caution[Versions]
-[v0.1.0](https://github.com/HamadTheIronside/hx/releases/tag/v0.1.0), the only release, reads just `plugins` and `modules`, and only with `--config`. Everything else on this page is **0.2.0, which is not released**: [build from source](/hx/install/#from-source) to use it.
+[v0.1.0](https://github.com/HamadTheIronside/hx/releases/tag/v0.1.0), the only release, reads just `plugins` and `modules`, and only with `--config`. Everything else on this page is **0.2.0, which is not released yet**: [build from source](/hx/install/#from-source) to use it.
 :::
 
 ## Where the host config lives
@@ -102,6 +102,6 @@ By default a host accepts only devices signed in as its own user. `allowedLogins
 | --- | --- |
 | `HX_PORT` | Host port, default 7710. Set it on the host and the client. |
 | `HX_CONFIG` | Client config file. |
-| `HX_UPDATE_URL` | Update channel base URL (0.2.0). |
+| `HX_UPDATE_URL` | Overrides the update channel base URL (0.2.0). Release builds have `https://github.com/HamadTheIronside/hx/releases/download` built in; builds from source have none. |
 | `HX_NO_UPDATE_CHECK` | `1` stops background update runs (0.2.0). |
 | `HX_VERSION`, `HX_INSTALL_DIR` | Read by the installer. |

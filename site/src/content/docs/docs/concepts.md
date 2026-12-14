@@ -11,7 +11,7 @@ A node is a machine on your tailnet. A node running an hx host serves modules, a
 
 The host core does discovery, dispatch, the identity check and running the server. Anything that touches the machine is loaded on top of it:
 
-- A **plugin** is an official module compiled into hx. The host config names the ones to serve. v0.1.0 has `disk`; 0.2.0, not released, has [ten](/hx/docs/plugin-reference/).
+- A **plugin** is an official module compiled into hx. The host config names the ones to serve. v0.1.0 has `disk`; 0.2.0, not released yet, has [thirteen](/hx/docs/plugin-reference/).
 - A **module** is your own TypeScript file, loaded from a local path.
 
 A host with no config serves the read-only plugins. See the [plugin catalog](/hx/plugins/).

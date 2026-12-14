@@ -1,6 +1,6 @@
 ---
 title: Updates
-description: How hx is updated today, the signed update channel in 0.2.0 and the state of its signing keys.
+description: How hx is updated today, the signed update channel in 0.2.0, where it lives and the state of its keys.
 ---
 
 ## Today
@@ -13,18 +13,13 @@ curl -fsSL https://github.com/HamadTheIronside/hx/releases/latest/download/insta
 
 Restart any running host afterwards.
 
-:::caution[Signed updates are not in service]
-`hx update` is part of **0.2.0, which is not released**, and its **signing keys have not been created**. The embedded keyring is empty and no channel is published, so every build answers:
+:::note[Signed updates start with 0.2.0]
+`hx update` is part of **0.2.0, which is not released yet**. Its signing keys exist and are built in, and release builds know the channel. The channel's first manifest is published with v0.2.0. Until then a release build answers that the channel has no stable release. A build from source has no channel built in.
 
-```console
-$ hx update
-hx: this hx build carries no update signing keys; install a signed release by hand
-```
-
-There is no unsigned fallback. v0.1.0 has no `hx update` command.
+There is no unsigned fallback. v0.1.0 has no `hx update` command: install 0.2.0 once with the installer, and it can update itself from then on.
 :::
 
-## How it is designed to work
+## How it works
 
 | Command | Does |
 | --- | --- |
@@ -56,13 +51,18 @@ Off unless you turn them on in the [client config](/hx/docs/configuration/#clien
 
 ## Signing keys
 
-Three roles, all Ed25519: **root** keys sign the keyring and rotations, a **release** key signs channel manifests, and an **attestation** key signs build provenance. The build embeds the first keyring, and each later one must be signed by the roots of the one before.
+Two Ed25519 keys hold three roles: the **root** key signs the keyring and rotations, and the **release** key signs both the channel manifests and the build provenance. Because one key holds both release roles, it is kept offline and never given to CI. The build embeds the first keyring, and each later one must be signed by the root of the one before.
 
 | Step | State |
 | --- | --- |
 | Verification code and signing tool | Written and tested |
-| Root, offline root, release and attestation keys | **Pending** |
-| Public keys embedded in the build | **Pending** |
-| Channel URL built in and channel published | **Pending** |
+| Root and release keys | Created and stored encrypted |
+| Public keys embedded in the build | Done ([`trust-root.json`](https://github.com/HamadTheIronside/hx/blob/main/packages/cli/src/update-channel/trust-root.json)) |
+| Channel URL built into release builds | Done: `https://github.com/HamadTheIronside/hx/releases/download` |
+| First signed manifest (v0.2.0, sequence 1) | **Ready, published after the v0.2.0 tag** |
 
-The key ceremony, rotation, recovery and channel layout are in [`docs/update-channel.md`](https://github.com/HamadTheIronside/hx/blob/main/docs/update-channel.md).
+## Where the channel lives
+
+On this repository's GitHub Releases. Each version's release carries its binaries and a signed `attestation.json`; a `channel` release carries the signed `stable.json`, and a `keyring` release will carry later keyrings after a rotation. The release workflow uploads the signed files only after the client's own verification accepts them.
+
+Rotation, recovery and the exact layout are in [`docs/update-channel.md`](https://github.com/HamadTheIronside/hx/blob/main/docs/update-channel.md).

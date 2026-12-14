@@ -1,15 +1,47 @@
 name: Release
 
 # Push a tag vX.Y.Z on main to build every binary, attest it and publish the GitHub release.
+#
+# Run it by hand (workflow_dispatch) to publish that release to the signed update channel
+# (docs/update-channel.md): pass the attestation and channel manifest that `release-sign.ts release`
+# wrote offline, base64-encoded. The signing key never reaches GitHub. Nothing is uploaded unless the
+# client's own verification accepts the files against the trust root at the tag, the attestation names
+# the tag's commit and the sequence moves forward.
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to publish to the channel (vX.Y.Z); its GitHub release must exist
+        required: true
+        type: string
+      channel:
+        description: Channel name
+        required: true
+        default: stable
+        type: string
+      attestation:
+        description: base64 of <tag>/attestation.json from release-sign.ts
+        required: true
+        type: string
+      manifest:
+        description: base64 of channel/<channel>.json from release-sign.ts
+        required: true
+        type: string
 
 permissions:
   contents: read
 
+env:
+  # The signed update channel every release build trusts. GitHub serves <base>/<tag>/<asset>, so the
+  # channel layout maps onto releases: <tag>/hx-<os>-<arch> and <tag>/attestation.json on the version's
+  # release, channel/<name>.json on the "channel" release, keyring/<n>.json on the "keyring" release.
+  HX_UPDATE_URL: https://github.com/HamadTheIronside/hx/releases/download
+
 jobs:
   release:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -33,6 +65,8 @@ jobs:
           test "$(jq -r .version packages/cli/package.json)" = "$version"
           HX_VERSION="$version" bun run release
           ./dist/release/hx-linux-x64 version | grep -Fx "hx $version (linux-x64)"
+          # The channel URL must be compiled in, not just set in this job's environment.
+          env -u HX_UPDATE_URL ./dist/release/hx-linux-x64 update --status --json | jq -e --arg url "$HX_UPDATE_URL" '.url == $url'
           (cd packages/sdk && npm pack --pack-destination ../../dist/release)
           cp install.sh dist/release/install.sh
           cd dist/release
@@ -49,3 +83,75 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           gh release create "$TAG" dist/release/* --repo "$GITHUB_REPOSITORY" --title "hx $TAG" --notes-file "docs/releases/$TAG.md" --verify-tag
+
+  channel:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: update-channel
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - name: Check the inputs
+        env:
+          TAG: ${{ inputs.tag }}
+          CHANNEL: ${{ inputs.channel }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || { echo "::error::tag must be vX.Y.Z"; exit 1; }
+          [[ "$CHANNEL" =~ ^[a-z][a-z0-9-]{0,31}$ ]] || { echo "::error::invalid channel name"; exit 1; }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      - name: Verify the signed files against the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          CHANNEL: ${{ inputs.channel }}
+          ATTESTATION: ${{ inputs.attestation }}
+          MANIFEST: ${{ inputs.manifest }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/channel"
+          mkdir -p "$d/$TAG" "$d/channel"
+          printf '%s' "$ATTESTATION" | base64 -d > "$d/$TAG/attestation.json"
+          printf '%s' "$MANIFEST" | base64 -d > "$d/channel/$CHANNEL.json"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern 'hx-linux-*' --pattern 'hx-darwin-*' --dir "$d/$TAG"
+          payload() { jq -r .payload "$1" | base64 -d; }
+          manifest="$(payload "$d/channel/$CHANNEL.json")"
+          jq -e --arg v "${TAG#v}" --arg t "$TAG" '.version == $v
+            and ([.artifacts[].path, .attestation.path] | all(startswith($t + "/")))' <<<"$manifest" >/dev/null \
+            || { echo "::error::the manifest is not for $TAG, or its files are not under $TAG/"; exit 1; }
+          commit="$(git rev-parse HEAD)"
+          payload "$d/$TAG/attestation.json" | jq -e --arg c "$commit" '.predicate.buildDefinition.externalParameters.commit == $c' >/dev/null \
+            || { echo "::error::the attestation does not name $TAG's commit $commit"; exit 1; }
+          sequence="$(jq -r .sequence <<<"$manifest")"
+          if gh release download channel --repo "$GITHUB_REPOSITORY" --pattern "$CHANNEL.json" --output "$d/current.json" 2>/dev/null; then
+            current="$(payload "$d/current.json")"
+            jq -e --argjson s "$sequence" --arg v "${TAG#v}" '.sequence < $s or (.sequence == $s and .version == $v)' <<<"$current" >/dev/null \
+              || { echo "::error::sequence $sequence does not move past the published $(jq -c '{sequence, version}' <<<"$current")"; exit 1; }
+          fi
+          cd packages/cli
+          for target in linux/x64 linux/arm64 darwin/arm64; do
+            bun scripts/release-sign.ts verify --dir "$d" --channel "$CHANNEL" --platform "${target%/*}" --arch "${target#*/}"
+          done
+      - name: Publish to the channel, manifest last
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          CHANNEL: ${{ inputs.channel }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/channel"
+          gh release upload "$TAG" "$d/$TAG/attestation.json" --repo "$GITHUB_REPOSITORY" --clobber
+          if ! gh release view channel --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create channel --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false \
+              --title "hx update channel" --notes "Signed channel manifests for hx update (docs/update-channel.md). Not a release: install from the newest vX.Y.Z release."
+          fi
+          gh release upload channel "$d/channel/$CHANNEL.json" --repo "$GITHUB_REPOSITORY" --clobber
+          echo "published $TAG to $HX_UPDATE_URL/channel/$CHANNEL.json"

@@ -7,7 +7,7 @@ import { base, repo } from '../data/nav';
 const tagline = 'one command line for every node on your tailnet';
 const description = 'Each machine runs a small host that advertises typed commands, and one CLI discovers and calls them over Tailscale.';
 
-const chips = { released: 'v0.1.0', unreleased: '0.2.0 · not released' };
+const chips = { released: 'v0.1.0', unreleased: '0.2.0 · not released yet' };
 
 const features: { title: string; status: keyof typeof chips; body: string; code: string; wide?: boolean }[] = [
   {
@@ -30,9 +30,9 @@ const features: { title: string; status: keyof typeof chips; body: string; code:
     code: 'defineModule("rootfs", […])',
   },
   {
-    title: 'Nine more plugins',
+    title: 'Twelve more plugins',
     status: 'unreleased',
-    body: 'Hardware, GPU and health reads; journals and services limited to units you list; power, Wake-on-LAN, gap notes and write-only secrets.',
+    body: 'Hardware, GPU and health reads; journals, services, containers and timers limited to what you list; power, Wake-on-LAN, gap notes, write-only secrets and the audit log. Short forms such as hx @nas logs nginx -f, one fleet verdict from hx health, and hardware changes from specs --diff.',
     code: 'hx plugin enable svc',
     wide: true,
   },
@@ -45,7 +45,7 @@ const features: { title: string; status: keyof typeof chips; body: string; code:
   {
     title: 'Signed updates',
     status: 'unreleased',
-    body: 'Verify, swap, health-check and roll back. The signing keys are not created yet, so it refuses to update today.',
+    body: 'Verify, swap, health-check and roll back, from signed releases on GitHub. The keys are built in; the channel opens with the 0.2.0 release.',
     code: 'hx update',
   },
   {
@@ -125,7 +125,7 @@ const features: { title: string; status: keyof typeof chips; body: string; code:
       <article class="layer">
         <h3>Plugins</h3>
         <p>First-party. Named in the host config.</p>
-        <ul><li>disk</li><li>health (0.2.0)</li><li>svc (0.2.0)</li></ul>
+        <ul><li>disk</li><li>health (0.2.0)</li><li>svc (0.2.0)</li><li>docker (0.2.0)</li></ul>
       </article>
       <article class="layer">
         <h3>Your modules</h3>
@@ -143,7 +143,7 @@ const features: { title: string; status: keyof typeof chips; body: string; code:
         <pre><code>curl -fsSL https://github.com/HamadTheIronside/hx/releases/latest/download/install.sh | sh</code></pre>
       </div>
       <div>
-        <p>This installs v0.1.0, the only release. 0.2.0 is on <code>main</code> and not released. See manual download, provenance checks and building from source.</p>
+        <p>This installs v0.1.0, the only release. 0.2.0 is on <code>main</code> and not released yet. See manual download, provenance checks and building from source.</p>
         <p><a class="button" href={`${base}install/`}>Install options</a></p>
       </div>
     </div>

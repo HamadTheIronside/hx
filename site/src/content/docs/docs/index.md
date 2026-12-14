@@ -6,7 +6,7 @@ description: What hx is and where to start.
 hx is one command line for the machines on your tailnet. It is pre-1.0. [Install](https://hamadtheironside.github.io/hx/install/) the binary, or read the [source](https://github.com/HamadTheIronside/hx/tree/main/packages).
 
 :::note[Versions]
-[v0.1.0](https://github.com/HamadTheIronside/hx/releases/tag/v0.1.0) is the only release. Pages mark anything that is **0.2.0**: it is on `main`, **not released**, and needs a [build from source](/hx/install/#from-source).
+[v0.1.0](https://github.com/HamadTheIronside/hx/releases/tag/v0.1.0) is the only release. Pages mark anything that is **0.2.0**: it is on `main`, **not released yet**, and needs a [build from source](/hx/install/#from-source).
 :::
 
 1. [Quickstart](/hx/docs/quickstart/) goes from a host to your first command.

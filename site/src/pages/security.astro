@@ -7,7 +7,7 @@ import { base, repo } from '../data/nav';
   <section class="wrap intro">
     <h1>Security</h1>
     <p class="lede">Tailscale supplies identity. An hx host accepts the user its node is signed in as, and refuses everyone else.</p>
-    <p class="notice">This describes how the host and client behave. Their source is in the <a href={`${repo}/tree/main/packages/cli`}>repository</a>, so you can check it. It describes v0.1.0 unless a line says 0.2.0, which is <strong>not released</strong>.</p>
+    <p class="notice">This describes how the host and client behave. Their source is in the <a href={`${repo}/tree/main/packages/cli`}>repository</a>, so you can check it. It describes v0.1.0 unless a line says 0.2.0, which is <strong>not released yet</strong>.</p>
   </section>
 
   <section class="wrap prose">
@@ -63,14 +63,15 @@ import { base, repo } from '../data/nav';
 
     <h2>Guarded plugins (0.2.0)</h2>
     <ul>
-      <li>Plugins that change a machine are off until named. <code>svc</code> and <code>wake</code> act only on units and machines you list.</li>
+      <li>Plugins that change a machine are off until named. <code>svc</code>, <code>docker</code>, <code>jobs</code> and <code>wake</code> act only on the units, containers, timers and machines you list. Their reads are not limited: once enabled, any admitted caller can list every container, its redacted logs and every timer.</li>
       <li><code>logs</code> reads no unit until you list it. Its redaction is pattern matching and can miss a secret.</li>
       <li><code>secrets</code> has no defaults, never returns a value, re-checks the caller with a fresh whois on every call and writes an audit row. <code>hx mcp</code> leaves its writes out unless started with <code>--allow-secrets-writes</code>.</li>
+      <li><code>audit</code> reads those audit rows back, for the node’s own user only (fresh whois, never <code>@all</code>), and is off until enabled.</li>
       <li><code>hx mcp --read-only</code> serves no write tool; <code>--plugin</code> and <code>--exclude-plugin</code> narrow what it serves.</li>
     </ul>
 
     <h2>Updates (0.2.0)</h2>
-    <p><code>hx update</code> is designed to install only signed, attested releases. <strong>The signing keys do not exist yet</strong>: the embedded keyring is empty, no channel is published and builds refuse to update. See <a href={`${base}docs/updates/`}>updates</a>. For v0.1.0, check downloads against <code>checksums.txt</code> and <code>gh attestation verify</code>.</p>
+    <p><code>hx update</code> installs only signed, attested releases, verified against keys built into hx; there is no unsigned fallback. The keys exist and the channel lives on this project’s GitHub Releases; its first manifest is published with 0.2.0. One offline release key signs both the manifest and the attestation, so that key alone could ship a build. It is never given to CI. See <a href={`${base}docs/updates/`}>updates</a>. For v0.1.0, check downloads against <code>checksums.txt</code> and <code>gh attestation verify</code>.</p>
 
     <h2>What hx does not protect against</h2>
     <ul>

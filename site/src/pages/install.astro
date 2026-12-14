@@ -8,7 +8,7 @@ const curl = 'curl -fsSL https://github.com/HamadTheIronside/hx/releases/latest/
   <section class="wrap intro">
     <h1>Install</h1>
     <p class="lede">One binary is both the client and the host. Install it on every machine you want to reach or serve.</p>
-    <p class="notice">The installer gives you <strong>v0.1.0, the only release</strong>. 0.2.0 is on <code>main</code> and not released; <a href="#from-source">build it from source</a> to try it.</p>
+    <p class="notice">The installer gives you <strong>v0.1.0, the only release</strong>. 0.2.0 is on <code>main</code> and not released yet; <a href="#from-source">build it from source</a> to try it.</p>
   </section>
 
   <section class="wrap prose">
@@ -58,10 +58,10 @@ install -m 755 hx-linux-x64 ~/.local/bin/hx</code></pre>
     <pre><code>{`git clone https://github.com/HamadTheIronside/hx && cd hx
 bun install --frozen-lockfile && bun run build
 install -m 755 packages/cli/dist/hx ~/.local/bin/hx`}</code></pre>
-    <p>Such a build reports a version like <code>2026.12.14-abc1234</code>. It is untagged and unsigned, and can change under you.</p>
+    <p>Such a build reports a version like <code>2026.12.14-abc1234</code>. It is untagged and unsigned, can change under you, and has no update channel built in, so <code>hx update</code> needs <code>HX_UPDATE_URL</code> set.</p>
 
     <h2>Updating</h2>
-    <p>Re-run the installer to move to a newer release. 0.2.0 adds <code>hx update</code> for signed releases, but its <strong>signing keys are not created yet</strong>, so it refuses to update. See <a href={`${base}docs/updates/`}>updates</a>.</p>
+    <p>Re-run the installer to move to a newer release. From 0.2.0, <code>hx update</code> installs signed releases instead: the keys are built in, and the channel opens with the 0.2.0 release. Install 0.2.0 once by hand; it updates itself after that. See <a href={`${base}docs/updates/`}>updates</a>.</p>
 
     <h2>Next</h2>
     <p>Run <code>hx host</code> on a Linux machine and <code>hx nodes</code> on another. The <a href={`${base}docs/quickstart/`}>quickstart</a> walks through it, <a href={`${base}docs/host-setup/`}>host setup</a> covers running the host at boot, and the <a href={`${repo}/tree/main/packages/cli/examples`}>examples gallery</a> has ready configs for 0.2.0.</p>

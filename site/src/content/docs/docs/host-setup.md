@@ -12,7 +12,7 @@ description: How an hx host runs, what it serves and how to check it.
 
 | How you start it | Serves |
 | --- | --- |
-| `hx host` | The read-only preset: `disk` in v0.1.0. 0.2.0 (not released) adds `specs`, `gpu`, `health` and `logs`, and reads a [default config file](/hx/docs/configuration/#where-the-host-config-lives) if there is one. |
+| `hx host` | The read-only preset: `disk` in v0.1.0. 0.2.0 (not released yet) adds `specs`, `gpu`, `health` and `logs`, and reads a [default config file](/hx/docs/configuration/#where-the-host-config-lives) if there is one. |
 | `hx host --config host.json` | Only the plugins and modules the file names. |
 
 ```json
@@ -49,7 +49,7 @@ It logs a line for each request: method, path, status, duration and peer address
 
 ## Run at boot
 
-### With `hx host install` (0.2.0, not released)
+### With `hx host install` (0.2.0, not released yet)
 
 On a systemd Linux, install the binary where root and the service can read it, then:
 

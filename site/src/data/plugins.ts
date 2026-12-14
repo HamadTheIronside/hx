@@ -29,10 +29,13 @@ export const plugins: Plugin[] = [
   { name: 'wake', description: 'Wake-on-LAN from a node that stays on.', commands: 'wake targets · send', risk: 'mutating', status: 'unreleased', enable: 'hx plugin enable wake', guard: 'Only the machines you list. Callers never supply a MAC address.', changed: '2026-12-14' },
   { name: 'gap', description: 'Note missing hx features in a local file on the host.', commands: 'gap add · list · show · close', risk: 'mutating', status: 'unreleased', enable: 'hx plugin enable gap', changed: '2026-12-14' },
   { name: 'svc', description: 'List, inspect, start, stop and restart systemd services.', commands: 'svc list · status · start · stop · restart', risk: 'mutating', status: 'unreleased', enable: 'hx plugin enable svc', guard: 'Changes only the units you list; the list starts empty. Any unit can be inspected.', changed: '2026-12-14' },
-  { name: 'secrets', description: 'Set and remove encrypted secrets on one operator host.', commands: 'secrets list · check · set · rm', risk: 'sensitive', status: 'unreleased', enable: 'By hand only, with all its settings', guard: 'Write-only: no command returns a value. Node owner only; every call audited.', changed: '2026-12-14' },
+  { name: 'docker', description: 'Containers, topology and redacted logs; start, stop or restart allowed containers.', commands: 'docker containers · topology · logs · action', risk: 'mutating', status: 'unreleased', enable: 'hx plugin enable docker', guard: 'Changes only the containers you list; the list starts empty. Reads show every container to any admitted caller.', changed: '2026-12-14' },
+  { name: 'jobs', description: 'systemd timers: schedule, last run and result; run an allowed timer now.', commands: 'jobs list · status · run', risk: 'mutating', status: 'unreleased', enable: 'hx plugin enable jobs', guard: 'Runs only the timers you list, and only idle oneshot services. Never retried.', changed: '2026-12-14' },
+  { name: 'secrets', description: 'Set and remove encrypted secrets on one operator host; check their expiry dates.', commands: 'secrets list · check · set · rm · expiry', risk: 'sensitive', status: 'unreleased', enable: 'By hand only, with all its settings', guard: 'Write-only: no command returns a value. Node owner only; every call audited.', changed: '2026-12-14' },
+  { name: 'audit', description: 'Read the host’s audit log: secret calls and refusals, newest first.', commands: 'audit list', risk: 'sensitive', status: 'unreleased', enable: 'hx plugin enable audit', guard: 'Node owner only, with a fresh whois per call. Never sent to @all.', changed: '2026-12-14' },
 ];
 
 export const statusText: Record<Status, string> = {
   released: 'released · v0.1.0',
-  unreleased: '0.2.0 · not released',
+  unreleased: '0.2.0 · not released yet',
 };

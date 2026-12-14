@@ -21,4 +21,4 @@ npm run build    # output in dist/
 - Logo: imported from `../assets/logo`
 
 The site is served from the `/hx` base path. Keep examples generic, and label
-anything that isn't in the newest release with its version and "not released".
+anything that isn't in the newest release with its version and "not released yet".

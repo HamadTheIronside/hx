@@ -1,6 +1,6 @@
 # hx update channel (0.2.0)
 
-> **Status: not in service.** 0.2.0 is not released, the signing keys have not been created, the embedded keyring is empty and no channel is published. Every build of `main` refuses `hx update`. v0.1.0 has no `hx update` command; re-run the installer to move to a newer release.
+> **Status: ready, not live.** The signing keys exist and their public halves are embedded in every build of `main` ([`trust-root.json`](../packages/cli/src/update-channel/trust-root.json)). Release builds compile in the channel URL `https://github.com/HamadTheIronside/hx/releases/download`. No channel manifest is published yet: the first one is v0.2.0, sequence 1, published after the v0.2.0 tag. Until then `hx update` answers that the channel has no stable release. v0.1.0 has no `hx update` command; install 0.2.0 by hand once, and it updates itself from then on.
 
 The public hx build is designed to update itself from a **signed channel**: `hx update` installs the newest release only after verifying the keyring chain, the release manifest signature, the build attestation and the artifact digest. It checks the staged build before the swap, checks the installed build after the swap, and restores the previous build automatically when either check fails. Automatic updates are opt-in.
 
@@ -59,20 +59,38 @@ updates.
 
 ## Channel layout
 
-The channel is static files served from one HTTPS base URL. The build embeds
-that URL through `HX_UPDATE_URL` in `scripts/public-build.ts`, and the
-`HX_UPDATE_URL` environment variable overrides it. Plain HTTP is accepted only
-on loopback.
+The channel is static files under one HTTPS base URL. Release builds embed it
+through `HX_UPDATE_URL` (set in the [release workflow](../.github/workflows/release.yml)
+and read by `scripts/public-build.ts`); the `HX_UPDATE_URL` environment variable
+overrides it. Plain HTTP is accepted only on loopback. A build made without it
+cannot update itself.
 
-| Path | Content |
+| Path under the base | Content |
 | --- | --- |
 | `keyring/<n>.json` | Keyring version *n* ≥ 2, as a signed envelope (version 1 is embedded) |
 | `channel/<channel>.json` | Signed release manifest for that channel |
 | `<prefix>/hx-<os>-<arch>` | Release executables (`linux-x64`, `linux-arm64`, `darwin-arm64`) |
 | `<prefix>/attestation.json` | Signed in-toto provenance statement for this release |
 
-Keep every keyring version published forever, because clients walk the chain
-from version 1.
+### On GitHub Releases
+
+The base is `https://github.com/HamadTheIronside/hx/releases/download`. GitHub
+serves `<base>/<tag>/<asset>`, so each first path segment is a release tag and
+the rest is an asset name. No client change and no other host is needed:
+
+| Channel path | Release (tag) | Asset |
+| --- | --- | --- |
+| `v0.2.0/hx-linux-x64` and the other builds | `v0.2.0`, published by the tag | `hx-linux-x64`, … |
+| `v0.2.0/attestation.json` | `v0.2.0` | `attestation.json` |
+| `channel/stable.json` | `channel`, a prerelease that is never "latest" | `stable.json` |
+| `keyring/2.json` (after the first rotation) | `keyring`, a prerelease that is never "latest" | `2.json` |
+
+`release-sign.ts release` names the prefix `v<version>`, the release's tag. A
+missing asset answers 404, which the client reads as "nothing there": no
+`keyring` release means keyring v1 is current. Keep every keyring asset
+published forever, because clients walk the chain from version 1. Replacing
+`stable.json` deletes the old asset before uploading the new one, so a client
+that checks in that second sees "no stable release" and tries again later.
 
 ## Design decisions
 
@@ -82,10 +100,12 @@ from version 1.
   `application/vnd.hx.release+json` and `application/vnd.in-toto+json`. A
   signature counts only if its key holds the required role, and each key counts
   once.
-- **Three roles.** `root` keys sign keyrings. `release` keys sign channel
-  manifests. `attestation` keys sign build provenance. An artifact installs only
-  if the release key and the attestation key agree on its digest, so a stolen
-  release key alone cannot ship arbitrary bytes when the roles use different keys.
+- **Two keys, three roles.** The `root` key signs keyrings. The `release` key
+  holds both the `release` role (channel manifests) and the `attestation` role
+  (build provenance), so **a stolen release key alone can ship arbitrary
+  bytes**. The client still checks each role and its threshold separately. A
+  keyring rotation can give a role to another key, or require more signatures,
+  without a client change.
 - **Embedded trust root, rotation chain.** The build embeds keyring v1
   ([`trust-root.json`](../packages/cli/src/update-channel/trust-root.json)).
   Keyring *n+1* must meet the root-signature threshold of keyring *n*, which
@@ -96,7 +116,7 @@ from version 1.
   commit, version and builder. It also lists each artifact's SHA-256. The
   client requires the repository to match the keyring's repository, the version
   to match the manifest, and its own artifact's digest to appear in the
-  statement. This attestation is self-issued by the attestation key, not by a
+  statement. This attestation is self-issued by the release key, not by a
   third-party builder such as Sigstore. It binds the bytes to a commit, but it
   does not prove that the build is reproducible.
 - **Rollback and freeze protection.** Manifests carry a channel `sequence` that
@@ -115,124 +135,107 @@ from version 1.
   it atomically. The installed executable must pass the same check. If it
   fails, the client copies `.hx.previous` back, re-checks it, and records the
   release as failed.
-- **Fail closed.** A build whose embedded keyring has no keys, like the build
-  in this repository before the signing ceremony, refuses to update. There is no
-  unsigned fallback.
+- **Fail closed.** A build whose embedded keyring has no keys (every build
+  before the signing ceremony) refuses to update. There is no unsigned
+  fallback.
+- **Keys stay off GitHub.** The release workflow builds and attests the
+  binaries with GitHub's own provenance, but it never holds a signing key. The
+  maintainer signs offline, and the workflow publishes the signed files only
+  after the client's verification accepts them.
 
 ## Key management
 
 ### Keys
 
-| Key | Role | Where it lives | Used for |
+| Key | Roles | Where it lives | Used for |
 | --- | --- | --- | --- |
-| Primary root | `root` | Encrypted file on the maintainer's workstation; decrypted only for a rotation | Routine keyring rotations |
-| Offline root | `root` | Never on a networked machine: an encrypted USB key or paper backup (`age`/`sops` export) in a separate physical location | Recovery when the primary root is lost or compromised |
-| Release | `release` | Encrypted; decrypted into the signing pipe for each release | Channel manifests (including re-signing before expiry) |
-| Attestation | `attestation` | Release CI secret, or a second encrypted file if CI is not used | Build provenance |
+| Root | `root` | Encrypted (SOPS) in the maintainer's private repository | Keyring rotations only |
+| Release | `release`, `attestation` | Encrypted (SOPS) in the maintainer's private repository | Every release, including re-signing before expiry |
 
-Thresholds start at 1 for each role. With one primary and one offline root,
-either root can rotate the keyring alone. That lets the offline key recover
-when the primary is lost. It also means **a compromised primary root can rotate
-the keyring**. Keep the primary root out of CI and out of any always-on host. To
-remove this single-key risk, add a third root key and raise
-`thresholds.root` to 2 in a keyring rotation. The client already enforces
-thresholds above 1.
+Thresholds are 1 for each role. There is no second root key: if the root key
+is lost, no rotation is possible, and if it is stolen, the thief can rotate the
+keyring first. In both cases the fix is a new ceremony, a build with the new
+`trust-root.json`, and a manual install on every device.
 
-Never put a private key in Git, a command-line argument, an environment
-variable, logs or chat. The signing tool reads keys only from a file or stdin
-(`-`), and only one key per run may come from stdin.
+Never put a private key in Git unencrypted, in a command-line argument, an
+environment variable, logs or chat. The signing tool reads keys only from a
+file or stdin (`-`), and only one key per run may come from stdin.
 
-### Ceremony before the first signed release (pending)
+### Ceremony (done)
 
-The repository currently ships an **empty** trust root. This ceremony has **not**
-happened. Until it does, every build refuses `hx update`.
+The two keys were generated with `release-sign.ts keygen`, encrypted, and their
+public entries written to
+[`trust-root.json`](../packages/cli/src/update-channel/trust-root.json) with
+`repository` set to `https://github.com/HamadTheIronside/hx`. Every build from
+then on trusts them.
 
-1. On a trusted workstation, generate each key into a new file. The command
-   prints only the public key entry:
+### Publishing a release to the channel
+
+1. Push the tag. The release workflow tests, builds with the channel URL
+   compiled in (it fails if the binary does not report it), attests and
+   publishes the GitHub release.
+2. Sign offline, from `packages/cli`, over the exact bytes CI published:
    ```sh
-   cd packages/cli
-   bun scripts/release-sign.ts keygen --out /dev/shm/hx-root.pem
-   bun scripts/release-sign.ts keygen --out /dev/shm/hx-root-offline.pem
-   bun scripts/release-sign.ts keygen --out /dev/shm/hx-release.pem
-   bun scripts/release-sign.ts keygen --out /dev/shm/hx-attestation.pem
+   tag=v0.2.0 sequence=1    # previous sequence + 1; v0.2.0 is the first
+   repo=HamadTheIronside/hx d=$(mktemp -d)
+   gh release download "$tag" -R "$repo" -p 'hx-linux-*' -p 'hx-darwin-*' -D "$d/assets"
+   for f in "$d"/assets/hx-*; do gh attestation verify "$f" -R "$repo"; done
+   commit=$(gh api "repos/$repo/commits/$tag" --jq .sha)
+   run=$(gh run list -R "$repo" --workflow release.yml --event push --json databaseId,headBranch,conclusion \
+     --jq "map(select(.headBranch == \"$tag\" and .conclusion == \"success\"))[0].databaseId")
+   <decrypt the release key> | bun scripts/release-sign.ts release --dir "$d/assets" --out "$d/channel" \
+     --version "${tag#v}" --sequence "$sequence" --commit "$commit" --repository "https://github.com/$repo" \
+     --builder "https://github.com/$repo/actions/runs/$run" --keyring 1 --release-key -
+   for t in linux/x64 linux/arm64 darwin/arm64; do
+     bun scripts/release-sign.ts verify --dir "$d/channel" --platform "${t%/*}" --arch "${t#*/}"
+   done
    ```
-2. Encrypt the primary root, release and attestation keys (for example with
-   SOPS). Move the offline root to its offline medium. Shred every plaintext copy
-   from `/dev/shm`. Record each key ID and its location privately.
-3. Fill [`trust-root.json`](../packages/cli/src/update-channel/trust-root.json)
-   with the four public entries and their roles, plus the public repository's
-   HTTPS URL as `repository`. Commit the change. It contains public keys only.
-4. Set `HX_UPDATE_URL` for the public release build to the channel's HTTPS base.
-   Builds made before steps 3 and 4 cannot update themselves. Install their
-   first signed build by hand.
+3. Publish through the same workflow. It checks out the tag, downloads the
+   release's binaries, refuses files that the embedded trust root does not
+   accept, an attestation for another commit, files outside `<tag>/`, or a
+   sequence that does not move past the published one (re-signing the same
+   sequence and version is allowed). Then it uploads `attestation.json` to the
+   tag's release and `stable.json` to the `channel` release, manifest last:
+   ```sh
+   gh workflow run release.yml -R "$repo" -f tag="$tag" -f channel=stable \
+     -f attestation="$(base64 -w0 "$d/channel/$tag/attestation.json")" \
+     -f manifest="$(base64 -w0 "$d/channel/channel/stable.json")"
+   ```
+4. Check from an installed build: `hx update --dry-run`.
 
-### Signing a release
-
-The [release workflow](../.github/workflows/release.yml) does not sign or publish
-channel files yet, and sets no `HX_UPDATE_URL`. The steps are manual:
-
-```sh
-bun scripts/public-build.ts --release dist/release      # with HX_VERSION and HX_UPDATE_URL set
-sops -d <release key file> | bun scripts/release-sign.ts release --dir dist/release --out dist/channel \
-  --version 0.2.0 --sequence <previous + 1> --commit "$(git rev-parse HEAD)" \
-  --repository <public repo URL> --builder <builder id> --keyring <current keyring version> \
-  --release-key - --attestation-key <attestation key file>
-bun scripts/release-sign.ts verify --dir dist/channel   # the client's own verification, offline
-```
-
-Upload `dist/channel/` to the channel base, with the release files first and
-`channel/<channel>.json` last. Before a manifest expires, re-sign the same
-release with the same sequence and version and a later `--expires`.
+A manifest expires after 90 days unless you set `--expires`. Before then,
+re-sign the same release with the same sequence and version and publish it
+again. Raise `--sequence` by one for each new release.
 
 ### Rotation
 
-- **Routine release or attestation key rotation.** Write keyring *n+1* with the
-  new public key. Sign it with the primary root:
-  `bun scripts/release-sign.ts keyring --in keyring-next.json --key <primary root pem|-> --out dist/channel/keyring/<n+1>.json`.
-  Publish it before the first manifest signed by the new key. Set
-  `--keyring <n+1>` on those manifests.
-- **Lost or compromised primary root.** Generate a replacement primary. Write
-  keyring *n+1* without the old primary. Sign it with the offline root **and**
-  the replacement primary, using two `--key` arguments. Retire the old primary
-  everywhere.
-- **Compromised release or attestation key.** Do a routine rotation now. Then
-  publish a manifest with a higher sequence, signed by the new key, so clients
-  move past anything the attacker signed.
+A rotation signs keyring *n+1* with the root key
+(`release-sign.ts keyring --in next.json --key <root pem|-> --out keyring/<n+1>.json`)
+and uploads it as asset `<n+1>.json` on the `keyring` release (create it as a
+prerelease with `--latest=false` the first time). Leave the embedded
+`trust-root.json` as it is: clients walk the chain from version 1. Publish the
+keyring before the first manifest signed by a new key, and pass its version as
+`--keyring`. After a release-key compromise, also publish a release with a
+higher sequence, so clients move past anything the attacker signed. A root
+replacement is signed by the old and the new root (two `--key` arguments).
 
 ### Rotation drill
 
-Run the drill quarterly and after every change to the update-channel code:
+Run the drill after every change to the update-channel code:
 
 ```sh
-bun scripts/release-sign.ts drill
+bun scripts/release-sign.ts drill   # from packages/cli
 ```
 
-The drill uses throwaway keys and the client's verification code. It proves
-the following:
-
-- the client follows a release-key rotation and refuses the retired key;
-- the offline root replaces a lost primary root;
-- the retired root cannot sign keyring *n+1*;
-- a keyring without signatures from its own new roots is refused;
-- a keyring edited after signing is refused.
-
-The same checks run in CI through `test/update-channel.test.ts`.
-
-The **live drill** for the real offline key, once a year, follows these steps:
-
-1. Retrieve the offline root.
-2. In a staging channel directory, sign keyring *n+1*. It must contain the same
-   keys and be signed by the offline root and the primary root.
-3. Run `release-sign.ts verify --dir <staging> --root <embedded trust root>`.
-4. Do not publish it.
-5. Record the date and the key ID that signed it.
-
-A failed live drill means the offline key or its passphrase is gone. Replace it
-with a normal rotation while the primary root still works.
+The drill uses throwaway keys and the client's verification code. It rotates
+the release key and then the root key. It proves that retired keys, the release
+key in the root role, a keyring without its new root's signature and an edited
+keyring are all refused. The same checks run through
+`test/update-channel.test.ts`.
 
 ## Tests
 
-`apps/hx/cli/test/update-channel.test.ts` covers the update channel:
+`packages/cli/test/update-channel.test.ts` covers the update channel:
 
 - a successful update, with the verification order checked and the previous
   build kept;
@@ -256,6 +259,8 @@ with a normal rotation while the primary root still works.
   the previous build is restored, and automatic runs skip the release until a
   newer one appears;
 - `--rollback`;
+- the two-key layout: one release key signs manifest and attestation, tampering
+  is still refused, and the signing tool reads that key once from stdin;
 - rotation through the client and the rotation drill;
 - the automatic-update switch, window and interval;
 - the passive trigger;
