@@ -23,7 +23,7 @@ $ hx @nas rootfs usage
 
 ## Status
 
-**Pre-release. You can't install hx from this repository yet.** It holds documentation, the license and the [SDK source](packages/sdk/). The client, the host and an installer are not published here.
+**Pre-release. You can't install hx from this repository yet.** It holds [documentation](https://hamadtheironside.github.io/hx/docs/) ([website source](site/)), the license and the [SDK source](packages/sdk/). The client, the host and an installer are not published here.
 
 | | What it does today |
 | --- | --- |
@@ -34,7 +34,7 @@ The public client embeds no command definitions. Everything it can call comes fr
 
 ## Quickstart
 
-You need two machines signed in to Tailscale as the same user, one of them running an hx host. The [quickstart](docs/quickstart.md) walks through it.
+You need two machines signed in to Tailscale as the same user, one of them running an hx host. The [quickstart](https://hamadtheironside.github.io/hx/docs/quickstart/) walks through it.
 
 ```sh
 hx nodes                    # which peers run a host
@@ -80,11 +80,11 @@ hx host --config ./host.json --check-config
 hx host --config ./host.json
 ```
 
-Only local files are loaded. There is no registry and no download step. Both commands run the module's top-level code with the host's privileges, so protect the config and the files. See [Writing a module](docs/writing-a-module.md) for the rules.
+Only local files are loaded. There is no registry and no download step. Both commands run the module's top-level code with the host's privileges, so protect the config and the files. See [Writing a module](https://hamadtheironside.github.io/hx/docs/writing-a-module/) for the rules.
 
 ## Trust
 
-Tailscale supplies identity, and hx sends no credentials of its own. A host listens on its Tailscale IPv4 address only and accepts devices signed in as the same user as the node. Read [Concepts](docs/concepts.md) before exposing commands that change state.
+Tailscale supplies identity, and hx sends no credentials of its own. A host listens on its Tailscale IPv4 address only and accepts devices signed in as the same user as the node. Read [Concepts](https://hamadtheironside.github.io/hx/docs/concepts/) before exposing commands that change state.
 
 ## Licensing
 

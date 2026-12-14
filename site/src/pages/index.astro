@@ -1,0 +1,159 @@
+---
+import '@fontsource-variable/space-grotesk';
+import '@fontsource-variable/jetbrains-mono';
+import '../styles/landing.css';
+import logo from '../../../assets/logo/logo-dark.svg';
+import NodeGraph from '../components/NodeGraph.astro';
+import Terminal from '../components/Terminal.astro';
+
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+const repo = 'https://github.com/HamadTheIronside/hx';
+const tagline = 'one command line for every node on your tailnet';
+const description = 'Each machine runs a small host that advertises typed commands, and one CLI discovers and calls them over Tailscale.';
+
+const features = [
+  {
+    title: 'Discovery',
+    status: ['public', 'public client'],
+    body: 'A host publishes its commands as an OpenAPI document. The client reads it, so a new command shows up without rebuilding the client.',
+    code: 'GET /.well-known/hx',
+    wide: true,
+  },
+  {
+    title: 'Opt-in plugins',
+    status: ['planned', 'planned'],
+    body: 'Official capabilities ship with hx and stay off until a host config names them.',
+    code: '"plugins": ["disk"]',
+  },
+  {
+    title: 'SDK modules',
+    status: ['unpublished', 'SDK source published'],
+    body: 'Write a command in TypeScript and load it from a local file. No registry and no download step. The host that loads it is unpublished.',
+    code: 'defineModule("rootfs", […])',
+  },
+  {
+    title: 'Identity-gated',
+    status: ['unpublished', 'host · unpublished'],
+    body: 'Tailscale supplies identity. A host accepts devices signed in as the node’s own user and refuses others, tagged nodes included.',
+    code: '403 for anyone else',
+  },
+  {
+    title: 'MCP',
+    status: ['unpublished', 'full build · unpublished'],
+    body: 'The same commands, served to agents as a local MCP stdio server.',
+    code: 'hx mcp',
+  },
+];
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>hx: {tagline}</title>
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#0d1117" />
+    <meta property="og:title" content={`hx: ${tagline}`} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content="website" />
+    <link rel="canonical" href={new URL(base, Astro.site)} />
+    <link rel="icon" href={`${base}favicon.svg`} type="image/svg+xml" />
+  </head>
+  <body>
+    <header class="wrap nav">
+      <a class="brand" href={base}><img src={logo.src} alt="" width="28" height="28" />hx</a>
+      <nav aria-label="Main">
+        <a href={`${base}docs/`}>Docs</a>
+        <a href={`${base}docs/plugins/`}>Plugins</a>
+        <a href={repo}>GitHub</a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="wrap hero">
+        <div>
+          <p class="pill"><span></span>Pre-release · MIT</p>
+          <h1>one command line for every node on your <em>tailnet</em></h1>
+          <p class="lede">{description}</p>
+          <p class="kicker">typed commands · extendable modules · Tailscale</p>
+          <div class="actions">
+            <a class="button primary" href={`${base}docs/`}>Read the docs</a>
+            <a class="button" href={repo}>View on GitHub</a>
+          </div>
+        </div>
+        <NodeGraph />
+      </section>
+
+      <section class="wrap" aria-labelledby="demo">
+        <h2 id="demo">Ask the fleet, not your shell history</h2>
+        <p class="sub">You can’t install hx from the repository yet. Each example says where its command stands.</p>
+        <Terminal />
+      </section>
+
+      <section class="wrap" aria-labelledby="features">
+        <h2 id="features">What’s in the box</h2>
+        <ul class="cards">
+          {features.map((f) => (
+            <li class:list={['card', { wide: f.wide }]}>
+              <span class:list={['chip', f.status[0]]}>{f.status[1]}</span>
+              <h3>{f.title}</h3>
+              <p>{f.body}</p>
+              <code>{f.code}</code>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section class="wrap" aria-labelledby="architecture">
+        <h2 id="architecture">Thin core, everything else opt-in</h2>
+        <p class="sub">The rule for what goes where: if not every node needs it, it isn’t core. <span class="chip planned">plugin split planned</span></p>
+        <div class="layers">
+          <article class="layer core">
+            <h3>Core</h3>
+            <p>Always on. Holds no credentials.</p>
+            <ul><li>discovery</li><li>identity gate</li><li>routing</li></ul>
+          </article>
+          <article class="layer">
+            <h3>Plugins</h3>
+            <p>First-party. Off until you name them.</p>
+            <ul><li>disk first</li></ul>
+          </article>
+          <article class="layer">
+            <h3>Your modules</h3>
+            <p>Local files. Any license you like.</p>
+            <ul><li>rootfs.ts</li><li>weather.ts</li></ul>
+          </article>
+        </div>
+      </section>
+
+      <section class="wrap" aria-labelledby="install">
+        <div class="install">
+          <div>
+            <h2 id="install">Install: coming soon</h2>
+            <p>There is no installer or package yet. The repository holds the documentation, the license and the <a href={`${repo}/tree/main/packages/sdk`}>SDK source</a>.</p>
+          </div>
+          <div>
+            <h3>Planned, with no dates</h3>
+            <ul>
+              <li>Publish the core source</li>
+              <li>A checksum-verified installer with a pinned Bun</li>
+              <li>Hosting from a public build</li>
+              <li>A stable module API</li>
+            </ul>
+            <p class="small">Intended platforms: Linux x64 and macOS arm64. Hosting is built for Linux.</p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="wrap">
+      <span>hx · MIT licensed</span>
+      <nav aria-label="Footer">
+        <a href={`${base}docs/quickstart/`}>Quickstart</a>
+        <a href={`${repo}/blob/main/SECURITY.md`}>Security</a>
+        <a href={repo}>GitHub</a>
+      </nav>
+    </footer>
+  </body>
+</html>

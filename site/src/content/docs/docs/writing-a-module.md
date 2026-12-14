@@ -1,8 +1,7 @@
 ---
-layout: default
 title: Writing a module
+description: Build a command and load it on a host.
 ---
-# Writing a module
 
 **Pre-release.** The API may change. `@hx/sdk` is not published to a package registry, and loading a module needs a full-build host, which is not published yet.
 
@@ -78,5 +77,3 @@ Set `method: "POST"` and `readOnly: false`. With `confirm: true`, the full clien
 ## Keep it testable
 
 The built-in `disk` module is a factory, `diskModule(deps)`. The host passes in filesystem readers and a deadline, and tests pass in fakes. Do the same when your handler touches the system.
-
-[Back to the guides](index.md)

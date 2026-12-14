@@ -1,8 +1,7 @@
 ---
-layout: default
 title: Concepts
+description: Nodes, hosts, modules, discovery and trust.
 ---
-# Concepts
 
 ## Nodes, hosts and modules
 
@@ -25,5 +24,3 @@ A module runs inside the host with the host's privileges. The host loads only th
 ## Changing state
 
 Commands declare whether they are read-only. The public client only calls read-only commands. The full client asks before a write, but that prompt records intent and is not access control.
-
-[Back to the guides](index.md)

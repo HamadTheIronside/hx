@@ -1,0 +1,68 @@
+---
+// The node-H mark as the hub of a small tailnet, in the style of the README poster.
+const peers = [
+  { name: 'nas', x: 92, y: 92 },
+  { name: 'vps', x: 420, y: 112 },
+  { name: 'desktop', x: 428, y: 388 },
+  { name: 'pi', x: 84, y: 402 },
+];
+const hex = 'M0-30l26 15v30L0 30l-26-15v-30z';
+---
+
+<svg class="graph" viewBox="0 0 512 480" role="img" aria-labelledby="graph-title">
+  <title id="graph-title">The hx mark connected to four machines: nas, vps, desktop and pi</title>
+  <defs>
+    <radialGradient id="hub-glow">
+      <stop offset="0" stop-color="#3fb950" stop-opacity=".32" />
+      <stop offset="1" stop-color="#3fb950" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="edge" gradientUnits="userSpaceOnUse" x1="80" y1="80" x2="430" y2="400">
+      <stop offset="0" stop-color="#3fb950" />
+      <stop offset="1" stop-color="#39c5cf" />
+    </linearGradient>
+  </defs>
+
+  <circle cx="256" cy="240" r="190" fill="url(#hub-glow)" />
+
+  <path class="ring" d="M92 92L420 112L428 388L84 402Z" />
+  <g class="edges">
+    {peers.map((p) => <path d={`M256 240L${p.x} ${p.y}`} />)}
+  </g>
+
+  {peers.map((p, i) => (
+    <g transform={`translate(${p.x} ${p.y})`}>
+      <path class="peer" d={hex} />
+      <circle class="pulse" r="6" style={`animation-delay: ${i * 0.7}s`} />
+      <text y="54">{p.name}</text>
+    </g>
+  ))}
+
+  <rect class="plate" x="172" y="156" width="168" height="168" rx="28" />
+  <g transform="translate(192 176) scale(2)">
+    <path d="M12 12V52M52 12V52M12 32H52" fill="none" stroke="#f0f6fc" stroke-width="8" />
+    <g fill="#f0f6fc">
+      <circle cx="12" cy="12" r="8" />
+      <circle cx="52" cy="12" r="8" />
+      <circle cx="12" cy="52" r="8" />
+      <circle cx="52" cy="52" r="8" />
+    </g>
+    <rect x="24" y="24" width="16" height="16" rx="3" fill="#3fb950" />
+  </g>
+</svg>
+
+<style>
+  .graph { display: block; width: 100%; height: auto; }
+  .ring { fill: none; stroke: #8b949e; stroke-width: 1.5; stroke-dasharray: 3 10; opacity: .4; }
+  .edges path { fill: none; stroke: url(#edge); stroke-width: 2; stroke-dasharray: 8 8; opacity: .7; }
+  .peer { fill: #0d1117; stroke: #8b949e; stroke-width: 2; }
+  .pulse { fill: #3fb950; }
+  .plate { fill: #161b22; stroke: #3fb950; stroke-width: 2; }
+  text { fill: #8b949e; font: 500 17px var(--mono); text-anchor: middle; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .edges path { animation: flow 1.6s linear infinite; }
+    .pulse { animation: pulse 2.8s ease-in-out infinite; }
+  }
+  @keyframes flow { to { stroke-dashoffset: -16; } }
+  @keyframes pulse { 50% { opacity: .35; } }
+</style>

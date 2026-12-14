@@ -22,5 +22,5 @@ and routes when registering procedures. Handlers must validate their inputs.
 request, URL, node, peer and count of other active writes via `otherWrites()`.
 `HxExtension` describes operation metadata and `Schema` holds plain JSON Schema.
 
-See [Writing a module](../../docs/writing-a-module.md) for the fields, the loading
+See [Writing a module](https://hamadtheironside.github.io/hx/docs/writing-a-module/) for the fields, the loading
 rules and how to keep a module testable.

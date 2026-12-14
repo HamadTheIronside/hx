@@ -1,8 +1,7 @@
 ---
-layout: default
 title: Quickstart
+description: What the public client does against a host.
 ---
-# Quickstart
 
 **Pre-release.** hx can't be installed from this repository yet. This page shows how the public client behaves, so you know what to expect when it is published.
 
@@ -50,4 +49,4 @@ It calls read-only JSON `GET` commands on one node at a time. It refuses writes,
 - A tagged host has no owner and accepts nobody.
 - If you changed the port with `HX_PORT` on the host, set the same value on the client.
 
-Next, read [Concepts](concepts.md) or [write a module](writing-a-module.md).
+Next, read [Concepts](/hx/docs/concepts/) or [write a module](/hx/docs/writing-a-module/).

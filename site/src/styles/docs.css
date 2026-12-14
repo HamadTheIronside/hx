@@ -1,0 +1,35 @@
+:root {
+  --sl-font: 'Space Grotesk Variable', ui-sans-serif, system-ui, sans-serif;
+  --sl-font-mono: 'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --sl-color-accent-low: #0f2a17;
+  --sl-color-accent: #238636;
+  --sl-color-accent-high: #a7f0b4;
+  --sl-color-white: #f0f6fc;
+  --sl-color-gray-1: #e6edf3;
+  --sl-color-gray-2: #c9d1d9;
+  --sl-color-gray-3: #8b949e;
+  --sl-color-gray-4: #484f58;
+  --sl-color-gray-5: #30363d;
+  --sl-color-gray-6: #161b22;
+  --sl-color-black: #0d1117;
+}
+
+pre,
+code {
+  font-variant-ligatures: none;
+}
+
+:root[data-theme='light'] {
+  --sl-color-accent-low: #d5f5db;
+  --sl-color-accent: #1a7f37;
+  --sl-color-accent-high: #0b4019;
+  --sl-color-white: #0d1117;
+  --sl-color-gray-1: #161b22;
+  --sl-color-gray-2: #30363d;
+  --sl-color-gray-3: #59636e;
+  --sl-color-gray-4: #8b949e;
+  --sl-color-gray-5: #d1d9e0;
+  --sl-color-gray-6: #eef1f4;
+  --sl-color-gray-7: #f6f8fa;
+  --sl-color-black: #ffffff;
+}
