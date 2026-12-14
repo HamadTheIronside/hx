@@ -12,5 +12,5 @@ below is the date part of the first build that carries the change.
   temperature, power and fan) and `nvidia-smi` (NVIDIA, including compute
   processes); a missing tool or unreadable source is a warning, never an error.
 - Never wakes a runtime-suspended card: its telemetry is skipped.
-- Owns its real IO, so `modules/gpu/index.ts` also loads by file path from a
+- Owns its real IO, so `plugins/gpu/index.ts` also loads by file path from a
   host config with nothing injected.

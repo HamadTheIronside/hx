@@ -15,5 +15,5 @@ each heading below is the date part of the first build that carries the change.
   check `unknown`, never the whole answer.
 - Optional settings for the load, memory and filesystem thresholds and exact
   unit names to ignore; settings never change the response schema.
-- Owns its real IO, so `modules/health/index.ts` also loads by file path from a
+- Owns its real IO, so `plugins/health/index.ts` also loads by file path from a
   host config with nothing injected.

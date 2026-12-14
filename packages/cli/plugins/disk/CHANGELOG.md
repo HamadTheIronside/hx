@@ -8,10 +8,10 @@ below is the date part of the first build that carries the change.
 
 - Official plugin `disk`, read-only, in the public host's read-only preset; the
   fleet host enables it from the catalog with site disk inventory.
-- Owns its real IO, so `modules/disk/index.ts` also loads by file path from a
+- Owns its real IO, so `plugins/disk/index.ts` also loads by file path from a
   host config with nothing injected.
-- Extracted as the `@hx/sdk` reference module; response schema and wire types
-  live with the module.
+- Extracted as the `@hx/sdk` reference plugin; response schema and wire types
+  live with the plugin.
 
 ## 2026.12.11
 
@@ -19,4 +19,4 @@ below is the date part of the first build that carries the change.
   and configured absent disks.
 - Unique filesystems grouped by device, native ZFS pool usage and datasets with
   data or limits; `--all` adds pseudo filesystems and every dataset.
-- First light-host module: filesystem usage from `/proc/mounts` and `statfs`.
+- First light-host plugin: filesystem usage from `/proc/mounts` and `statfs`.

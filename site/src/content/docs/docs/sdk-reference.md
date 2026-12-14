@@ -9,7 +9,7 @@ description: The types and helpers exported by @hx-exec/sdk.
 
 | Export | Does |
 | --- | --- |
-| `defineModule(module, procedures)` | Gives every procedure in the array the same plugin name (its `module` field) and returns the array. |
+| `defineModule(plugin, procedures)` | Gives every procedure in the array the same plugin name (its `module` field) and returns the array. |
 | `defineProcedure(procedure)` | Returns one procedure that has its own `module` field. |
 | `ProcedureError(status, message, { hint })` | An error the caller sees, with a status from 400 to 599. |
 | `fail(status, message, hint?)` | Throws a `ProcedureError`. |

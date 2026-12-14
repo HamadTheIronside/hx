@@ -94,8 +94,8 @@ export interface Route {
 export type PluginStart = (signal: AbortSignal) => void | Promise<void>;
 
 /** Give every procedure the same plugin name (the `module` field). The host validates the combined registry. */
-export function defineModule<M extends string, P extends Omit<Procedure, "module">>(module: M, procedures: P[]) {
-  return procedures.map(procedure => ({ ...procedure, module }));
+export function defineModule<M extends string, P extends Omit<Procedure, "module">>(plugin: M, procedures: P[]) {
+  return procedures.map(procedure => ({ ...procedure, module: plugin }));
 }
 
 const PROCEDURE_ERROR = Symbol.for("hx.procedureError");

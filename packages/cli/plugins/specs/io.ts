@@ -5,7 +5,7 @@ import type { DiskInventory } from '../disk/hardware.ts';
 import { realDiskDeps, spawnLines, type LineRunner } from '../disk/io.ts';
 import type { SpecsDeps } from './index.ts';
 
-/** Per-command deadline; smartctl keeps the disk module's own guard and deadline. */
+/** Per-command deadline; smartctl keeps the disk plugin's own guard and deadline. */
 export const SPECS_COMMAND_TIMEOUT_MS = 2500;
 /** Tools whose nonzero exit still carries the answer on stdout. */
 const NONZERO_OK = new Set(['systemd-detect-virt', 'mokutil']);

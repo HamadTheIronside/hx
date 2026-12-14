@@ -1,5 +1,5 @@
 // The real machine behind the health plugin: /proc, statfs, systemctl and timedatectl. Self-contained (node: and
-// Bun only, plus the disk module's own IO), so the plugin loads by file path on any light host.
+// Bun only, plus the disk plugin's own IO), so the plugin loads by file path on any light host.
 import { availableParallelism } from "node:os";
 import { access, readFile } from "node:fs/promises";
 import { realDiskDeps, spawnLines, type LineRunner } from "../disk/io.ts";

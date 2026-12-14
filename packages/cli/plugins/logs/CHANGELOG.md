@@ -25,5 +25,5 @@ first build that carries the change.
 - `logs.follow` streams server-sent events with a `: ping` every 15 seconds,
   ends after five minutes or 2000 entries, sends `event: error` when the journal
   fails and stops journalctl when the client disconnects.
-- Owns its real IO, so `modules/logs/index.ts` also loads by file path from a
+- Owns its real IO, so `plugins/logs/index.ts` also loads by file path from a
   host config with nothing injected.

@@ -25,7 +25,7 @@ const V1_KEYS = ["plugins", "modules", "settings"];
 const V2_KEYS = ["schemaVersion", ...V1_KEYS, "allowedLogins"];
 const V3_KEYS = [...V2_KEYS, "operator"];
 
-export const CONFIG_SHAPE = `{"schemaVersion": ${HOST_CONFIG_SCHEMA}, "plugins": ["disk"], "modules": ["./module.ts"], "settings": {"<plugin>": {...}}, ` +
+export const CONFIG_SHAPE = `{"schemaVersion": ${HOST_CONFIG_SCHEMA}, "plugins": ["disk"], "modules": ["./plugin.ts"], "settings": {"<plugin>": {...}}, ` +
   `"allowedLogins": {"friend@example.com": "read", "tag:monitor": "read"}, "operator": {"user": "alice", "home": "/home/alice"}} ` +
   `(all optional; modules lists your own plugins as local file paths only; settings only for listed plugins; allowedLogins ceilings are "read" or "write")`;
 

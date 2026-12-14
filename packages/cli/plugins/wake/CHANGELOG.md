@@ -14,5 +14,5 @@ build that carries the change.
   target and can never supply a MAC or address.
 - `wake.send` needs `confirm: true`, sends the magic packets as UDP broadcast
   and returns at once; check the machine later.
-- Owns its real IO (`node:dgram`), so `modules/wake/index.ts` also loads by
+- Owns its real IO (`node:dgram`), so `plugins/wake/index.ts` also loads by
   file path with no targets.

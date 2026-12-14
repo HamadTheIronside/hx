@@ -1,4 +1,4 @@
-// Wire types of the specs module: a machine's hardware inventory as rows of values per section.
+// Wire types of the specs plugin: a machine's hardware inventory as rows of values per section.
 export const SPECS_SECTIONS = ['system', 'cpu', 'memory', 'gpu', 'storage', 'network', 'pci', 'usb', 'sensors', 'displays', 'battery'] as const;
 export type SpecsSectionName = typeof SPECS_SECTIONS[number];
 export type SpecValue = string | number | boolean | string[];

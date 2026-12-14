@@ -133,7 +133,7 @@ describe("allowedLogins at the gate", () => {
   });
 });
 
-const module = `
+const pluginSource = `
   import { defineModule } from "@hx-exec/sdk";
   let n = 0;
   export const procedures = defineModule("counter", [
@@ -145,7 +145,7 @@ const module = `
 describe("read ceiling end to end on the public host", () => {
   test("a read-only caller reads but is refused writes before the handler runs; a write caller and the owner write", async () => {
     const dir = tempDir();
-    writeFileSync(join(dir, "counter.ts"), module);
+    writeFileSync(join(dir, "counter.ts"), pluginSource);
     writeFileSync(join(dir, "host.json"), JSON.stringify({ schemaVersion: 2, modules: ["./counter.ts"],
       allowedLogins: { "friend@example.com": "read", "tag:ci": "read", "helper@example.com": "write" } }));
     const peers: Record<string, Whois> = { "100.64.0.9": user(OWNER), "100.64.0.2": user("friend@example.com"), "100.64.0.5": tagged(["tag:ci"]), "100.64.0.3": user("helper@example.com") };

@@ -93,7 +93,7 @@ if (!bed) fail(400, "Missing bed", "pass --bed <name>");
 - Paths in `modules` are local files, absolute or relative to the config.
 - Each file exports a nonempty array named `procedures`, or [`routes`](/hx/docs/sdk-reference/#route), or both. It may also export [`start`](/hx/docs/sdk-reference/#start).
 - Plugin names use lowercase letters and digits. Actions may also use capitals. Both start with a lowercase letter.
-- Each `module.action` and each method and path must be unique, including against enabled plugins.
+- Each `<plugin>.<action>` ID and each method and path must be unique, including against enabled plugins.
 - Paths under `/.well-known/hx` are reserved.
 - Don't name a plugin after a [built-in command](/hx/docs/cli-reference/#built-in-commands), or the client can't reach it.
 - The host supplies `@hx-exec/sdk`. Bundle any other dependency locally.
@@ -132,4 +132,4 @@ The client checks flags against your schema, but the host does not, so check aga
 
 ## Keep it testable
 
-The official `disk` plugin is a factory, `diskModule(deps)`. The host passes in filesystem readers and a deadline, and tests pass in fakes. Do the same when your handler touches the system.
+The official `disk` plugin is a factory, `diskPlugin(deps)`. The host passes in filesystem readers and a deadline, and tests pass in fakes. Do the same when your handler touches the system.

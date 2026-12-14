@@ -23,5 +23,5 @@ part of the first build that carries the change.
   A restart is verified by a new, running instance (503 when not).
 - Errors: permission denied (hx host not root and no polkit rule) is 403, an
   unknown unit 404, a deadline 504, any other systemctl failure 502.
-- Owns its real IO, so `modules/svc/index.ts` also loads by file path from a
+- Owns its real IO, so `plugins/svc/index.ts` also loads by file path from a
   host config with nothing injected (no units allowed to change).

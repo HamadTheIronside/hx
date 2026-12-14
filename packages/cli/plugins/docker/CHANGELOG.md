@@ -39,6 +39,6 @@ date part of the first build that carries the change.
 - Errors: an unknown container is 404, an unreachable Engine or a socket the
   host may not open 503 with a hint, a deadline 504, any other Engine failure
   502.
-- Owns its real IO, so `modules/docker/index.ts` also loads by file path from a
+- Owns its real IO, so `plugins/docker/index.ts` also loads by file path from a
   host config with nothing injected (default socket, no container allowed to
   change).

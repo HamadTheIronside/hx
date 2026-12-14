@@ -28,5 +28,5 @@ below is the date part of the first build that carries the change.
   (502 otherwise: check `jobs status` before trying again).
 - Errors: permission denied (hx host not root and no polkit rule) is 403, an
   unknown timer 404, a deadline 504, any other systemctl failure 502.
-- Owns its module and loads by file path from a host config with nothing
+- Is self-contained and loads by file path from a host config with nothing
   injected (no timers allowed to run).

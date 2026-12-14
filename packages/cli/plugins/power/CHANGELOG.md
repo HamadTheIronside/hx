@@ -18,5 +18,5 @@ build that carries the change.
   never a blocked one.
 - Settings: `protected` refuses every action, `actions` (default `suspend`
   only; reboot and poweroff are opt-in), `delaySeconds` (1 to 300, default 3).
-- Owns its real IO, so `modules/power/index.ts` also loads by file path from a
+- Owns its real IO, so `plugins/power/index.ts` also loads by file path from a
   host config with nothing injected (suspend only).
