@@ -6,7 +6,7 @@
   "workspaces": ["packages/cli", "packages/sdk"],
   "scripts": {
     "test": "cd packages/cli && bun test",
-    "typecheck": "cd packages/cli && tsc --noEmit",
+    "typecheck": "cd packages/cli && bun run typecheck",
     "build": "cd packages/cli && bun scripts/public-build.ts",
     "release": "cd packages/cli && bun scripts/public-build.ts --release ../../dist/release"
   }
