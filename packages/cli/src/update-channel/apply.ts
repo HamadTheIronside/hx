@@ -21,6 +21,8 @@ export const TRUST_ROOT: Keyring = parseKeyring(trustRoot, "embedded keyring");
 const METADATA_BYTES = 1024 * 1024;
 const METADATA_MS = 30_000;
 const ARTIFACT_MS = 10 * 60_000;
+/** A root-installed hx is shared with the hx-host service user and every other account. */
+const EXEC_MODE = 0o755;
 
 export interface ChannelState {
   checkedAt?: number;
@@ -173,6 +175,8 @@ async function downloadArtifact(deps: Deps, url: string, ref: ArtifactRef, file:
   } finally { await handle.close(); }
   const digest = hasher.digest("hex");
   if (n !== ref.size || digest !== ref.sha256) throw new HxError(`checksum mismatch for ${basename(url)} (expected ${ref.sha256}, got ${digest}); nothing was replaced`);
+  // Private until verified; then the mode of a shared install.
+  await chmod(file, EXEC_MODE);
 }
 
 /** `hx version --json` of `path` must report `version`. */
@@ -192,7 +196,7 @@ async function placeCopy(source: string, target: string): Promise<void> {
   const tmp = join(dirname(target), `.${basename(target)}.${randomUUID()}`);
   try {
     await copyFile(source, tmp);
-    await chmod(tmp, 0o755);
+    await chmod(tmp, EXEC_MODE);
     await rename(tmp, target);
   } catch (e) { await rm(tmp, { force: true }); throw e; }
 }
@@ -280,6 +284,8 @@ export async function rollback(deps: Deps): Promise<number> {
   if (typeof old !== "string") throw new HxError("the previous hx does not run; nothing was changed");
   const current = join(dirname(target), `.${basename(target)}.${randomUUID()}`);
   await copyFile(target, current);
+  await chmod(current, EXEC_MODE);
+  await chmod(previous, EXEC_MODE);
   await rename(previous, target);
   await rename(current, previous);
   const state = await readChannelState(deps);

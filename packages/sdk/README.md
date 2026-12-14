@@ -52,4 +52,11 @@ A procedure that handles secrets sets `hx.access: "secret"`. The host then re-ch
 
 `ctx.audit(row)` resolves once the row is recorded and rejects when it could not be. Rows hold names, outcomes and ids, never a secret, request body or upstream error. A host without a sink leaves `ctx.audit` unset, so a procedure that must be audited should refuse to run.
 
+## Operator work, routes and background work
+
+- `operatorOnly: true` runs a procedure's commands as the host config's `operator` account through `ctx.runOperator`. Only the node's owner can call it.
+- `timeoutSeconds` and `maxBodyBytes` on a procedure or route replace the host's 45 s idle timeout and 32 KiB body limit.
+- Export `routes` (`Route[]`) for a proxy or agent on a path prefix. Routes are not listed as commands and need the `write` ceiling.
+- Export `start(signal)` for background work. The host aborts `signal` on shutdown and waits for it.
+
 See [Writing a module](https://hamadtheironside.github.io/hx/docs/writing-a-module/) for the fields, the loading rules and how to keep a module testable.

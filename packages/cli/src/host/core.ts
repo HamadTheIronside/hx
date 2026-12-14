@@ -1,7 +1,7 @@
 // The generic light host, shared by the fleet and public builds: the well-known documents, procedure
 // dispatch, and a listener that follows this node's Tailscale IPv4 address (never 0.0.0.0, so nothing on the
 // LAN or any other interface can reach it). Fleet-only routes live in serve.ts; nothing here knows the site.
-import { isProcedureError, type Procedure } from "@hx-exec/sdk";
+import { isProcedureError, type Procedure, type Route } from "@hx-exec/sdk";
 import { HX_CONTRACT_GENERATION } from "../../../contract/src/generation.ts";
 import { contractHash, moduleHash, openApiDocument, WELL_KNOWN } from "./define.ts";
 import type { Ceiling } from "./gate.ts";
@@ -17,7 +17,9 @@ export type HostFetch = (request: Request, server: RequestIP) => Response | Prom
 
 export interface HostIO {
   localapi: LocalApi;
-  serve: (opts: { hostname: string; port: number; maxComputeBody?: number; operatorPaths?: ReadonlySet<string>; fetch: HostFetch }) => { port: number; stop: () => void };
+  serve: (opts: { hostname: string; port: number; maxComputeBody?: number; operatorPaths?: ReadonlySet<string>;
+    /** Public host: the largest request body any route accepts, and the idle timeout a request's route asks for. */
+    maxBody?: number; timeoutFor?: (method: string, path: string) => number | undefined; fetch: HostFetch }) => { port: number; stop: () => void };
   /** Resolves after `ms`, or as soon as `signal` aborts. */
   sleep: (ms: number, signal: AbortSignal) => Promise<void>;
   now: () => number;
@@ -29,6 +31,24 @@ export type ModuleOrigin = "builtin" | "plugin" | "module";
 export interface ModuleEntry { name: string; origin: ModuleOrigin; hash: string }
 
 export const json = (status: number, body: unknown) => Response.json(body, { status });
+
+/** The light host's own limits, unless a procedure or route sets its own: idle seconds and request body bytes. */
+export const IDLE_TIMEOUT_SECONDS = 45;
+export const MAX_BODY_BYTES = 32 * 1024;
+
+/** The request with its body read in full, or undefined when the body is larger than `max` bytes. */
+export async function boundedBody(request: Request, max: number): Promise<Request | undefined> {
+  if (!request.body) return request;
+  if (Number(request.headers.get("content-length")) > max) return undefined;
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for await (const chunk of request.body as unknown as AsyncIterable<Uint8Array>) {
+    size += chunk.byteLength;
+    if (size > max) return undefined;
+    chunks.push(chunk);
+  }
+  return new Request(request, { body: Buffer.concat(chunks) });
+}
 
 /** Where the host listens: the Tailscale address, the node name and (when tailscaled reports one) the MagicDNS name. */
 export interface Listening { ip: string; node: string; dns?: string }
@@ -86,6 +106,8 @@ export interface CoreOptions {
   plugins?: readonly { name: string; version: string; access: string; enabled: boolean }[];
   /** `METHOD /path` of a route that exists but is switched off -> what to tell the caller. */
   disabled?: ReadonlyMap<string, string>;
+  /** Raw routes: tried after the documents and procedures, longest prefix first. */
+  routes?: readonly Route[];
   /** The durable audit sink handed to procedures as `ctx.audit`; unset, procedures see none. */
   audit?: (row: Readonly<Record<string, string | number | boolean | null>>) => Promise<void>;
   /** The HTTP status a handler error stands for; a ProcedureError carries its own; anything else is a 500. */
@@ -101,6 +123,8 @@ export function hostCore(opts: CoreOptions) {
   const wellKnown = { node: opts.node, version: opts.version, contractGeneration: HX_CONTRACT_GENERATION, contractHash: contractHash(doc),
     openapi: `${WELL_KNOWN}/openapi.json`, modules, ...(opts.plugins ? { plugins: opts.plugins } : {}) };
   const routes = new Map(opts.procedures.map((p) => [`${p.method} ${p.path}`, p]));
+  const raw = [...opts.routes ?? []].sort((a, b) => b.prefix.length - a.prefix.length);
+  const rawRoute = (path: string) => raw.find(r => path === r.prefix || path.startsWith(`${r.prefix}/`));
   let activeWrites = 0;
 
   async function tracked<T>(write: boolean, run: () => Promise<T>): Promise<T> {
@@ -120,8 +144,25 @@ export function hostCore(opts: CoreOptions) {
       if (url.pathname === wellKnown.openapi) return json(200, doc);
       return undefined;
     },
-    /** Paths of procedures with `access: "secret"`: the gate checks these with a fresh whois on every call. */
-    freshPaths: new Set(opts.procedures.filter(p => p.hx.access === "secret").map(p => p.path)) as ReadonlySet<string>,
+    /** Paths of secret-access and operator-only procedures: the gate checks these with a fresh whois on every call. */
+    freshPaths: new Set(opts.procedures.filter(p => p.hx.access === "secret" || p.operatorOnly).map(p => p.path)) as ReadonlySet<string>,
+    /** The procedure for this request, else the raw route that answers its path. */
+    target(method: string, path: string): Procedure | Route | undefined {
+      return routes.get(`${method} ${path}`) ?? rawRoute(path);
+    },
+    /** The largest body any procedure or route accepts, at least the host's own limit. */
+    maxBody: Math.max(MAX_BODY_BYTES, ...opts.procedures.map(p => p.maxBodyBytes ?? 0), ...raw.map(r => r.maxBodyBytes ?? 0)),
+    /** Answer a raw route: it needs the `write` ceiling, and counts as a write unless it is a GET. */
+    async route(route: Route, request: Request, peer: string, ceiling: Ceiling): Promise<Response> {
+      if (ceiling !== "write") return json(403, { error: "This route needs write access to this host; your access is read-only" });
+      return tracked(request.method !== "GET" && request.method !== "HEAD", async () => {
+        try { return await route.handler(request, { node: opts.node, peer }); }
+        catch (e) {
+          opts.onError(e);
+          return json(500, { error: "Internal Server Error" });
+        }
+      });
+    },
     /**
      * Run the procedure for this route. `after` sees a successful result before it is sent. A `read` ceiling
      * (from the gate) refuses a write procedure before its handler runs. `login` is the owner login the gate
@@ -162,14 +203,29 @@ export function hostCore(opts: CoreOptions) {
   };
 }
 
-/** The core app with no extra routes. */
+/**
+ * The core app: documents, procedures and raw routes. When some procedure or route accepts more than the host's own
+ * body limit, every other request body is held to its own limit here (the listener allows the largest).
+ */
 export function createCoreApp(opts: CoreOptions) {
   const core = hostCore(opts);
   const app = async (request: Request, peer = "", ceiling: Ceiling = "write", login?: string): Promise<Response> => {
     const url = new URL(request.url);
-    return core.documents(request, url) ?? core.dispatch(request, url, peer, undefined, ceiling, login);
+    const document = core.documents(request, url);
+    if (document) return document;
+    const target = core.target(request.method, url.pathname);
+    const limit = target?.maxBodyBytes ?? MAX_BODY_BYTES;
+    if (request.body && limit < core.maxBody) {
+      const bounded = await boundedBody(request, limit);
+      if (!bounded) return json(413, { error: "Request body too large" });
+      request = bounded;
+    }
+    if (target && "prefix" in target) return core.route(target, request, peer, ceiling);
+    return core.dispatch(request, url, peer, undefined, ceiling, login);
   };
-  return Object.assign(app, { freshPaths: core.freshPaths });
+  return Object.assign(app, { freshPaths: core.freshPaths, maxBody: core.maxBody,
+    /** The idle timeout this request's procedure or route asks for; undefined: the host's own. */
+    timeoutFor: (method: string, path: string) => core.target(method, path)?.timeoutSeconds });
 }
 
 /** Log one line per request (unless `quiet` says otherwise) around the gated handler. */

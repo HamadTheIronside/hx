@@ -1,6 +1,6 @@
 ---
 title: Configuration
-description: The host config, schema versions, allowedLogins, plugin settings and the client config.
+description: The host config, schema versions, allowedLogins, the operator account, plugin settings and the client config.
 ---
 
 ## Where the host config lives
@@ -16,7 +16,7 @@ With `--config <file>`, that file is read. With no file at all, the host serves 
 
 ```json
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "plugins": ["disk", "health", "logs", "svc"],
   "modules": ["./rootfs.ts"],
   "settings": {
@@ -29,11 +29,12 @@ With `--config <file>`, that file is read. With no file at all, the host serves 
 
 | Key | Meaning |
 | --- | --- |
-| `schemaVersion` | The schema the file is written in. Current: `2`. |
+| `schemaVersion` | The schema the file is written in. Current: `3`. |
 | `plugins` | [Official plugin](/hx/docs/plugin-reference/) names. |
 | `modules` | [Your own module](/hx/docs/writing-a-module/) files, absolute or relative to the config. |
 | `settings` | Per-plugin settings, only for plugins listed in `plugins`. |
 | `allowedLogins` | Callers admitted besides the node's owner. |
+| `operator` | The account [operator-only procedures](#operator) run as. |
 
 All keys are optional. An unknown key, a repeated plugin or settings for a plugin that isn't listed fail the check. Validate before serving:
 
@@ -44,7 +45,7 @@ hx host --config ./host.json --check-config
 ## Schema versions
 
 - A file without `schemaVersion` is schema 1, the original format. It keeps loading unchanged: it is upgraded in memory and never rewritten.
-- New keys such as `allowedLogins` need `"schemaVersion": 2`.
+- `allowedLogins` needs `"schemaVersion": 2` or later, and `operator` needs `3`. Schema 1 and 2 files keep loading.
 - A file with a schema newer than the build understands is refused, so an access rule is never silently dropped.
 
 ## allowedLogins
@@ -62,6 +63,19 @@ By default a host accepts only devices signed in as its own user. `allowedLogins
 - A tagged host has no owner, so it admits only the entries listed here.
 - [`secrets`](/hx/docs/plugin-reference/#secrets) ignores this list: node owner only.
 - The other person's device must also be able to reach port 7710 under your tailnet policy.
+
+## operator
+
+A module procedure with `operatorOnly: true` runs its commands as a named local account, for example to read files in
+that account's home. The host refuses such a module unless the config names the account:
+
+```json
+{ "schemaVersion": 3, "modules": ["./briefing.ts"], "operator": { "user": "alice", "home": "/home/alice" } }
+```
+
+- The account must exist, must not be root, and must have that home directory. Otherwise the host does not start.
+- The host must run as root or as that account. As root it drops to the account (`setpriv`) for each command.
+- Only the node's owner can call an operator-only procedure, checked with a fresh whois on every call. `allowedLogins` does not apply.
 
 ## Plugin settings
 

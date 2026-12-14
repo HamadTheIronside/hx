@@ -174,7 +174,15 @@ describe("host config schema versions", () => {
   test("migration: 1 -> current, explicit 1 accepted, unknown keys and malformed values refused", () => {
     expect(migrateHostConfig({ plugins: ["disk"] })).toEqual({ from: 1, config: { schemaVersion: HOST_CONFIG_SCHEMA, plugins: ["disk"], modules: [], settings: {}, allowedLogins: {} } });
     expect(migrateHostConfig({ schemaVersion: 1, modules: ["./m.ts"] }).config.modules).toEqual(["./m.ts"]);
-    expect(migrateHostConfig({ schemaVersion: 2 }).config).toEqual({ schemaVersion: 2, plugins: [], modules: [], settings: {}, allowedLogins: {} });
+    expect(migrateHostConfig({ schemaVersion: 2 })).toEqual({ from: 2, config: { schemaVersion: 3, plugins: [], modules: [], settings: {}, allowedLogins: {} } });
+    expect(migrateHostConfig({ schemaVersion: 3, operator: { user: "alice", home: "/home/alice" } }))
+      .toEqual({ from: 3, config: { schemaVersion: 3, plugins: [], modules: [], settings: {}, allowedLogins: {}, operator: { user: "alice", home: "/home/alice" } } });
+    expect(() => migrateHostConfig({ schemaVersion: 2, operator: { user: "alice", home: "/home/alice" } })).toThrow(`operator needs "schemaVersion": 3`);
+    for (const [value, message] of [
+      ["alice", "operator: expected"], [{ user: "alice" }, "operator.home"], [{ user: "alice", home: "/home/alice", uid: 1 }, "operator: expected"],
+      [{ user: "root", home: "/root" }, "other than root"], [{ user: "Al ice", home: "/x" }, "operator.user"], [{ user: "alice", home: "home/alice" }, "operator.home"],
+      [{ user: "alice", home: "/home/../root" }, "operator.home"],
+    ] as const) expect(() => migrateHostConfig({ schemaVersion: 3, operator: value })).toThrow(message);
     expect(() => migrateHostConfig({})).toThrow("expected");
     expect(() => migrateHostConfig({ plugins: [], extra: 1 })).toThrow("expected");
     expect(() => migrateHostConfig({ schemaVersion: 2, extra: 1 })).toThrow("expected");
@@ -184,7 +192,7 @@ describe("host config schema versions", () => {
   });
 
   test("a newer schema is refused, and so is allowedLogins in a file without a version", async () => {
-    await expect(loadHostConfig(write({ schemaVersion: 3, plugins: ["disk"] }), [])).rejects.toThrow("schemaVersion 3 is newer than this hx understands (up to 2); update hx");
+    await expect(loadHostConfig(write({ schemaVersion: 4, plugins: ["disk"] }), [])).rejects.toThrow("schemaVersion 4 is newer than this hx understands (up to 3); update hx");
     await expect(loadHostConfig(write({ plugins: ["disk"], allowedLogins: { "a@b.c": "read" } }), [])).rejects.toThrow(`allowedLogins needs "schemaVersion": 2`);
   });
 
@@ -382,7 +390,8 @@ describe("hx host install / uninstall / status", () => {
   test.skipIf(!Bun.which("systemd-analyze"))("systemd accepts the generated unit", () => {
     const dir = tempDir();
     const file = join(dir, "hx-host.service");
-    writeFileSync(file, hostUnit({ command: ["/bin/true"], config: "/etc/hx/host.json" }));
+    // An executable that exists on every runner: NixOS has no /bin/true.
+    writeFileSync(file, hostUnit({ command: [process.execPath], config: "/etc/hx/host.json" }));
     const result = Bun.spawnSync(["systemd-analyze", "verify", "--man=no", file]);
     expect(result.stderr.toString().split("\n").filter(line => line.includes("hx-host.service:"))).toEqual([]);
   });
@@ -401,7 +410,11 @@ describe("hx plugin enable/disable keeps the file's schema", () => {
     expect(JSON.parse(readFileSync(v2, "utf8"))).toEqual({ schemaVersion: 2, plugins: ["disk", "specs"], allowedLogins: { "friend@example.com": "read" } });
     expect(await managePlugin("enable", "specs", kit.deps, { config: v1 })).toBe(0);
     expect(JSON.parse(readFileSync(v1, "utf8"))).toEqual({ plugins: ["disk", "specs"] });
-    writeFileSync(v1, JSON.stringify({ schemaVersion: 3, plugins: [] }));
+    const v3 = join(dir, "v3.json");
+    writeFileSync(v3, JSON.stringify({ schemaVersion: 3, plugins: [], operator: { user: "alice", home: "/home/alice" } }));
+    expect(await managePlugin("enable", "specs", kit.deps, { config: v3 })).toBe(0);
+    expect(JSON.parse(readFileSync(v3, "utf8"))).toEqual({ schemaVersion: 3, plugins: ["specs"], operator: { user: "alice", home: "/home/alice" } });
+    writeFileSync(v1, JSON.stringify({ schemaVersion: 4, plugins: [] }));
     await expect(managePlugin("enable", "specs", kit.deps, { config: v1 })).rejects.toThrow("newer than this hx understands");
   });
 });

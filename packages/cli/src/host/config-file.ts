@@ -4,7 +4,7 @@ import { basename, dirname, join } from "node:path";
 import { HxError } from "../discovery.ts";
 import type { Deps } from "../types.ts";
 import { loadHostConfig, type LoadedConfig } from "./config.ts";
-import { ConfigError, migrateHostConfig } from "./config-schema.ts";
+import { ConfigError, migrateHostConfig, type Operator } from "./config-schema.ts";
 import type { AllowedLogins } from "./gate.ts";
 import type { PluginCatalog } from "./plugins.ts";
 
@@ -16,8 +16,8 @@ export function hostConfigPath(deps: Pick<Deps, "env" | "homedir" | "isRoot">): 
   return join(deps.env.XDG_CONFIG_HOME || join(deps.homedir, ".config"), "hx", "host.json");
 }
 
-/** The file's own keys; `schemaVersion` and `allowedLogins` are kept as written, so a rewrite keeps its version. */
-export interface HostConfigFile { schemaVersion?: number; plugins: string[]; modules?: string[]; settings?: Record<string, unknown>; allowedLogins?: AllowedLogins }
+/** The file's own keys; `schemaVersion`, `allowedLogins` and `operator` are kept as written, so a rewrite keeps its version. */
+export interface HostConfigFile { schemaVersion?: number; plugins: string[]; modules?: string[]; settings?: Record<string, unknown>; allowedLogins?: AllowedLogins; operator?: Operator }
 
 /** The file as written (no module is imported); undefined when there is none. */
 export async function readHostConfigFile(path: string): Promise<HostConfigFile | undefined> {
@@ -38,7 +38,7 @@ export async function readHostConfigFile(path: string): Promise<HostConfigFile |
   }
   return { ...(raw.schemaVersion !== undefined ? { schemaVersion: raw.schemaVersion } : {}), plugins: raw.plugins ?? [],
     ...(raw.modules ? { modules: raw.modules } : {}), ...(raw.settings ? { settings: raw.settings } : {}),
-    ...(raw.allowedLogins ? { allowedLogins: raw.allowedLogins } : {}) };
+    ...(raw.allowedLogins ? { allowedLogins: raw.allowedLogins } : {}), ...(raw.operator ? { operator: raw.operator } : {}) };
 }
 
 /** Everything `hx host --check-config` checks for the public host. */
@@ -46,7 +46,9 @@ export async function loadPublicConfig(path: string,
   options: { catalog?: PluginCatalog; settings?: Readonly<Record<string, unknown>> } = {}): Promise<LoadedConfig> {
   const loaded = await loadHostConfig(path, [], options);
   const operatorOnly = loaded.procedures.find(p => p.operatorOnly);
-  if (operatorOnly) throw new HxError(`host config ${path}: ${operatorOnly.module}.${operatorOnly.action} is operator-only; the public host has no operator`, 2);
+  if (operatorOnly && !loaded.operator) {
+    throw new HxError(`host config ${path}: ${operatorOnly.module}.${operatorOnly.action} is operator-only; name the account it runs as in "operator"`, 2);
+  }
   return loaded;
 }
 

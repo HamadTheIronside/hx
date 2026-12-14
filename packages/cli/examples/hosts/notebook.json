@@ -1,1 +1,1 @@
-{"schemaVersion": 2, "plugins": ["health", "gap"]}
+{"schemaVersion": 3, "plugins": ["health", "gap"]}

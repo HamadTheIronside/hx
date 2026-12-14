@@ -1,11 +1,11 @@
-import { defineModule, defineProcedure, fail, isProcedureError, ProcedureError, type Procedure } from "@hx-exec/sdk";
+import { defineModule, defineProcedure, fail, isProcedureError, ProcedureError, type ModuleStart, type Procedure, type Route } from "@hx-exec/sdk";
 import { readFile, stat } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { HxError } from "../discovery.ts";
 import type { ModuleOrigin } from "./core.ts";
 import { checkProcedures, WELL_KNOWN } from "./define.ts";
 import { officialPlugins, pluginNames, type PluginCatalog } from "./plugins.ts";
-import { ConfigError, localPath, migrateHostConfig } from "./config-schema.ts";
+import { ConfigError, localPath, migrateHostConfig, type Operator } from "./config-schema.ts";
 import type { AllowedLogins } from "./gate.ts";
 
 export function hostOptions(args: string[]) {
@@ -23,14 +23,26 @@ export function hostOptions(args: string[]) {
   return { config, check };
 }
 
+/** Optional limits: whole seconds (0: none) and a body size of at least 1 byte. */
+const validLimits = (p: { timeoutSeconds?: unknown; maxBodyBytes?: unknown }) =>
+  (p.timeoutSeconds === undefined || (Number.isInteger(p.timeoutSeconds) && (p.timeoutSeconds as number) >= 0)) &&
+  (p.maxBodyBytes === undefined || (Number.isInteger(p.maxBodyBytes) && (p.maxBodyBytes as number) > 0));
+
 function validProcedure(p: Procedure, reserved: readonly string[]) {
   return p && typeof p.module === "string" && typeof p.action === "string" &&
-    (p.operatorOnly === undefined || typeof p.operatorOnly === "boolean") &&
+    (p.operatorOnly === undefined || typeof p.operatorOnly === "boolean") && validLimits(p) &&
     typeof p.summary === "string" && typeof p.path === "string" &&
     !p.path.startsWith(WELL_KNOWN) && !reserved.includes(p.path) &&
     (p.method === "GET" || p.method === "POST") && typeof p.handler === "function" &&
     typeof p.hx?.readOnly === "boolean" && typeof p.hx.scope === "string" &&
     p.response && typeof p.response === "object" && !Array.isArray(p.response) && !("transportOnly" in p);
+}
+
+/** A raw route's prefix: an absolute path without a trailing slash, query or fragment, outside the host's own paths. */
+function validRoute(r: Route, reserved: readonly string[]) {
+  return r && typeof r.prefix === "string" && /^\/[^?#\s]*[^/?#\s]$/.test(r.prefix) && !r.prefix.includes("//") &&
+    r.prefix !== WELL_KNOWN && !r.prefix.startsWith(`${WELL_KNOWN}/`) && !reserved.includes(r.prefix) &&
+    typeof r.handler === "function" && validLimits(r);
 }
 
 // Standalone hx has no node_modules. Supply the same SDK used by the built-ins.
@@ -85,6 +97,12 @@ export interface LoadedConfig {
   local: number;
   /** Callers admitted besides the owner. */
   allowedLogins: AllowedLogins;
+  /** Raw routes from local modules, in file order. */
+  routes: Route[];
+  /** Background work from local modules, in file order. */
+  starts: ModuleStart[];
+  /** The account operator-only procedures run as. */
+  operator?: Operator;
   /** The schema version the file was written in (it is migrated in memory, never rewritten). */
   schemaVersion: number;
 }
@@ -108,7 +126,7 @@ export async function loadHostConfig(file: string, builtins: Procedure[],
   let migrated;
   try { migrated = migrateHostConfig(config); }
   catch (error) { if (error instanceof ConfigError) throw fail(error.message); throw error; }
-  const { plugins, modules, settings, allowedLogins } = migrated.config;
+  const { plugins, modules, settings, allowedLogins, operator } = migrated.config;
   const repeated = plugins.find((name, i) => plugins.indexOf(name) !== i);
   if (repeated !== undefined) throw fail(`plugin "${repeated}" is listed twice`);
   // Settings configure a plugin this config enables; anything else is a typo or a leftover.
@@ -127,20 +145,34 @@ export async function loadHostConfig(file: string, builtins: Procedure[],
 
   if (modules.length) provideSdk();
   let local = 0;
+  const routes: Route[] = [];
+  const starts: ModuleStart[] = [];
   for (const entry of modules) {
     // Resolve to a regular file before import so a specifier can never select a package or URL.
     const path = resolve(dirname(file), entry);
     if (!(await stat(path).catch(() => undefined))?.isFile()) throw fail(`${entry}: expected a local file`);
-    let procedures;
-    try { ({ procedures } = await import(path)); }
+    let exported: { procedures?: unknown; routes?: unknown; start?: unknown };
+    try { exported = await import(path); }
     catch { throw fail(`${entry}: import failed, check module syntax and local dependencies`); }
-    if (!Array.isArray(procedures) || !procedures.length || !procedures.every(p => validProcedure(p, reserved))) {
-      throw fail(`${entry}: expected a nonempty named procedures export from defineModule`);
+    const procedures = exported.procedures ?? [];
+    const moduleRoutes = exported.routes ?? [];
+    if (!Array.isArray(procedures) || !procedures.every(p => validProcedure(p, reserved))) {
+      throw fail(`${entry}: expected a named procedures export from defineModule`);
     }
+    if (!Array.isArray(moduleRoutes) || !moduleRoutes.every(r => validRoute(r, reserved))) {
+      throw fail(`${entry}: expected routes to be [{prefix: "/path", handler}] outside ${WELL_KNOWN}`);
+    }
+    if (exported.start !== undefined && typeof exported.start !== "function") throw fail(`${entry}: expected start to be a function`);
+    if (!procedures.length && !moduleRoutes.length) throw fail(`${entry}: expected a nonempty named procedures or routes export`);
+    for (const route of moduleRoutes as Route[]) {
+      if (routes.some(r => r.prefix === route.prefix)) throw fail(`${entry}: route ${route.prefix} is served twice`);
+      routes.push(route);
+    }
+    if (exported.start) starts.push(exported.start as ModuleStart);
     registry.push(...procedures);
     for (const p of procedures as Procedure[]) origins.set(p.module, "module");
     local += procedures.length;
     check(entry);
   }
-  return { procedures: registry, origins, plugins, local, allowedLogins, schemaVersion: migrated.from };
+  return { procedures: registry, origins, plugins, local, allowedLogins, routes, starts, ...(operator ? { operator } : {}), schemaVersion: migrated.from };
 }

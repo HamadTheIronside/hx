@@ -15,7 +15,7 @@ description: The types and helpers exported by @hx-exec/sdk.
 | `fail(status, message, hint?)` | Throws a `ProcedureError`. |
 | `isProcedureError(e)` | True for a `ProcedureError`. |
 
-A module file exports the result as `procedures`.
+A module file exports the result as `procedures`. It may also export [`routes`](#route) and a [`start`](#start) function.
 
 ## `Procedure`
 
@@ -32,7 +32,9 @@ A module file exports the result as `procedures`.
 | `body` | `Schema` | Body of a `POST`. |
 | `response` | `Schema` | Body of a `200` response. |
 | `stream` | `boolean` | The response is server-sent events. |
-| `operatorOnly` | `boolean` | Needs a host with an operator. `hx host` refuses a module that sets it. |
+| `operatorOnly` | `boolean` | Runs as the host config's [`operator`](/hx/docs/configuration/#operator) account through `runOperator`. Node owner only. |
+| `timeoutSeconds` | `number` | How long the connection may sit idle during the call. `0` means no limit. Default: 45. |
+| `maxBodyBytes` | `number` | The largest request body accepted. Default: 32 KiB. |
 | `handler` | `(ctx) => Promise<unknown>` | Returns a JSON value or a `Response`. |
 
 ## `HxExtension`
@@ -57,6 +59,27 @@ A module file exports the result as `procedures`.
 | `audit(row)` | The host's audit log, when it has one. Never put a secret in a row. |
 | `otherWrites()` | Number of other writes in progress. |
 | `runOperator` | Only for operator-only procedures. Uses `OperatorContext`. |
+
+## `Route`
+
+A route answers every request on its path prefix that no procedure answers. Use one for a proxy, or for an agent
+that another program calls. Routes are not commands. They don't appear in the host's documents, and the client
+doesn't list them.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `prefix` | `string` | Such as `/gpu`. Matches `/gpu` and everything below it. Not under `/.well-known/hx`. |
+| `handler` | `(request, { node, peer }) => Promise<Response>` | Answers the request. |
+| `timeoutSeconds`, `maxBodyBytes` | `number` | As on `Procedure`. |
+
+The gate admits the same callers as for procedures, but a route needs the `write` ceiling. Anything more, such as
+accepting only one peer address, is up to the handler.
+
+## `start`
+
+`export async function start(signal: AbortSignal)` runs background work for as long as the host runs. The host
+calls it at startup, not for `--check-config`. It aborts `signal` on shutdown and waits for the returned promise
+before it exits. If `start` throws, the host logs the error and keeps serving.
 
 ## `Schema`
 

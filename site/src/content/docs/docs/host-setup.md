@@ -19,7 +19,7 @@ description: How an hx host runs, what it serves and how to check it.
 {"plugins": ["disk"], "modules": ["./rootfs.ts"]}
 ```
 
-`plugins` takes [official plugin](/hx/plugins/) names. `modules` takes local files, absolute or relative to the config. `schemaVersion`, `settings` and `allowedLogins` are in [Configuration](/hx/docs/configuration/).
+`plugins` takes [official plugin](/hx/plugins/) names. `modules` takes local files, absolute or relative to the config. `schemaVersion`, `settings`, `allowedLogins` and `operator` are in [Configuration](/hx/docs/configuration/).
 
 ## Check, then run
 
@@ -43,9 +43,8 @@ It logs a line for each request: method, path, status, duration and peer address
 
 ## Limits
 
-- Request bodies are limited to 32 KiB.
-- A connection idle for 45 seconds is closed.
-- The host has no operator, so it refuses a module marked `operatorOnly`.
+- Request bodies are limited to 32 KiB, and a connection idle for 45 seconds is closed. A module procedure or route may set its own `maxBodyBytes` and `timeoutSeconds` ([SDK reference](/hx/docs/sdk-reference/#procedure)).
+- A module marked `operatorOnly` needs an [`operator`](/hx/docs/configuration/#operator) account in the config. Without one the host refuses it.
 
 ## Run at boot
 

@@ -2,12 +2,17 @@
 // preset) plus trusted local modules,
 // on this node's Tailscale address behind the whois gate (the owner, plus the config's allowedLogins). No fleet routes or site values.
 // Secret-access procedures get a fresh whois on every call (node owner only, whatever allowedLogins says) and an
-// append-only audit file ($XDG_STATE_HOME/hx/audit.jsonl, default ~/.local/state/hx/audit.jsonl).
+// append-only audit file ($XDG_STATE_HOME/hx/audit.jsonl, default ~/.local/state/hx/audit.jsonl). Operator-only
+// procedures get the same fresh owner check and run their commands as the config's `operator` account. Local
+// modules may add raw routes (unadvertised, write ceiling) and background work (`start`, stopped on shutdown).
+import type { ProcedureContext } from "@hx-exec/sdk";
 import { HxError } from "../discovery.ts";
 import type { Deps } from "../types.ts";
 import { enablePlugins, type LoadedConfig } from "./config.ts";
 import { hostConfigPath, loadPublicConfig, readHostConfigFile } from "./config-file.ts";
-import { abortableSleep, createCoreApp, followAddress, guardBrowser, HOST_PORT, logged, type HostIO } from "./core.ts";
+import { abortableSleep, createCoreApp, followAddress, guardBrowser, HOST_PORT, IDLE_TIMEOUT_SECONDS, logged, MAX_BODY_BYTES, type HostIO } from "./core.ts";
+import { lookupAccount, operatorExec, operatorIdentity } from "./operator-exec.ts";
+import { operatorLifecycle } from "./operator-lifecycle.ts";
 import { defaultAuditFile, fileAuditSink } from "./audit-sink.ts";
 import { createGate } from "./gate.ts";
 import { socketLocalApi } from "./localapi.ts";
@@ -34,7 +39,7 @@ export function publicHostOptions(args: string[]) {
 function presetConfig(settings: Partial<PluginSettings>): LoadedConfig {
   const origins = new Map();
   const plugins = readOnlyPreset();
-  return { procedures: enablePlugins([], origins, plugins, { settings }), origins, plugins, local: 0, allowedLogins: {}, schemaVersion: HOST_CONFIG_SCHEMA };
+  return { procedures: enablePlugins([], origins, plugins, { settings }), origins, plugins, local: 0, allowedLogins: {}, routes: [], starts: [], schemaVersion: HOST_CONFIG_SCHEMA };
 }
 
 /** `; allowed: a@x (read), tag:ci (read)` when the config admits callers besides the owner. */
@@ -47,13 +52,18 @@ export function allowedSummary(allowed: AllowedLogins): string {
 const publicSettings = (deps: Deps): Partial<PluginSettings> => ({ gap: { file: defaultGapFile(deps.env, deps.homedir) },
   audit: { file: defaultAuditFile(deps.env, deps.homedir) } });
 
-/** Plain Bun.serve with the light host's limits: small bodies, no long-running routes. */
+/** Plain Bun.serve with the light host's limits (small bodies, 45 s idle) unless a procedure or route sets its own. */
 export function publicHostIO(deps: Deps): HostIO {
   return {
     localapi: socketLocalApi(),
-    serve: ({ hostname, port, fetch }) => {
-      const server = Bun.serve({ hostname, port, idleTimeout: 45, maxRequestBodySize: 32 * 1024, fetch: (request, srv) =>
-        URL.parse(request.url) ? fetch(request, srv) : Response.json({ error: "Invalid request URL" }, { status: 400 }) });
+    serve: ({ hostname, port, maxBody, timeoutFor, fetch }) => {
+      const server = Bun.serve({ hostname, port, idleTimeout: IDLE_TIMEOUT_SECONDS, maxRequestBodySize: maxBody ?? MAX_BODY_BYTES, fetch: (request, srv) => {
+        const url = URL.parse(request.url);
+        if (!url) return Response.json({ error: "Invalid request URL" }, { status: 400 });
+        const timeout = timeoutFor?.(request.method, url.pathname);
+        if (timeout !== undefined) srv.timeout(request, timeout);
+        return fetch(request, srv);
+      } });
       return { port: server.port ?? port, stop: () => void server.stop(true) };
     },
     sleep: abortableSleep,
@@ -70,27 +80,45 @@ export async function publicHostCommand(deps: Deps, options: { config?: string; 
   const loaded = config ? await loadPublicConfig(config, { settings }) : presetConfig(settings);
   if (options.check) {
     const plugins = loaded.plugins.length ? loaded.plugins.join(", ") : "none";
-    deps.out(`Host config OK (${options.config ? "" : config ? `${config}; ` : "read-only preset; "}plugins: ${plugins}; ${loaded.local} local procedures${allowedSummary(loaded.allowedLogins)})\n`);
+    deps.out(`Host config OK (${options.config ? "" : config ? `${config}; ` : "read-only preset; "}plugins: ${plugins}; ${loaded.local} local procedures${loaded.routes.length ? `; ${loaded.routes.length} routes` : ""}${loaded.operator ? `; operator: ${loaded.operator.user}` : ""}${allowedSummary(loaded.allowedLogins)})\n`);
     return 0;
   }
   const port = Number(deps.env.HX_PORT) || HOST_PORT;
+  const operations = operatorLifecycle(deps.signal);
+  let procedures = loaded.procedures;
+  if (loaded.operator) {
+    const { home } = loaded.operator;
+    const identity = operatorIdentity(loaded.operator, lookupAccount(loaded.operator.user), process.getuid?.());
+    const exec = operatorExec(home, identity);
+    const runOperator: NonNullable<ProcedureContext["runOperator"]> = work =>
+      operations.run(() => new Error("Operator unavailable"), signal => work({ home, now: deps.now(), signal, exec }));
+    procedures = procedures.map(p => p.operatorOnly ? { ...p, handler: ctx => p.handler({ ...ctx, runOperator }) } : p);
+  }
   const disabled = disabledRoutes(loaded.plugins);
   const plugins = catalogStatus(loaded.plugins, deps.version);
   let node = "";
   // Procedures read `ctx.audit`; gate refusals on secret-access routes land in the same file.
   const audit = fileAuditSink(defaultAuditFile(deps.env, deps.homedir), () => node, io.now, io.log);
+  const onError = (e: unknown) => io.log(`ERROR ${e instanceof Error ? (e.stack ?? e.message) : String(e)}`);
+  // Background work stops with the host, also when listening fails.
+  const stop = new AbortController();
+  const background = AbortSignal.any([deps.signal, stop.signal]);
+  const started = loaded.starts.map(start => Promise.resolve().then(() => start(background)).catch(onError));
   return followAddress(io, deps.signal, where => {
     let bound = port;
     node = where.node;
-    const app = createCoreApp({ node: where.node, version: deps.version, procedures: loaded.procedures, origins: loaded.origins, plugins, disabled, audit,
-      onError: (e) => io.log(`ERROR ${e instanceof Error ? (e.stack ?? e.message) : String(e)}`) });
+    const app = createCoreApp({ node: where.node, version: deps.version, procedures, routes: loaded.routes, origins: loaded.origins, plugins, disabled, audit, onError });
     const gate = createGate({ localapi: io.localapi, now: io.now, handle: app, allowedLogins: loaded.allowedLogins,
       fresh: url => app.freshPaths.has(url.pathname),
       onRefused: (url, peer, status, error) => audit({ procedure: `${url.pathname}`, peer, outcome: "refused", reason: `${error} (HTTP ${status})` })
         .catch(() => io.log(`ERROR audit: could not record a refusal on ${url.pathname}`)) });
-    const server = io.serve({ hostname: where.ip, port, fetch: logged(io, guardBrowser(where, () => bound, gate)) });
+    const server = io.serve({ hostname: where.ip, port, maxBody: app.maxBody, timeoutFor: app.timeoutFor, fetch: logged(io, guardBrowser(where, () => bound, gate)) });
     bound = server.port;
     io.log(`hx host ${deps.version} for ${where.node} listening on ${where.ip}:${server.port}`);
     return { ip: where.ip, server };
+  }).finally(async () => {
+    stop.abort();
+    await operations.shutdown();
+    await Promise.all(started);
   });
 }

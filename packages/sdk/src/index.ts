@@ -42,7 +42,12 @@ export interface ProcedureContext {
 }
 
 export interface Procedure {
+  /** Runs as the configured operator account through `ctx.runOperator`; the host admits only its owner, checked fresh on every call. */
   operatorOnly?: boolean;
+  /** Seconds the connection may sit idle while this procedure runs; 0 means no limit. Default: the host's (45). */
+  timeoutSeconds?: number;
+  /** Largest request body this procedure accepts. Default: the host's (32 KiB). */
+  maxBodyBytes?: number;
   module: string;
   action: string;
   summary: string;
@@ -59,6 +64,34 @@ export interface Procedure {
 }
 
 export const defineProcedure = <P extends Procedure>(p: P): P => p;
+
+/** Who sent a raw route's request. */
+export interface RouteContext {
+  node: string;
+  /** The peer's Tailscale address, as the gate saw it. */
+  peer: string;
+}
+
+/**
+ * A route that is not an operation: a proxy or an agent another program calls. It answers every method on `prefix`
+ * and below it that no procedure serves. It is not advertised in the host's documents, the gate still admits only
+ * the owner and `allowedLogins` with the `write` ceiling, and the handler checks anything more itself.
+ * Export these as `routes` from a module file.
+ */
+export interface Route {
+  /** A path such as `/gpu` or `/internal/fleet-jobs`; it also matches `prefix/...`. */
+  prefix: string;
+  handler: (request: Request, ctx: RouteContext) => Promise<Response>;
+  /** As on {@link Procedure}. */
+  timeoutSeconds?: number;
+  maxBodyBytes?: number;
+}
+
+/**
+ * Background work a module file exports as `start`. The host calls it when it starts (not for `--check-config`) and
+ * aborts `signal` on shutdown; it waits for a returned promise before it exits. A rejection is logged, not fatal.
+ */
+export type ModuleStart = (signal: AbortSignal) => void | Promise<void>;
 
 /** Give every procedure the same module name. The host validates the combined registry. */
 export function defineModule<M extends string, P extends Omit<Procedure, "module">>(module: M, procedures: P[]) {

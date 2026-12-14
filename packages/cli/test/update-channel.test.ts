@@ -1,7 +1,7 @@
 // Public signed update channel: verification, tamper refusal, rollback protection, staged and
 // post-install checks with automatic restore, opt-in automatic updates, and key rotation.
 import { afterEach, describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { generateKey, nextRelease, rotationDrill, signKeyring, signRelease, type Signer } from "../scripts/release-sign.ts";
 import { publicMain } from "../src/public.ts";
@@ -192,6 +192,32 @@ describe("failure handling", () => {
     expect((await readChannelState(k.deps)).failed).toMatchObject({ sequence: 2, version: "0.2.0", reason: "rolled back by hand" });
     expect((await update({ auto: true })).code).toBe(0);
     expect(installed()).toBe(binary(OLD).toString());
+  });
+});
+
+describe("file modes", () => {
+  // A root-installed hx is shared: the hx-host service user and every other account execute it.
+  test("update and --rollback leave the installed and previous builds executable by everyone", async () => {
+    const { k, ch, update } = setup();
+    const mode = (name: string) => (statSync(join(k.home, "bin", name)).mode & 0o777).toString(8);
+    publish(ch, { version: "0.2.0", sequence: 2 });
+    await update();
+    expect([mode("hx"), mode(".hx.previous")]).toEqual(["755", "755"]);
+    expect(await rollback({ ...k.deps, version: "0.2.0" })).toBe(0);
+    expect([mode("hx"), mode(".hx.previous")]).toEqual(["755", "755"]);
+  });
+
+  test("an install an earlier update left at 0700 is repaired by the next update and by --rollback", async () => {
+    const { k, ch, update } = setup();
+    const mode = (name: string) => (statSync(join(k.home, "bin", name)).mode & 0o777).toString(8);
+    chmodSync(k.deps.execPath, 0o700);
+    publish(ch, { version: "0.2.0", sequence: 2 });
+    await update();
+    expect([mode("hx"), mode(".hx.previous")]).toEqual(["755", "755"]);
+    chmodSync(k.deps.execPath, 0o700);
+    chmodSync(join(k.home, "bin", ".hx.previous"), 0o700);
+    expect(await rollback({ ...k.deps, version: "0.2.0" })).toBe(0);
+    expect([mode("hx"), mode(".hx.previous")]).toEqual(["755", "755"]);
   });
 });
 
