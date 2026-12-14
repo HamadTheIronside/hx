@@ -1,8 +1,10 @@
-// Checks that every hx command in the skills is real: each built-in command and its flags must appear in that
-// build's `hx help`, and anything else must be an official plugin or a module the skill defines.
+// Checks that every hx command in the skills is real: each built-in command, subcommand and flag must appear in
+// that build's `hx help`; a plugin command must name an action from the plugin catalog or a short form `hx help`
+// lists; anything else must be a module the skill defines.
 // Usage: bun skills/check-skills.ts <path-to-hx-binary>
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { catalog } from "../packages/cli/scripts/plugin-catalog.ts";
 
 const hx = process.argv[2];
 if (!hx) throw new Error("usage: bun skills/check-skills.ts <hx binary>");
@@ -16,6 +18,8 @@ const top = run(["help"]).out;
 const builtins = new Set([...top.split("\ncommands:\n")[1]!.split("\n\n")[0]!.matchAll(/^ {2}([a-z]+) /gm)].map((m) => m[1]!));
 const globalFlags = top.match(/^options:.*$/m)?.[0] ?? "";
 const plugins = new Set((JSON.parse(run(["plugin", "list", "--json"]).out) as { plugin: string }[]).map((p) => p.plugin));
+const actions = new Map(catalog().map((p) => [p.name, new Set(p.commands)]));
+const shortForms = new Set([...(top.split("\nshort forms")[1] ?? "").matchAll(/^ {2}hx (?:\[[^\]]*\] )?([a-z]+)/gm)].map((m) => m[1]!));
 
 /** `hx ...` command lines from shell blocks and inline code, with comments and `sudo` dropped. */
 export function commands(markdown: string): string[] {
@@ -35,9 +39,10 @@ for (const name of readdirSync(import.meta.dir, { withFileTypes: true }).filter(
   const modules = new Set([...text.matchAll(/defineModule\("([a-z0-9]+)"/g)].map((m) => m[1]!));
   for (const command of commands(text)) {
     checked++;
-    const words = command.split(/\s+/).slice(1).filter((w) => !w.startsWith("@"));
+    const all = command.split(/\s+/).slice(1);
+    const words = (all.includes("--") ? all.slice(0, all.indexOf("--")) : all).filter((w) => !w.startsWith("@"));
     const word = words[0];
-    if (word === undefined) continue;
+    if (word === undefined || word.startsWith("<")) continue; // bare `hx`, or a placeholder such as <module>
     const fail = (why: string) => failures.push(`${file}: \`${command}\`: ${why}`);
     if (builtins.has(word)) {
       const help = run(["help", word]);
@@ -49,7 +54,14 @@ for (const name of readdirSync(import.meta.dir, { withFileTypes: true }).filter(
       for (const flag of words.filter((w) => /^--[a-z]/.test(w)).map((w) => w.split("=")[0]!)) {
         if (!new RegExp(`${flag}\\b`).test(help.out + globalFlags)) fail(`${flag} is not in hx help ${word}`);
       }
-    } else if (!plugins.has(word) && !modules.has(word)) {
+    } else if (plugins.has(word)) {
+      if (!actions.has(word)) { fail(`plugin "${word}" is missing from the catalog`); continue; }
+      const action = words[1];
+      // A bare plugin name lists its actions; a short form takes other words (`logs nginx`, `svc restart nginx`).
+      if (action !== undefined && !action.startsWith("-") && !actions.get(word)!.has(action) && !shortForms.has(word)) {
+        fail(`"${action}" is not a ${word} action (${[...actions.get(word)!].join(", ")}) and ${word} has no short form`);
+      }
+    } else if (!modules.has(word)) {
       fail(`"${word}" is not a built-in command, an official plugin or a module defined in the skill`);
     }
   }
