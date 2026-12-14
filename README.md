@@ -19,7 +19,18 @@ curl -fsSL https://github.com/HamadTheIronside/hx/releases/latest/download/insta
 
 This puts `hx` in `~/.local/bin` for Linux x64, Linux arm64 or macOS arm64, after checking it against the release's `checksums.txt`. It never uses sudo. Pin a version with `HX_VERSION=0.1.0`, or pick another directory with `HX_INSTALL_DIR`. Prefer to check first? Download a binary and `checksums.txt` from the [latest release](https://github.com/HamadTheIronside/hx/releases/latest), run `sha256sum -c checksums.txt --ignore-missing`, and verify where it was built with `gh attestation verify hx-linux-x64 --repo HamadTheIronside/hx`.
 
-Then, on each machine signed in to Tailscale as you: `hx host` to serve it, `hx nodes` to see the others. See the [quickstart](https://hamadtheironside.github.io/hx/docs/quickstart/). To build from source, see [releasing](docs/releasing.md).
+Then, on each machine signed in to Tailscale as you: `hx host` to serve it, `hx nodes` to see the others. See the [quickstart](https://hamadtheironside.github.io/hx/docs/quickstart/).
+
+## Release status
+
+**[v0.1.0](https://github.com/HamadTheIronside/hx/releases/tag/v0.1.0) is the only release.** It is what the installer gives you, and it ships one plugin, `disk`.
+
+`main` carries **0.2.0, which is not released**. There is no tag, binary or npm package for it, and its update signing keys are not created yet. Everything marked *0.2.0* below exists only if you build it yourself (Bun 1.4.4):
+
+```sh
+git clone https://github.com/HamadTheIronside/hx && cd hx
+bun install --frozen-lockfile && bun run build     # packages/cli/dist/hx
+```
 
 ## Example
 
@@ -38,14 +49,32 @@ $ hx @nas disk usage
 
 ## Plugins
 
-Official plugins add commands to a host; with no config, a host serves the read-only ones. `disk` ships in every binary; more are planned. You can also write your own module in TypeScript with [`@hx-exec/sdk`](packages/sdk/). Plugins and modules are not sandboxed. See the [plugin catalog](https://hamadtheironside.github.io/hx/plugins/).
+Official plugins are compiled into hx and add commands to a host. With no config, a host serves the read-only ones.
+
+| Plugin | Commands | Risk | Available in | How to enable |
+| --- | --- | --- | --- | --- |
+| [`disk`](packages/cli/modules/disk/CHANGELOG.md) | `disk usage` | read-only | v0.1.0 | On by default |
+| [`specs`](packages/cli/modules/specs/CHANGELOG.md) | `specs collect` | read-only | 0.2.0 | On by default |
+| [`gpu`](packages/cli/modules/gpu/CHANGELOG.md) | `gpu devices` | read-only | 0.2.0 | On by default |
+| [`health`](packages/cli/modules/health/CHANGELOG.md) | `health check` | read-only | 0.2.0 | On by default |
+| [`logs`](packages/cli/modules/logs/CHANGELOG.md) | `logs read\|follow` | read-only | 0.2.0 | On by default, but reads nothing until you list units in `settings.logs.units` |
+| [`power`](packages/cli/modules/power/CHANGELOG.md) | `power plan\|apply` | mutating | 0.2.0 | `hx plugin enable power` |
+| [`wake`](packages/cli/modules/wake/CHANGELOG.md) | `wake targets\|send` | mutating | 0.2.0 | `hx plugin enable wake`, then list `settings.wake.targets` |
+| [`gap`](packages/cli/modules/gap/CHANGELOG.md) | `gap add\|list\|show\|close` | mutating | 0.2.0 | `hx plugin enable gap` |
+| [`svc`](packages/cli/modules/svc/CHANGELOG.md) | `svc list\|status\|start\|stop\|restart` | mutating | 0.2.0 | `hx plugin enable svc`, then list `settings.svc.units` to allow changes |
+| [`secrets`](packages/cli/modules/secrets/CHANGELOG.md) | `secrets list\|check\|set\|rm` | sensitive | 0.2.0 | By hand only: add it and all its settings to the host config |
+
+Restart the host after changing its config. Each name links to the plugin's changelog; the [plugin reference](https://hamadtheironside.github.io/hx/docs/plugin-reference/) lists flags and settings.
+
+You can also write your own module in TypeScript with [`@hx-exec/sdk`](packages/sdk/). The [examples gallery](packages/cli/examples/) (0.2.0) has ready host configs, local modules and MCP client entries. Plugins and modules are not sandboxed.
 
 ## Links
 
-- [Website](https://hamadtheironside.github.io/hx/) and [docs](https://hamadtheironside.github.io/hx/docs/)
-- [Quickstart](https://hamadtheironside.github.io/hx/docs/quickstart/) and [writing a module](https://hamadtheironside.github.io/hx/docs/writing-a-module/)
+- [Website](https://hamadtheironside.github.io/hx/), [docs](https://hamadtheironside.github.io/hx/docs/) and [plugin catalog](https://hamadtheironside.github.io/hx/plugins/)
+- [Quickstart](https://hamadtheironside.github.io/hx/docs/quickstart/), [configuration](https://hamadtheironside.github.io/hx/docs/configuration/) and [writing a module](https://hamadtheironside.github.io/hx/docs/writing-a-module/)
+- [Updates](https://hamadtheironside.github.io/hx/docs/updates/) and the [update channel design](docs/update-channel.md)
 - [Trust model](https://hamadtheironside.github.io/hx/security/) and [reporting security issues](SECURITY.md)
-- [Contributing](CONTRIBUTING.md): issues welcome, no SLA
+- [Contributing](CONTRIBUTING.md): issues welcome, no SLA. [Releasing](docs/releasing.md)
 
 ## License
 

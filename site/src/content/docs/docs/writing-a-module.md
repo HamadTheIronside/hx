@@ -3,7 +3,7 @@ title: Writing a module
 description: Build a command and load it on a host.
 ---
 
-:::caution[Pre-release]
+:::caution[Pre-1.0]
 The API may change. `@hx-exec/sdk` is not on a package registry yet: use the SDK tarball from the [latest release](https://github.com/HamadTheIronside/hx/releases/latest) or the [source](https://github.com/HamadTheIronside/hx/tree/main/packages/sdk).
 
 The package was named `@hx/sdk`. With hx v0.1.0, import `@hx/sdk`: its host supplies only that name. Later builds supply `@hx-exec/sdk` and still accept the old name.
@@ -73,6 +73,18 @@ Avail  242 GiB
 ```
 
 Restart the host after editing a module.
+
+The [examples gallery](https://github.com/HamadTheIronside/hx/tree/main/packages/cli/examples/modules) has a read module and a write module that are checked by tests (0.2.0).
+
+## Errors (0.2.0)
+
+An ordinary thrown error answers `500`. To tell the caller what went wrong, use `fail` from the SDK. v0.1.0 doesn't supply it: return a `Response` with the status instead.
+
+```ts
+import { fail } from "@hx-exec/sdk";
+
+if (!bed) fail(400, "Missing bed", "pass --bed <name>");
+```
 
 ## Rules
 

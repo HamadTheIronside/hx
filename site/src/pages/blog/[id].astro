@@ -17,7 +17,7 @@ const { Content } = await render(post);
     <section class="wrap intro">
       <p class="meta">
         <time datetime={isoDate(date)}>{isoDate(date)}</time>
-        {draft && <span class="chip planned">draft</span>}
+        {draft && <span class="chip draft">draft</span>}
       </p>
       <h1>{title}</h1>
       {draft && (

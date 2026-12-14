@@ -1,9 +1,11 @@
 ---
 title: hx is going open source
-description: A devlog on where hx stands. The public client, host and plugin catalog are built, and nothing is installable yet.
+description: An earlier draft from before v0.1.0, when nothing was installable yet.
 date: 2026-12-14
 draft: true
 ---
+
+> **Update:** this draft was written before v0.1.0. That release is now out, with its source and an installer, so "nothing is installable yet" below is out of date. See [install](/hx/install/) and the [0.2.0 draft](/hx/blog/hx-0-2-0-draft/).
 
 hx is one command line for every node on your tailnet. Each machine runs a small host that advertises typed commands, and one CLI discovers and calls them over Tailscale. I run it on my own machines, and I'm opening it up under the MIT license.
 

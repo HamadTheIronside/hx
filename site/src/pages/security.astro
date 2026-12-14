@@ -7,7 +7,7 @@ import { base, repo } from '../data/nav';
   <section class="wrap intro">
     <h1>Security</h1>
     <p class="lede">Tailscale supplies identity. An hx host accepts the user its node is signed in as, and refuses everyone else.</p>
-    <p class="notice">This describes how the host and client behave. Their source is in the <a href={`${repo}/tree/main/packages/cli`}>repository</a>, so you can check it.</p>
+    <p class="notice">This describes how the host and client behave. Their source is in the <a href={`${repo}/tree/main/packages/cli`}>repository</a>, so you can check it. It describes v0.1.0 unless a line says 0.2.0, which is <strong>not released</strong>.</p>
   </section>
 
   <section class="wrap prose">
@@ -18,15 +18,18 @@ import { base, repo } from '../data/nav';
         <thead><tr><th>Caller or condition</th><th>Result</th></tr></thead>
         <tbody>
           <tr><td>Device signed in as the node’s own user</td><td>Accepted</td></tr>
-          <tr><td>Another user</td><td><code>403</code></td></tr>
-          <tr><td>Tagged device</td><td><code>403</code></td></tr>
+          <tr><td>Another user</td><td><code>403</code>, unless <code>allowedLogins</code> names them (0.2.0)</td></tr>
+          <tr><td>Tagged device</td><td><code>403</code>, unless <code>allowedLogins</code> names its tag (0.2.0)</td></tr>
           <tr><td>Address that is not a tailnet peer</td><td><code>403</code></td></tr>
-          <tr><td>Host node with no owner, such as a tagged node</td><td><code>403</code> for everyone</td></tr>
+          <tr><td>Host node with no owner, such as a tagged node</td><td><code>403</code> for everyone; 0.2.0 admits only <code>allowedLogins</code></td></tr>
           <tr><td>Tailscale daemon unavailable or signed out</td><td><code>503</code></td></tr>
         </tbody>
       </table>
     </div>
     <p>An accepted address is reused for up to 10 seconds before the host asks again.</p>
+
+    <h2>Admitting others (0.2.0)</h2>
+    <p><a href={`${base}docs/configuration/#allowedlogins`}><code>allowedLogins</code></a> in the host config admits more logins or tags, each with a ceiling. <code>read</code> reaches only read-only commands, but all of them: allowed journals and <code>specs collect --reveal</code> included. <code>write</code> reaches everything except secrets, which stay with the node’s own user.</p>
 
     <h2>Browsers</h2>
     <p>Identity proves which device opened a connection, not which program on it. A web page open in your browser can reach the same addresses you can. Before the identity check, a host therefore refuses what only a browser sends.</p>
@@ -57,6 +60,17 @@ import { base, repo } from '../data/nav';
       <li>They log in as the user in your client config, else as you. Never as root unless you ask.</li>
       <li><code>hx mcp</code> gives an agent your access to module commands. A write needs <code>confirm: true</code>, which the agent can set itself. The remote shell tool exists only with <code>--allow-run</code>.</li>
     </ul>
+
+    <h2>Guarded plugins (0.2.0)</h2>
+    <ul>
+      <li>Plugins that change a machine are off until named. <code>svc</code> and <code>wake</code> act only on units and machines you list.</li>
+      <li><code>logs</code> reads no unit until you list it. Its redaction is pattern matching and can miss a secret.</li>
+      <li><code>secrets</code> has no defaults, never returns a value, re-checks the caller with a fresh whois on every call and writes an audit row. <code>hx mcp</code> leaves its writes out unless started with <code>--allow-secrets-writes</code>.</li>
+      <li><code>hx mcp --read-only</code> serves no write tool; <code>--plugin</code> and <code>--exclude-plugin</code> narrow what it serves.</li>
+    </ul>
+
+    <h2>Updates (0.2.0)</h2>
+    <p><code>hx update</code> is designed to install only signed, attested releases. <strong>The signing keys do not exist yet</strong>: the embedded keyring is empty, no channel is published and builds refuse to update. See <a href={`${base}docs/updates/`}>updates</a>. For v0.1.0, check downloads against <code>checksums.txt</code> and <code>gh attestation verify</code>.</p>
 
     <h2>What hx does not protect against</h2>
     <ul>

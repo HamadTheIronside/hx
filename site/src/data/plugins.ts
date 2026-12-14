@@ -1,29 +1,38 @@
-// The official plugin catalog. `built` plugins are in the public build, which isn't downloadable yet.
+// The official plugin catalog. `released` plugins are in the newest release; `unreleased` ones are on main
+// for 0.2.0 and run only in a build from source. Risk matches what `hx plugin list` prints.
+import { repo } from './nav';
+
 export type Risk = 'read-only' | 'mutating' | 'sensitive';
-export type Status = 'built' | 'planned';
+export type Status = 'released' | 'unreleased';
 
 export interface Plugin {
   name: string;
   description: string;
+  commands: string;
   risk: Risk;
   status: Status;
+  enable: string;
   guard?: string;
-  /** Date heading of the latest changelog entry, for built plugins. */
-  changed?: string;
+  /** Date heading of the latest changelog entry. */
+  changed: string;
 }
 
+export const changelog = (name: string) => `${repo}/blob/main/packages/cli/modules/${name}/CHANGELOG.md`;
+
 export const plugins: Plugin[] = [
-  { name: 'disk', description: 'Filesystems, pools and physical disks.', risk: 'read-only', status: 'built', changed: '2026-12-14' },
-  { name: 'specs', description: 'Hardware inventory of a node.', risk: 'read-only', status: 'planned' },
-  { name: 'gpu', description: 'What the GPU is doing.', risk: 'read-only', status: 'planned' },
-  { name: 'logs', description: 'Read journal lines from units you allow.', risk: 'sensitive', status: 'planned', guard: 'Logs can contain secrets, so units are allowlisted.' },
-  { name: 'svc', description: 'Inspect, restart or stop units you allow.', risk: 'mutating', status: 'planned', guard: 'Only allowlisted units. No arbitrary unit names.' },
-  { name: 'power', description: 'Suspend, reboot or shut down a node.', risk: 'mutating', status: 'planned', guard: 'Enabled per node, never by default.' },
-  { name: 'wake', description: 'Wake a sleeping machine from a node that stays on.', risk: 'mutating', status: 'planned', guard: 'Only the machines you list.' },
-  { name: 'secrets', description: 'Set and remove encrypted secrets on one operator host.', risk: 'sensitive', status: 'planned', guard: 'Write-only: no command returns a value. Needs a named owner.' },
+  { name: 'disk', description: 'Filesystems, pools and physical disks.', commands: 'disk usage', risk: 'read-only', status: 'released', enable: 'On by default', changed: '2026-12-14' },
+  { name: 'specs', description: 'Hardware inventory of a node.', commands: 'specs collect', risk: 'read-only', status: 'unreleased', enable: 'On by default', guard: 'Serial numbers and MAC addresses are redacted unless you ask with --reveal.', changed: '2026-12-14' },
+  { name: 'gpu', description: 'GPU model, driver and live use.', commands: 'gpu devices', risk: 'read-only', status: 'unreleased', enable: 'On by default', guard: 'Never wakes a suspended card.', changed: '2026-12-14' },
+  { name: 'health', description: 'Load, memory, filesystems, failed units, clock and pending reboot.', commands: 'health check', risk: 'read-only', status: 'unreleased', enable: 'On by default', changed: '2026-12-14' },
+  { name: 'logs', description: 'Read and follow the journal of units you allow.', commands: 'logs read · follow', risk: 'read-only', status: 'unreleased', enable: 'On by default, reads nothing until units are listed', guard: 'Journals can hold secrets. Redaction is pattern matching, so allow units deliberately.', changed: '2026-12-14' },
+  { name: 'power', description: 'Suspend, reboot or power off a node.', commands: 'power plan · apply', risk: 'mutating', status: 'unreleased', enable: 'hx plugin enable power', guard: 'Preview first, then a one-time token. Suspend only unless you allow more.', changed: '2026-12-14' },
+  { name: 'wake', description: 'Wake-on-LAN from a node that stays on.', commands: 'wake targets · send', risk: 'mutating', status: 'unreleased', enable: 'hx plugin enable wake', guard: 'Only the machines you list. Callers never supply a MAC address.', changed: '2026-12-14' },
+  { name: 'gap', description: 'Note missing hx features in a local file on the host.', commands: 'gap add · list · show · close', risk: 'mutating', status: 'unreleased', enable: 'hx plugin enable gap', changed: '2026-12-14' },
+  { name: 'svc', description: 'List, inspect, start, stop and restart systemd services.', commands: 'svc list · status · start · stop · restart', risk: 'mutating', status: 'unreleased', enable: 'hx plugin enable svc', guard: 'Changes only the units you list; the list starts empty. Any unit can be inspected.', changed: '2026-12-14' },
+  { name: 'secrets', description: 'Set and remove encrypted secrets on one operator host.', commands: 'secrets list · check · set · rm', risk: 'sensitive', status: 'unreleased', enable: 'By hand only, with all its settings', guard: 'Write-only: no command returns a value. Node owner only; every call audited.', changed: '2026-12-14' },
 ];
 
 export const statusText: Record<Status, string> = {
-  built: 'built · not yet downloadable',
-  planned: 'planned',
+  released: 'released · v0.1.0',
+  unreleased: '0.2.0 · not released',
 };

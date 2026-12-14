@@ -3,7 +3,7 @@ title: SDK reference
 description: The types and helpers exported by @hx-exec/sdk.
 ---
 
-`@hx-exec/sdk` is a dependency-free TypeScript package, MIT licensed. It is not on a package registry yet (publishing to npm is planned), and the API may change. A host supplies it to the modules it loads. It was named `@hx/sdk`, which is the only name hx v0.1.0 supplies; later builds accept both. The [source](https://github.com/HamadTheIronside/hx/blob/main/packages/sdk/src/index.ts) is the authority.
+`@hx-exec/sdk` is a dependency-free TypeScript package, MIT licensed. It is **not on npm yet**: a [publish workflow](https://github.com/HamadTheIronside/hx/blob/main/.github/workflows/publish-sdk.yml) using npm trusted publishing is in place and has not published anything. The API may change. A host supplies it to the modules it loads. It was named `@hx/sdk`, which is the only name hx v0.1.0 supplies; later builds accept both. The [source](https://github.com/HamadTheIronside/hx/blob/main/packages/sdk/src/index.ts) is the authority.
 
 ## Helpers
 
@@ -11,6 +11,9 @@ description: The types and helpers exported by @hx-exec/sdk.
 | --- | --- |
 | `defineModule(module, procedures)` | Gives every procedure in the array the same module name and returns the array. |
 | `defineProcedure(procedure)` | Returns one procedure that has its own `module` field. |
+| `ProcedureError(status, message, { hint })` | **0.2.0.** An error the caller sees, with a status from 400 to 599. |
+| `fail(status, message, hint?)` | **0.2.0.** Throws a `ProcedureError`. |
+| `isProcedureError(e)` | **0.2.0.** True for a `ProcedureError`. |
 
 A module file exports the result as `procedures`.
 
@@ -40,6 +43,7 @@ A module file exports the result as `procedures`.
 | `scope` | `string` | Such as `read` or `actions`. Informational. |
 | `confirm` | `boolean` | The client sends `confirm: true` in the body. It asks before any call that isn't read-only, with or without this. |
 | `confirmToken` | `string` | Names the body field that carries a token from an earlier preview. |
+| `access` | `"secret"` | **0.2.0.** The host re-checks the node owner on every call; see [secrets](/hx/docs/plugin-reference/#secrets). |
 
 ## `ProcedureContext`
 
@@ -49,6 +53,8 @@ A module file exports the result as `procedures`.
 | `request` | The request. |
 | `node` | This host's node name. |
 | `peer` | The caller's address. |
+| `caller` | **0.2.0.** The verified owner login, only for `access: "secret"`. |
+| `audit(row)` | **0.2.0.** The host's audit log, when it has one. Never put a secret in a row. |
 | `otherWrites()` | Number of other writes in progress. |
 | `runOperator` | Only for operator-only procedures. Uses `OperatorContext`. |
 

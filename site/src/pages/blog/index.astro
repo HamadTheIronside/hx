@@ -18,7 +18,7 @@ const posts = await getPosts();
         <li>
           <p class="meta">
             <time datetime={isoDate(post.data.date)}>{isoDate(post.data.date)}</time>
-            {post.data.draft && <span class="chip planned">draft</span>}
+            {post.data.draft && <span class="chip draft">draft</span>}
           </p>
           <h2><a href={`${base}blog/${post.id}/`}>{post.data.title}</a></h2>
           <p>{post.data.description}</p>

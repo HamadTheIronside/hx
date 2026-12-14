@@ -4,7 +4,7 @@ description: Commands and options of the hx client.
 ---
 
 :::note[Pre-1.0]
-Commands and output may still change between releases. [Install hx](https://hamadtheironside.github.io/hx/install/) first.
+Commands and output may still change between releases. [Install hx](https://hamadtheironside.github.io/hx/install/) first. Rows marked **0.2.0** are not released and need a [build from source](/hx/install/#from-source).
 :::
 
 ## Module commands
@@ -20,7 +20,9 @@ Module commands come from the hosts, not from the client.
 | `hx @all <module> <action>` | Calls it on every node that serves it, in parallel. |
 | `hx <module> <action> --help` | Describes it without calling it. |
 
-Command flags come from the host, such as `--all` for `disk usage`. A command that changes state asks first on a terminal, and needs `--yes` without one. Streaming commands print one event per line until the host closes the stream or you press Ctrl-C.
+Command flags come from the host, such as `--all` for `disk usage`. A command that changes state asks first on a terminal, and needs `--yes` without one. Streaming commands print one event per line until the host closes the stream or you press Ctrl-C. A secret value is read from a hidden prompt or stdin, never a flag, and secret commands never run on `@all`.
+
+The official commands are listed in the [plugin reference](/hx/docs/plugin-reference/).
 
 ## Built-in commands
 
@@ -32,15 +34,17 @@ Command flags come from the host, such as `--all` for `disk usage`. A command th
 | `hx [@<node>\|@all] nodes` | Tailnet nodes with host status, version and modules. |
 | `hx [@<node>\|@all] plugin list` | Plugins in this client, or installed and enabled on nodes, with versions. |
 | `hx init [--name <n>] [--dry-run]` | Installs Tailscale, names this device and signs in. |
+| `hx init --plugins <a,b\|read-only\|none> [--yes]` | **0.2.0.** Also writes this Linux device's host config. |
+| `hx plugin enable\|disable <name> [--config <file>] [--yes]` | **0.2.0.** Edits this device's host config. Restarts nothing. |
 | `hx ssh <node> [-- <command...>]` | Interactive Tailscale SSH session, or one command. |
 | `hx @<node>\|@all run -- <command...>` | Runs a command over Tailscale SSH. |
 | `hx cp <src> <dst>` | Copies a file or directory. Remote paths are `@node:/path`. |
 | `hx sync <src> <dst>` | Syncs a directory. Takes `--dry-run`, `--delete --yes` and `--watch`. |
 | `hx completion bash\|zsh\|fish` | Prints a shell completion script. |
 | `hx host [--config <file>] [--check-config]` | Serves this machine. Linux only. See [Host setup](/hx/docs/host-setup/). |
+| `hx host install\|uninstall\|status` | **0.2.0.** Runs the host at boot with systemd. |
+| `hx update [--dry-run] [--rollback] [--status] [--auto]` | **0.2.0.** [Signed updates](/hx/docs/updates/), not in service yet. |
 | `hx mcp [--allow-run]` | Serves tools to agents over MCP stdio. |
-
-`hx plugin enable` and `disable` are [planned](/hx/plugins/) and don't exist yet.
 
 ## Output and options
 
@@ -63,8 +67,19 @@ Failures print `hx: <reason>` to standard error and exit with a nonzero status.
 {"login": "me", "logins": {"nas": "admin"}}
 ```
 
-Set `HX_PORT` if your hosts use a port other than 7710.
+Set `HX_PORT` if your hosts use a port other than 7710. See [Configuration](/hx/docs/configuration/#client-config) for every key.
 
 ## MCP
 
 `hx mcp` offers `nodes`, `disk` and one tool for each module command your hosts advertise, except streaming ones. A command that changes state needs `confirm: true`. The `run` tool, a remote shell, exists only with `--allow-run`.
+
+0.2.0 adds:
+
+| Flag | Does |
+| --- | --- |
+| `--read-only` | Serves only read-only tools and refuses a write called by name. |
+| `--plugin a,b` | Serves only these modules' tools, plus `nodes`. |
+| `--exclude-plugin a` | Never serves these modules' tools. |
+| `--allow-secrets-writes` | Adds `secrets` `set` and `rm`. |
+
+`--read-only` can't be combined with `--allow-run` or `--allow-secrets-writes`. Ready client entries are in the [examples gallery](https://github.com/HamadTheIronside/hx/tree/main/packages/cli/examples/mcp).

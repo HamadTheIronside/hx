@@ -37,6 +37,9 @@ export default defineConfig({
         { label: 'Concepts', slug: 'docs/concepts' },
         { label: 'Writing a module', slug: 'docs/writing-a-module' },
         { label: 'Host setup', slug: 'docs/host-setup' },
+        { label: 'Configuration', slug: 'docs/configuration' },
+        { label: 'Plugin reference', slug: 'docs/plugin-reference' },
+        { label: 'Updates', slug: 'docs/updates' },
         { label: 'CLI reference', slug: 'docs/cli-reference' },
         { label: 'SDK reference', slug: 'docs/sdk-reference' },
         {

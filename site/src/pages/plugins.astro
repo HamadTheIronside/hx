@@ -1,14 +1,14 @@
 ---
 import Page from '../layouts/Page.astro';
-import { base } from '../data/nav';
-import { plugins, statusText } from '../data/plugins';
+import { base, repo } from '../data/nav';
+import { changelog, plugins, statusText } from '../data/plugins';
 ---
 
 <Page title="hx plugins" description="The official plugin catalog for hx: what each plugin does, how risky it is and whether it exists yet.">
   <section class="wrap intro">
     <h1>Plugins</h1>
     <p class="lede">Official plugins are first-party modules compiled into hx. A host serves the ones <strong>its config names</strong>. Without a config, it serves the read-only ones.</p>
-    <p class="notice">The catalog is built into every hx binary with one plugin, <code>disk</code>. The others are a plan, and their names and behaviour may change.</p>
+    <p class="notice">All ten are on <code>main</code>. Only <code>disk</code> is in a release (v0.1.0). The other nine belong to <strong>0.2.0, which is not released</strong>: to try them, <a href={`${base}install/#from-source`}>build from source</a>.</p>
   </section>
 
   <section class="wrap tight" aria-label="Plugin catalog">
@@ -23,19 +23,12 @@ import { plugins, statusText } from '../data/plugins';
           <p>{p.description}</p>
           {p.guard && <p class="guard">{p.guard}</p>}
           <dl>
-            {p.status === 'built' ? (
-              <>
-                <dt>Host config</dt>
-                <dd><code>{`{"plugins": ["${p.name}"]}`}</code></dd>
-                <dt>Version</dt>
-                <dd>Follows the hx build. Latest change {p.changed}.</dd>
-              </>
-            ) : (
-              <>
-                <dt>Host config</dt>
-                <dd>Not in the catalog yet</dd>
-              </>
-            )}
+            <dt>Commands</dt>
+            <dd><code>{p.commands}</code></dd>
+            <dt>Enable</dt>
+            <dd>{p.enable.startsWith('hx ') ? <code>{p.enable}</code> : p.enable}</dd>
+            <dt>Version</dt>
+            <dd>Follows the hx build. <a href={changelog(p.name)}>Changelog</a>, latest {p.changed}.</dd>
           </dl>
         </li>
       ))}
@@ -57,19 +50,22 @@ import { plugins, statusText } from '../data/plugins';
     <p>Name plugins in the host config, next to your own <a href={`${base}docs/writing-a-module/`}>modules</a>:</p>
     <pre><code>{'{"plugins": ["disk"], "modules": ["./rootfs.ts"]}'}</code></pre>
     <ul>
-      <li><code>hx host</code> with no config serves the read-only preset: every plugin that only reads, today <code>disk</code>.</li>
-      <li>With a config, only the plugins it names run. A config that lists just <code>modules</code> turns <code>disk</code> off.</li>
+      <li><code>hx host</code> with no config serves the read-only preset: <code>disk</code> in v0.1.0; <code>disk</code>, <code>specs</code>, <code>gpu</code>, <code>health</code> and <code>logs</code> in 0.2.0.</li>
+      <li>With a config, only the plugins it names run. A config that lists just <code>modules</code> turns every plugin off.</li>
       <li>Plugins that change a machine or handle secrets are never on unless named.</li>
       <li><code>plugins</code> holds names only, so editing that list can’t load new code. An unknown name fails the config check and lists the catalog.</li>
       <li>Calling a plugin that a host hasn’t enabled returns <code>404</code>, and the client says how to enable it.</li>
+      <li>In 0.2.0, <code>hx plugin enable</code> and <code>disable</code> edit this device’s host config. Nothing restarts by itself.</li>
     </ul>
+    <p>Settings and flags for each plugin are in the <a href={`${base}docs/plugin-reference/`}>plugin reference</a>. Ready host configs are in the <a href={`${repo}/tree/main/packages/cli/examples`}>examples gallery</a>.</p>
 
     <h2>Versions</h2>
-    <p>Each plugin keeps its own changelog. Today its version is the hx build version, such as <code>2026.12.14-abc1234</code>. A host advertises its whole catalog, so you can compare nodes:</p>
+    <p>Each plugin keeps its own changelog. Today its version is the hx build version: <code>0.1.0</code> for the release, <code>2026.12.14-abc1234</code> for a build from source. A host advertises its whole catalog, so you can compare nodes:</p>
     <pre><code>{`$ hx @all plugin list
-@nas  disk       2026.12.14-abc1234     enabled  read
-@vps  disk       2026.12.14-abc1234     disabled read`}</code></pre>
-    <p><code>hx plugin list</code> shows the plugins in the client you are running. <code>hx plugin enable</code> and <code>disable</code> are <span class="chip planned">planned</span>: today you edit the config and restart the host.</p>
+NODE  PLUGIN  VERSION             STATE     RISK
+@nas  disk    2026.12.14-abc1234  enabled   read-only
+@nas  svc     2026.12.14-abc1234  disabled  mutating
+…`}</code></pre>
 
     <h2>Not a sandbox</h2>
     <p>Like any module, a plugin runs inside the host with the host’s privileges. Enabling one adds its commands for everyone who can reach that node. Read the <a href={`${base}security/`}>trust model</a> first.</p>
