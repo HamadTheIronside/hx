@@ -31,7 +31,7 @@ With `--config <file>`, that file is read. With no file at all, the host serves 
 | --- | --- |
 | `schemaVersion` | The schema the file is written in. Current: `3`. |
 | `plugins` | [Official plugin](/hx/docs/plugin-reference/) names. |
-| `modules` | [Your own plugin](/hx/docs/writing-a-plugin/) files, absolute or relative to the config. |
+| `modules` | [Your own module](/hx/docs/writing-a-module/) files, absolute or relative to the config. |
 | `settings` | Per-plugin settings, only for plugins listed in `plugins`. |
 | `allowedLogins` | Callers admitted besides the node's owner. |
 | `operator` | The account [operator-only procedures](#operator) run as. |
@@ -66,8 +66,8 @@ By default a host accepts only devices signed in as its own user. `allowedLogins
 
 ## operator
 
-A procedure in your own plugin with `operatorOnly: true` runs its commands as a named local account, for example to read files in
-that account's home. The host refuses such a plugin unless the config names the account:
+A module procedure with `operatorOnly: true` runs its commands as a named local account, for example to read files in
+that account's home. The host refuses such a module unless the config names the account:
 
 ```json
 { "schemaVersion": 3, "modules": ["./briefing.ts"], "operator": { "user": "alice", "home": "/home/alice" } }

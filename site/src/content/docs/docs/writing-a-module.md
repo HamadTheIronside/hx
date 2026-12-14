@@ -1,5 +1,5 @@
 ---
-title: Writing a plugin
+title: Writing a module
 description: Build a command and load it on a host.
 ---
 
@@ -9,9 +9,7 @@ The API may change. For types and tests, `npm i -D @hx-exec/sdk`; a host supplie
 Hosts also accept the package's old name, `@hx/sdk`.
 :::
 
-## A complete plugin
-
-Your own plugin is one TypeScript file. The host config lists it under `modules`, and the SDK builds it with `defineModule`: both keep the older word for a plugin.
+## A complete module
 
 ```ts
 // rootfs.ts
@@ -34,7 +32,7 @@ export const procedures = defineModule("rootfs", [{
 }]);
 ```
 
-`defineModule` gives every procedure in the array the same plugin name. Use `defineProcedure` for a single procedure with its own `module` field.
+`defineModule` gives every procedure in the array the same module name. Use `defineProcedure` for a single procedure with its own `module` field.
 
 ## Fields
 
@@ -52,13 +50,13 @@ The handler receives `url`, `request`, `node`, `peer` and `otherWrites()`. The h
 
 ## Load it
 
-Put `host.json` next to the plugin file.
+Put `host.json` next to the module.
 
 ```json
 {"plugins": ["disk"], "modules": ["./rootfs.ts"]}
 ```
 
-Leave out `plugins` and the host serves only your own plugins.
+Leave out `plugins` and the host serves only your modules.
 
 ```console
 $ hx host --config ./host.json --check-config
@@ -74,9 +72,9 @@ Size   466 GiB
 Avail  242 GiB
 ```
 
-Restart the host after editing a plugin.
+Restart the host after editing a module.
 
-The [examples gallery](https://github.com/HamadTheIronside/hx/tree/main/packages/cli/examples/modules) has a read plugin and a write plugin that are checked by tests.
+The [examples gallery](https://github.com/HamadTheIronside/hx/tree/main/packages/cli/examples/modules) has a read module and a write module that are checked by tests.
 
 ## Errors
 
@@ -92,12 +90,12 @@ if (!bed) fail(400, "Missing bed", "pass --bed <name>");
 
 - Paths in `modules` are local files, absolute or relative to the config.
 - Each file exports a nonempty array named `procedures`, or [`routes`](/hx/docs/sdk-reference/#route), or both. It may also export [`start`](/hx/docs/sdk-reference/#start).
-- Plugin names use lowercase letters and digits. Actions may also use capitals. Both start with a lowercase letter.
+- Module names use lowercase letters and digits. Actions may also use capitals. Both start with a lowercase letter.
 - Each `module.action` and each method and path must be unique, including against enabled plugins.
 - Paths under `/.well-known/hx` are reserved.
-- Don't name a plugin after a [built-in command](/hx/docs/cli-reference/#built-in-commands), or the client can't reach it.
+- Don't name a module after a [built-in command](/hx/docs/cli-reference/#built-in-commands), or the client can't reach it.
 - The host supplies `@hx-exec/sdk`. Bundle any other dependency locally.
-- `--check-config` and `hx host` both execute your plugin files' top-level code with the host's privileges. Load only code you trust.
+- `--check-config` and `hx host` both execute module initializers with the host's privileges. Load only code you trust.
 
 ## Commands that change state
 
@@ -132,4 +130,4 @@ The client checks flags against your schema, but the host does not, so check aga
 
 ## Keep it testable
 
-The official `disk` plugin is a factory, `diskModule(deps)`. The host passes in filesystem readers and a deadline, and tests pass in fakes. Do the same when your handler touches the system.
+The built-in `disk` module is a factory, `diskModule(deps)`. The host passes in filesystem readers and a deadline, and tests pass in fakes. Do the same when your handler touches the system.

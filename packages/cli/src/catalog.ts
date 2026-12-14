@@ -37,21 +37,21 @@ export function selectTargets(cat: Catalog, nodes: NodeInfo[], module: string, a
     if (node.status === "offline") throw new HxError(`@${node.peer.name} is offline`);
     if (node.status !== "ok") throw new HxError(`@${node.peer.name} has no reachable hx host (${node.error ?? node.status})`);
     const h = hosts?.find((x) => x.node === node);
-    if (!h) throw new HxError(`@${node.peer.name} does not host plugin "${module}"`, 2);
+    if (!h) throw new HxError(`@${node.peer.name} does not host module "${module}"`, 2);
     return [{ node, op: findOp(h, module, action, node.peer.name) }];
   }
 
-  if (!hosts?.length) throw new HxError(`unknown plugin "${module}". Available plugins: ${known}`, 2);
+  if (!hosts?.length) throw new HxError(`unknown module "${module}". Available modules: ${known}`, 2);
   const withAction = hosts.filter((h) => h.ops.some((o) => o.action === action));
   if (!withAction.length) {
     const actions = [...new Set(hosts.flatMap((h) => h.ops.map((o) => o.action)))].sort().join(", ");
-    throw new HxError(`plugin "${module}" has no action "${action}". Actions: ${actions}`, 2);
+    throw new HxError(`module "${module}" has no action "${action}". Actions: ${actions}`, 2);
   }
   if (selector === "all") return withAction.map((h) => ({ node: h.node, op: findOp(h, module, action, h.node.peer.name) }));
   if (withAction.length > 1) {
     const self = withAction.find((h) => h.node.peer.self);
     if (!self) {
-      throw new HxError(`plugin "${module}" is hosted on several nodes (${withAction.map((h) => h.node.peer.name).join(", ")}); pick one with @<node> or use @all`, 2);
+      throw new HxError(`module "${module}" is hosted on several nodes (${withAction.map((h) => h.node.peer.name).join(", ")}); pick one with @<node> or use @all`, 2);
     }
     return [{ node: self.node, op: findOp(self, module, action, self.node.peer.name) }];
   }
@@ -62,7 +62,7 @@ export function selectTargets(cat: Catalog, nodes: NodeInfo[], module: string, a
 function findOp(h: Hosted, module: string, action: string, node: string): Operation {
   const op = h.ops.find((o) => o.action === action);
   if (!op) {
-    throw new HxError(`plugin "${module}" on @${node} has no action "${action}". Actions: ${h.ops.map((o) => o.action).join(", ")}`, 2);
+    throw new HxError(`module "${module}" on @${node} has no action "${action}". Actions: ${h.ops.map((o) => o.action).join(", ")}`, 2);
   }
   return op;
 }

@@ -1,6 +1,6 @@
 // Skills teach discovery, not facts. This check fails when a skill
 //   - names an hx command, subcommand or flag that this build's `hx help` does not know,
-//   - hardcodes what hx should be asked for instead: a plugin command, or a version number.
+//   - hardcodes what hx should be asked for instead: a plugin or module command, or a version number.
 // Usage: bun skills/check-skills.ts <path-to-hx-binary>
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -39,7 +39,7 @@ for (const name of readdirSync(import.meta.dir, { withFileTypes: true }).filter(
     const all = command.split(/\s+/).slice(1);
     const words = (all.includes("--") ? all.slice(0, all.indexOf("--")) : all).filter((w) => !w.startsWith("@"));
     const word = words[0];
-    if (word === undefined || word.startsWith("<")) continue; // `hx @<node>`, or a placeholder such as <plugin>
+    if (word === undefined || word.startsWith("<")) continue; // `hx @<node>`, or a placeholder such as <module>
     const fail = (why: string) => failures.push(`${file}: \`${command}\`: ${why}`);
     if (plugins.has(word)) { fail(`"${word}" is a plugin; teach hx plugin list / hx plugin show instead`); continue; }
     if (!builtins.has(word)) { fail(`"${word}" is not a built-in command of hx help`); continue; }

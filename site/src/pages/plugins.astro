@@ -8,7 +8,7 @@ import { ref } from '../data/release';
 <Page title="hx plugins" description="The official plugin catalog for hx: what each plugin does, how risky it is and how to turn it on.">
   <section class="wrap intro">
     <h1>Plugins</h1>
-    <p class="lede">Official plugins are first-party and compiled into hx. A host serves the ones <strong>its config names</strong>. Without a config, it serves the read-only ones.</p>
+    <p class="lede">Official plugins are first-party modules compiled into hx. A host serves the ones <strong>its config names</strong>. Without a config, it serves the read-only ones.</p>
   </section>
 
   <section class="wrap tight" aria-label="Plugin catalog">
@@ -45,11 +45,11 @@ import { ref } from '../data/release';
     </dl>
 
     <h2>Choosing what a host serves</h2>
-    <p>Name plugins in the host config, next to <a href={`${base}docs/writing-a-plugin/`}>your own</a>, which go under <code>modules</code>:</p>
+    <p>Name plugins in the host config, next to your own <a href={`${base}docs/writing-a-module/`}>modules</a>:</p>
     <pre><code>{'{"plugins": ["disk"], "modules": ["./rootfs.ts"]}'}</code></pre>
     <ul>
       <li><code>hx host</code> with no config serves the read-only plugins: {plugins.filter((p) => p.defaultOn).map((p, i, all) => <><code>{p.name}</code>{i < all.length - 2 ? ', ' : i === all.length - 2 ? ' and ' : ''}</>)}.</li>
-      <li>With a config, only the plugins it names run. A config that lists only <code>modules</code> turns every official plugin off.</li>
+      <li>With a config, only the plugins it names run. A config that lists only <code>modules</code> turns every plugin off.</li>
       <li>Plugins that change a machine or handle secrets are never on unless named.</li>
       <li><code>plugins</code> holds names only, so editing that list can’t load new code. An unknown name fails the config check and lists the catalog.</li>
       <li>Calling a plugin that a host hasn’t enabled returns <code>404</code>, and the client says how to enable it.</li>
@@ -61,6 +61,6 @@ import { ref } from '../data/release';
     <p>A plugin’s version is the hx version it ships in, and each keeps its own changelog. A host advertises its whole catalog, so you can compare nodes with <code>hx @all plugin list</code>.</p>
 
     <h2>Not a sandbox</h2>
-    <p>Like your own, an official plugin runs inside the host with the host’s privileges. Enabling one adds its commands for everyone who can reach that node. Read the <a href={`${base}security/`}>trust model</a> first.</p>
+    <p>Like any module, a plugin runs inside the host with the host’s privileges. Enabling one adds its commands for everyone who can reach that node. Read the <a href={`${base}security/`}>trust model</a> first.</p>
   </section>
 </Page>

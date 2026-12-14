@@ -1,24 +1,24 @@
 ---
 title: Concepts
-description: Nodes, hosts, plugins, discovery and trust.
+description: Nodes, hosts, plugins, modules, discovery and trust.
 ---
 
-## Nodes, hosts and plugins
+## Nodes, hosts and modules
 
-A node is a machine on your tailnet. A node running an hx host serves plugins, and each plugin groups typed commands. `hx @nas disk usage` asks the host on `nas` to run the `usage` command of its `disk` plugin.
+A node is a machine on your tailnet. A node running an hx host serves modules, and each module groups typed commands. `hx @nas disk usage` asks the host on `nas` to run the `usage` command of its `disk` module.
 
-## Core and plugins
+## Core, plugins and your modules
 
 The host core does discovery, dispatch, the identity check and running the server. Anything that touches the machine is loaded on top of it:
 
-- An **official plugin** is compiled into hx. The host config names the ones to serve in `plugins`; see the [plugin reference](/hx/docs/plugin-reference/).
-- **Your own plugin** is a TypeScript file loaded from a local path, which the config lists in `modules`. That key, and the SDK's `defineModule`, keep the older word.
+- A **plugin** is an official module compiled into hx. The host config names the ones to serve; see the [plugin reference](/hx/docs/plugin-reference/).
+- A **module** is your own TypeScript file, loaded from a local path.
 
 A host with no config serves the read-only plugins. See the [plugin catalog](/hx/plugins/).
 
 ## Discovery
 
-A host describes itself at `/.well-known/hx` and publishes its commands as an OpenAPI document. It serves both on port 7710 by default. The description lists each served plugin and where it came from, and each official plugin with its version and whether it is enabled. The client fetches and caches this, so it needs no built-in knowledge of your plugins.
+A host describes itself at `/.well-known/hx` and publishes its commands as an OpenAPI document. It serves both on port 7710 by default. The description lists each module and where it came from, and each plugin with its version and whether it is enabled. The client fetches and caches this, so it needs no built-in knowledge of your modules.
 
 ## Identity and trust
 
@@ -28,9 +28,9 @@ Anyone who can run programs on one of your signed-in devices can call your hosts
 
 Headscale works the same way. See [Network and identity](/hx/docs/network/) for everything hx uses from Tailscale, and for what leaving it would take.
 
-## Plugins are code
+## Modules are code
 
-Plugins, official and your own, run inside the host with the host's privileges. The host loads only the local files and the plugin names in its config.
+Modules and plugins run inside the host with the host's privileges. The host loads only the local files and the plugin names in its config.
 
 ## Changing state
 

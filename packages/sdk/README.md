@@ -1,10 +1,10 @@
 # @hx-exec/sdk
 
-Dependency-free TypeScript package for writing your own hx plugins. Licensed under [MIT](LICENSE). It is pre-1.0 and the API may change.
+Dependency-free TypeScript package for writing hx host modules. Licensed under [MIT](LICENSE). It is pre-1.0 and the API may change.
 
 ## Getting it
 
-A host supplies the SDK to the plugins it loads, so a plugin needs no install to run. For types and tests in your own project:
+A host supplies the SDK to the modules it loads, so a module needs no install to run. For types and tests in your own project:
 
 ```sh
 npm install --save-dev @hx-exec/sdk
@@ -16,7 +16,7 @@ The package has no version of its own: each hx release publishes it to npm at th
 
 The [publish workflow](../../.github/workflows/publish-sdk.yml) publishes this package with npm [trusted publishing](https://docs.npmjs.com/trusted-publishers) (GitHub OIDC): no npm token is stored, only the publish job can request the identity, and it installs no dependencies. It runs on a `v*` tag or by hand, adds provenance and skips a version already on npm.
 
-## A plugin
+## A module
 
 ```ts
 import { defineModule } from "@hx-exec/sdk";
@@ -29,7 +29,7 @@ export const procedures = defineModule("weather", [{
 }]);
 ```
 
-Export them as `procedures` from a file and list it under `modules` in a host config (the config key, and `defineModule`, keep the older word for a plugin). For one procedure with an explicit `module` field, use `defineProcedure`. The host validates operation IDs and routes when registering procedures. Handlers must validate their inputs.
+Export them as `procedures` from a file and list it under `modules` in a host config. For one procedure with an explicit `module` field, use `defineProcedure`. The host validates operation IDs and routes when registering procedures. Handlers must validate their inputs.
 
 `Procedure` describes a route and its handler. `ProcedureContext` supplies the request, URL, node, peer and count of other active writes via `otherWrites()`. `HxExtension` describes operation metadata and `Schema` holds plain JSON Schema.
 
@@ -59,4 +59,4 @@ A procedure that handles secrets sets `hx.access: "secret"`. The host then re-ch
 - Export `routes` (`Route[]`) for a proxy or agent on a path prefix. Routes are not listed as commands and need the `write` ceiling.
 - Export `start(signal)` for background work. The host aborts `signal` on shutdown and waits for it.
 
-See [Writing a plugin](https://hamadtheironside.github.io/hx/docs/writing-a-plugin/) for the fields, the loading rules and how to keep a plugin testable.
+See [Writing a module](https://hamadtheironside.github.io/hx/docs/writing-a-module/) for the fields, the loading rules and how to keep a module testable.

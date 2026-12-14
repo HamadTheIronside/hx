@@ -338,7 +338,7 @@ describe("hx host install / uninstall / status", () => {
 
   test("if the hx user cannot read the files, nothing is installed and the new user is removed", async () => {
     const m = machine({ socket: 0o666, probe: 1 });
-    await expect(run(m, ["install", "--config", "/home/me/host.json"]).done).rejects.toThrow("hx cannot run this hx or read its config and plugin files");
+    await expect(run(m, ["install", "--config", "/home/me/host.json"]).done).rejects.toThrow("hx cannot run this hx or read its config and modules");
     expect(m.files.has(UNIT_PATH)).toBe(false);
     expect(m.users.has("hx")).toBe(false);
   });

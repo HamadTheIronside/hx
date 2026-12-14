@@ -27,7 +27,7 @@ const V3_KEYS = [...V2_KEYS, "operator"];
 
 export const CONFIG_SHAPE = `{"schemaVersion": ${HOST_CONFIG_SCHEMA}, "plugins": ["disk"], "modules": ["./module.ts"], "settings": {"<plugin>": {...}}, ` +
   `"allowedLogins": {"friend@example.com": "read", "tag:monitor": "read"}, "operator": {"user": "alice", "home": "/home/alice"}} ` +
-  `(all optional; modules lists your own plugins as local file paths only; settings only for listed plugins; allowedLogins ceilings are "read" or "write")`;
+  `(all optional; modules are local file paths only; settings only for listed plugins; allowedLogins ceilings are "read" or "write")`;
 
 export class ConfigError extends Error {}
 

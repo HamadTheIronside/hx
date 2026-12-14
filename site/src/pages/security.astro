@@ -59,7 +59,7 @@ import { ref } from '../data/release';
     <ul>
       <li><code>hx ssh</code>, <code>run</code>, <code>cp</code> and <code>sync</code> don’t go through the hx host. They use Tailscale SSH, so your tailnet’s SSH policy decides what they can do.</li>
       <li>They log in as the user in your client config, else as you, and never as root unless you ask.</li>
-      <li><code>hx mcp</code> gives an agent your access to plugin commands. A write needs <code>confirm: true</code>, which the agent can set itself. The remote shell tool exists only with <code>--allow-run</code>.</li>
+      <li><code>hx mcp</code> gives an agent your access to module commands. A write needs <code>confirm: true</code>, which the agent can set itself. The remote shell tool exists only with <code>--allow-run</code>.</li>
     </ul>
 
     <h2>Guarded plugins</h2>
@@ -77,8 +77,8 @@ import { ref } from '../data/release';
     <h2>What hx does not protect against</h2>
     <ul>
       <li><strong>Your own devices.</strong> Identity belongs to the device, not to the program or person using it. Anything running on a signed-in device can reach your hosts. Treat that access as privileged.</li>
-      <li><strong>Plugins, official and your own.</strong> They run inside the host with the host’s privileges. There is no sandbox. Load only code you trust.</li>
-      <li><strong>Confirmation prompts.</strong> Asking before a write records intent. It is not access control, and the host does not enforce it for your plugins.</li>
+      <li><strong>Modules and plugins.</strong> They run inside the host with the host’s privileges. There is no sandbox. Load only code you trust.</li>
+      <li><strong>Confirmation prompts.</strong> Asking before a write records intent. It is not access control, and the host does not enforce it for your modules.</li>
       <li><strong>Unchecked input.</strong> The host does not validate requests against your schemas. A handler must validate its own.</li>
     </ul>
 
@@ -89,7 +89,7 @@ import { ref } from '../data/release';
       <li>Never return credentials.</li>
       <li>Allowlist the things a command may touch, such as unit names or paths.</li>
     </ul>
-    <p>See <a href={`${base}docs/writing-a-plugin/`}>writing a plugin</a>.</p>
+    <p>See <a href={`${base}docs/writing-a-module/`}>writing a module</a>.</p>
 
     <h2>Reporting a vulnerability</h2>
     <p>Report it privately as <a href={`${repo}/blob/${ref}/SECURITY.md`}>SECURITY.md</a> describes. Leave credentials and private fleet details out.</p>

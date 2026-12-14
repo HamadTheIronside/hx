@@ -19,13 +19,13 @@ On `nas`, which runs Linux:
 hx host
 ```
 
-With no config, the host serves the [read-only plugins](/hx/plugins/). It listens on the node's Tailscale address only. See [Host setup](/hx/docs/host-setup/) for your own plugins and running it as a service.
+With no config, the host serves the [read-only plugins](/hx/plugins/). It listens on the node's Tailscale address only. See [Host setup](/hx/docs/host-setup/) for your own modules and running it as a service.
 
 ## 2. Find your hosts
 
 ```console
 $ hx nodes
-NODE       ADDRESS     STATUS      VERSION             PLUGINS
+NODE       ADDRESS     STATUS      VERSION             MODULES
 pc (this)  100.64.0.1  no hx host  -                   -
 nas        100.64.0.2  ok          X.Y.Z               disk
 ```
@@ -34,11 +34,11 @@ nas        100.64.0.2  ok          X.Y.Z               disk
 
 ```console
 $ hx @nas
-PLUGIN  ACTION  NODES  SUMMARY
+MODULE  ACTION  NODES  SUMMARY
 disk    usage   nas    Filesystems, pools and physical disks of this machine
 ```
 
-`hx @nas disk` narrows the list to one plugin, and `hx @nas disk usage --help` describes a command without calling it.
+`hx @nas disk` narrows the list to one module, and `hx @nas disk usage --help` describes a command without calling it.
 
 ## 4. Call a command
 
@@ -50,7 +50,7 @@ hx @nas disk usage --json
 
 `disk usage` returns mounted filesystems, pools and, where the host can read them, physical disks. Output is readable text. `--json` prints the host's response, for piping into other tools.
 
-You can drop `@nas` when only one node serves the plugin. `@all` runs it on every node that does.
+You can drop `@nas` when only one node serves the module. `@all` runs it on every node that does.
 
 ## 5. Changing state
 
@@ -66,4 +66,4 @@ A command that changes state asks before it runs. In a script, pass `--yes`, or 
 
 ## Next
 
-Read [Concepts](/hx/docs/concepts/), [write a plugin](/hx/docs/writing-a-plugin/), or see the other [plugins](/hx/docs/plugin-reference/). Start from the [examples gallery](https://github.com/HamadTheIronside/hx/tree/main/packages/cli/examples) and [run the host at boot](/hx/docs/host-setup/#run-at-boot).
+Read [Concepts](/hx/docs/concepts/), [write a module](/hx/docs/writing-a-module/), or see the other [plugins](/hx/docs/plugin-reference/). Start from the [examples gallery](https://github.com/HamadTheIronside/hx/tree/main/packages/cli/examples) and [run the host at boot](/hx/docs/host-setup/#run-at-boot).
