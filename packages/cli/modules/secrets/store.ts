@@ -2,7 +2,7 @@
 // YAML files; every read uses the remote branch's current commit and every write is one commit pushed to that
 // branch and verified on the remote. Plain values exist only in this process, on their way to or from `sops`.
 import { join } from "node:path";
-import type { SecretsCheck, SecretsList, SecretTarget } from "./wire.ts";
+import { EXPIRY_SUFFIX, expiryDate, type SecretExpiry, type SecretsCheck, type SecretsExpiry, type SecretsList, type SecretTarget } from "./wire.ts";
 
 export interface SecretsSettings {
   /** Absolute path of the Git checkout that holds the encrypted files. */
@@ -37,6 +37,8 @@ export class SecretsProblem extends Error {
 export interface SecretsStore {
   list(alias?: string): Promise<SecretsList>;
   check(): Promise<SecretsCheck>;
+  /** Expiry metadata only: read from the encrypted files without decrypting anything. */
+  expiry(withinDays: number): Promise<SecretsExpiry>;
   mutate(action: "set" | "rm", target: SecretTarget, value?: string): Promise<{ commit: string }>;
 }
 
@@ -69,12 +71,23 @@ function leaves(value: unknown, parts: string[] = [], out = new Map<string, unkn
   return out;
 }
 
-/** Key paths of an encrypted document; refuses any plain-text leaf. */
-function encryptedKeys(doc: Record<string, unknown>) {
+/** Key paths of an encrypted document and their expiry dates; refuses any plain-text leaf but well-formed expiry metadata. */
+function inventory(doc: Record<string, unknown>) {
   const all = leaves(doc);
-  for (const value of all.values()) if (typeof value !== "string" || !value.startsWith("ENC[")) throw new SecretsProblem(409, "A secrets file has a plain-text value");
-  return [...all.keys()];
+  const keys: string[] = [];
+  const expires = new Map<string, string>();
+  for (const [key, value] of all) {
+    if (key.endsWith(EXPIRY_SUFFIX)) {
+      if (!expiryDate(value)) throw new SecretsProblem(409, "A secrets file has invalid expiry metadata (expected YYYY-MM-DD)");
+      expires.set(key.slice(0, -EXPIRY_SUFFIX.length), value);
+    } else if (typeof value !== "string" || !value.startsWith("ENC[")) throw new SecretsProblem(409, "A secrets file has a plain-text value");
+    else keys.push(key);
+  }
+  // Metadata of a key that no longer exists is ignored.
+  return { keys, expires: new Map([...expires].filter(([key]) => all.has(key))) };
 }
+const encryptedKeys = (doc: Record<string, unknown>) => inventory(doc).keys;
+const DAY_MS = 86_400_000;
 
 function pick(value: unknown, keys: string[]) {
   for (const key of keys) {
@@ -85,7 +98,7 @@ function pick(value: unknown, keys: string[]) {
   return value;
 }
 
-export function gitSopsStore(settings: SecretsSettings, io: StoreIO): SecretsStore {
+export function gitSopsStore(settings: SecretsSettings, io: StoreIO, now: () => number = Date.now): SecretsStore {
   const ok = async (pending: Promise<Run>) => {
     const res = await pending;
     if (res.code !== 0) throw new SecretsProblem(503, "Secret store command failed; check the repository, remote and SOPS key");
@@ -147,6 +160,25 @@ export function gitSopsStore(settings: SecretsSettings, io: StoreIO): SecretsSto
       return { revision: rev, ok: files.every(f => f.encrypted && f.decryptable), files };
     },
 
+    async expiry(withinDays) {
+      const rev = await revision();
+      const at = now();
+      const keys: SecretExpiry[] = [];
+      let withoutExpiry = 0;
+      for (const file of Object.keys(settings.files).sort()) {
+        const found = inventory(parseSops(await show(rev, fileOf(file))));
+        for (const key of found.keys) {
+          const expires = found.expires.get(key);
+          if (expires === undefined) { withoutExpiry++; continue; }
+          const left = Date.parse(expires) - at;
+          const daysLeft = Math.floor(left / DAY_MS);
+          keys.push({ name: `${file}/${key}`, file, expires, daysLeft, state: left <= 0 ? "expired" : left <= withinDays * DAY_MS ? "soon" : "ok" });
+        }
+      }
+      keys.sort((a, b) => a.expires.localeCompare(b.expires) || a.name.localeCompare(b.name));
+      return { revision: rev, ok: keys.every(k => k.state === "ok"), withinDays, keys, withoutExpiry };
+    },
+
     async mutate(action, target, value) {
       const file = fileOf(target.alias);
       const { keys } = target;
@@ -173,6 +205,12 @@ export function gitSopsStore(settings: SecretsSettings, io: StoreIO): SecretsSto
           } else {
             await ok(io.sops(["unset", file, encodedPath(keys)], { cwd: tree }));
             expected.delete(key);
+            // Its expiry metadata goes with it.
+            const metadata = [...keys.slice(0, -1), `${keys.at(-1)}${EXPIRY_SUFFIX}`];
+            if (pick(source, metadata) !== undefined) {
+              await ok(io.sops(["unset", file, encodedPath(metadata)], { cwd: tree }));
+              expected.delete(metadata.join("/"));
+            }
             // SOPS leaves an empty mapping behind when the last child goes.
             for (let i = keys.length - 1; i > 0; i--) {
               const branch = record(pick(parseSops(await io.read(full)), keys.slice(0, i)));

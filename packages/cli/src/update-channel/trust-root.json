@@ -1,7 +1,27 @@
 {
   "schema": "hx-keyring/v1",
   "version": 1,
-  "repository": "https://example.invalid/unconfigured/hx",
-  "keys": {},
-  "thresholds": { "root": 1, "release": 1, "attestation": 1 }
+  "repository": "https://github.com/HamadTheIronside/hx",
+  "keys": {
+    "6b62dc3093d8d8d08c6bcf943e3f3015f39066f8ad2098a3edead7c51fa65299": {
+      "alg": "ed25519",
+      "public": "fLJpFQ4aFu0m2HD97xsJgAvnDzjwsoTGUaqbXP5LIp4=",
+      "roles": [
+        "root"
+      ]
+    },
+    "efb1536b17eefa6b452e85ed2ed07a2a120753de5072599f166b9ba440a41c8e": {
+      "alg": "ed25519",
+      "public": "oDgV6ZX9PolJSLUV7uUjYk1ud9q5kAziUYMrRc9R0rI=",
+      "roles": [
+        "release",
+        "attestation"
+      ]
+    }
+  },
+  "thresholds": {
+    "root": 1,
+    "release": 1,
+    "attestation": 1
+  }
 }

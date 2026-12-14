@@ -47,7 +47,7 @@ export async function hostsFor(deps: Deps, selector: string | undefined): Promis
 
 const statusText = (node?: NodeInfo) => node?.status === "offline" ? "offline" : node?.status === "no-host" ? "no hx host" : node?.error ?? "unreachable";
 
-export function selectTargets(nodes: NodeInfo[], module: string, action: string, selector: string | undefined, deps: Deps): Target[] {
+export function selectTargets(nodes: NodeInfo[], module: string, action: string, selector: string | undefined, deps: Deps, preferSelf = false): Target[] {
   const ready = nodes.filter((n) => n.doc && n.baseUrl);
   const serving = ready.flatMap((node) => operationsOf(node).filter((op) => op.module === module && op.action === action).map((op) => ({ node, op })));
   if (!serving.length) {
@@ -68,6 +68,10 @@ export function selectTargets(nodes: NodeInfo[], module: string, action: string,
   if (selector === "all") {
     for (const n of nodes) if (!n.peer.self && n.status !== "ok") deps.err(`hx: @${n.peer.name}: ${statusText(n)}, skipped\n`);
     return serving;
+  }
+  if (!selector && preferSelf) {
+    const own = serving.find((t) => t.node.peer.self);
+    if (own) return [own];
   }
   if (!selector && serving.length > 1) {
     throw new HxError(`"${module} ${action}" runs on ${serving.map((t) => "@" + t.node.peer.name).join(", ")}; choose @node or @all`, 2);
@@ -322,13 +326,13 @@ async function readWriteOnly(targets: Target[], parsed: ReturnType<typeof parseO
 }
 
 /** `hx [@node|@all] <module> <action> [flags]`. */
-export async function runModule(top: Top, deps: Deps): Promise<number> {
+export async function runModule(top: Top, deps: Deps, preferSelf = false): Promise<number> {
   const [module, action, ...flags] = top.rest;
   if (!module) throw new HxError("usage: hx [@node|@all] <module> <action> [flags]", 2);
   if (top.passthrough) throw new HxError(`${module} does not take arguments after --`, 2);
   if (!action) return listCommands(top, deps);
   const nodes = await hostsFor(deps, top.selector);
-  const targets = selectTargets(nodes, module, action, top.selector, deps);
+  const targets = selectTargets(nodes, module, action, top.selector, deps, preferSelf);
   if (top.globals.help) {
     deps.out(operationHelp(targets[0]!.op, targets.map((t) => t.node.peer.name)));
     return 0;

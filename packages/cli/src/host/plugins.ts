@@ -34,6 +34,12 @@ import { secretsModule, secretsPlugin, type SecretsSettings } from "../../module
 import { realStoreIO } from "../../modules/secrets/io.ts";
 import { svcModule, type SvcSettings } from "../../modules/svc/index.ts";
 import { realSvcDeps } from "../../modules/svc/io.ts";
+import { dockerModule, type DockerSettings } from "../../modules/docker/index.ts";
+import { realDockerDeps } from "../../modules/docker/io.ts";
+import { jobsModule, type JobsSettings } from "../../modules/jobs/index.ts";
+import { realJobsDeps } from "../../modules/jobs/io.ts";
+import { auditModule } from "../../modules/audit/index.ts";
+import { realAuditDeps, type RealAuditOptions } from "../../modules/audit/io.ts";
 import { enableHint, OFFICIAL_PLUGINS, type OfficialPluginName } from "../plugin-names.ts";
 
 /** The most a plugin can do: read the machine, change it, or handle secrets. */
@@ -78,6 +84,14 @@ export interface PluginSettings {
   /** `units`: exact unit names svc.start/stop/restart may change (a bare name is a .service); default none. Reads are
    * unrestricted. Validated. */
   svc: SvcSettings;
+  /** `containers`: exact names docker.action may start, stop or restart (default none); `socket` (default
+   * /var/run/docker.sock); `redact` (extra log patterns). Reads are unrestricted. Validated. */
+  docker: DockerSettings;
+  /** `timers`: exact timer names jobs.run may trigger (a bare name is a .timer); default none. Reads are unrestricted.
+   * Validated. */
+  jobs: JobsSettings;
+  /** `file`: the audit log to read; the public host supplies the file its own sink writes. */
+  audit: RealAuditOptions;
 }
 
 export type OfficialCatalog = { readonly [N in OfficialPluginName]: OfficialPlugin<PluginSettings[N]> };
@@ -110,6 +124,12 @@ export const officialPlugins: OfficialCatalog = {
     procedures: settings => settings === undefined ? secretsModule() : secretsPlugin(settings, realStoreIO) },
   svc: { summary: "systemd services: list and status of any unit; start, stop or restart units in this host's allowlist", access: "write",
     changelog: "apps/hx/cli/modules/svc/CHANGELOG.md", procedures: settings => svcModule(realSvcDeps(), settings) },
+  docker: { summary: "Docker containers: list, topology and redacted logs; start, stop or restart containers in this host's allowlist",
+    access: "write", changelog: "apps/hx/cli/modules/docker/CHANGELOG.md", procedures: settings => dockerModule(realDockerDeps(), settings) },
+  jobs: { summary: "systemd timers: list and status of any timer; run an allowlisted timer's oneshot service now", access: "write",
+    changelog: "apps/hx/cli/modules/jobs/CHANGELOG.md", procedures: settings => jobsModule(realJobsDeps(), settings) },
+  audit: { summary: "This host's audit log: secret calls and refusals, newest first; node owner only", access: "secret",
+    changelog: "apps/hx/cli/modules/audit/CHANGELOG.md", procedures: settings => auditModule(realAuditDeps(settings)) },
 };
 
 /** Every plugin's procedures with default settings: the schemas clients embed to recognise official plugins. */

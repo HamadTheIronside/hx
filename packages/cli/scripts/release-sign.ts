@@ -1,9 +1,10 @@
-// Sign the public hx update channel (docs/update-channel.md). Private keys are read from a file or
-// stdin (`-`), never from arguments or the environment, and are never printed.
+// Sign the public hx update channel (docs/hx-update-channel.md). Private keys are read from a file or
+// stdin (`-`), never from arguments or the environment, and are never printed. Without
+// --attestation-key, the release key signs the manifest and the attestation.
 //   bun scripts/release-sign.ts keygen --out <new private key file>
 //   bun scripts/release-sign.ts keyring --in <keyring.json> --key <pem|-> [--key <pem>]... --out <keyring/N.json>
 //   bun scripts/release-sign.ts release --dir <assets> --out <channel dir> --version V --sequence N --commit SHA
-//       --repository URL --builder ID --keyring N --release-key <pem|-> --attestation-key <pem|-> [--channel stable] [--expires 90d]
+//       --repository URL --builder ID --keyring N --release-key <pem|-> [--attestation-key <pem|->] [--channel stable] [--expires 90d]
 //   bun scripts/release-sign.ts verify --dir <channel dir> [--channel stable] [--root <keyring.json>] [--platform linux --arch x64]
 //   bun scripts/release-sign.ts drill
 import { createHash, generateKeyPairSync } from "node:crypto";
@@ -46,7 +47,7 @@ export interface ReleaseInput {
 const sha = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
 
 /** The files of one release as channel paths -> bytes: artifacts, attestation and the channel manifest. */
-export function signRelease(input: ReleaseInput, release: Signer[], attestation: Signer[]): Record<string, Uint8Array> {
+export function signRelease(input: ReleaseInput, release: Signer[], attestation: Signer[] = release): Record<string, Uint8Array> {
   if (!/^[0-9a-f]{40}$/.test(input.commit)) throw new Error("--commit must be a full 40-character SHA");
   const files: Record<string, Uint8Array> = {};
   const artifacts: Manifest["artifacts"] = {};
@@ -78,25 +79,28 @@ export function signRelease(input: ReleaseInput, release: Signer[], attestation:
 }
 
 /**
- * Rotation drill with throwaway keys, through the same verification code the client runs:
- * routine release-key rotation, then loss of the online root key recovered with the offline key.
+ * Rotation drill with throwaway keys, through the same verification code the client runs, on the
+ * two-key layout (root; release, which also attests): release-key rotation, then root-key rotation.
  * Returns the steps it proved; throws on the first that does not hold.
  */
 export async function rotationDrill(now = Date.now()): Promise<string[]> {
   const steps: string[] = [];
   const key = () => { const k = generateKey(); return { ...k, signer: signerFromPem(k.pem) }; };
-  const [onlineRoot, offlineRoot, release1, release2, newRoot] = [key(), key(), key(), key(), key()];
-  const entry = (k: { publicKey: string }, roles: Role[]) => ({ alg: "ed25519" as const, public: k.publicKey, roles });
+  type Key = ReturnType<typeof key>;
+  const [root1, root2, release1, release2] = [key(), key(), key(), key()];
+  const entry = (k: Key, roles: Role[]) => ({ alg: "ed25519" as const, public: k.publicKey, roles });
   const repository = "https://example.invalid/drill/hx";
-  const ring = (version: number, keys: Record<string, ReturnType<typeof entry>>): Keyring =>
-    ({ schema: "hx-keyring/v1", version, repository, keys, thresholds: { root: 1, release: 1, attestation: 1 } });
-  const v1 = ring(1, { [onlineRoot.keyid]: entry(onlineRoot, ["root"]), [offlineRoot.keyid]: entry(offlineRoot, ["root"]), [release1.keyid]: entry(release1, ["release", "attestation"]) });
-  const v2 = ring(2, { [onlineRoot.keyid]: entry(onlineRoot, ["root"]), [offlineRoot.keyid]: entry(offlineRoot, ["root"]), [release2.keyid]: entry(release2, ["release", "attestation"]) });
-  const v3 = ring(3, { [newRoot.keyid]: entry(newRoot, ["root"]), [offlineRoot.keyid]: entry(offlineRoot, ["root"]), [release2.keyid]: entry(release2, ["release", "attestation"]) });
+  const ring = (version: number, root: Key, release: Key): Keyring => ({
+    schema: "hx-keyring/v1", version, repository, thresholds: { root: 1, release: 1, attestation: 1 },
+    keys: { [root.keyid]: entry(root, ["root"]), [release.keyid]: entry(release, ["release", "attestation"]) },
+  });
+  const v1 = ring(1, root1, release1);
+  const v2 = ring(2, root1, release2);
+  const v3 = ring(3, root2, release2);
   const chain: Record<number, Envelope> = {};
   const walk = () => latestKeyring(v1, async (v) => chain[v]);
   const release = (signer: Signer, keyring: number, sequence: number) => {
-    const files = signRelease({ channel: "stable", version: `0.0.${sequence}`, sequence, commit: "a".repeat(40), repository, builder: "drill", keyring, issued: now, expiresMs: 86_400_000, assets: { "hx-linux-x64": Buffer.from(`drill ${sequence}`) }, prefix: `v${sequence}` }, [signer], [signer]);
+    const files = signRelease({ channel: "stable", version: `0.0.${sequence}`, sequence, commit: "a".repeat(40), repository, builder: "drill", keyring, issued: now, expiresMs: 86_400_000, assets: { "hx-linux-x64": Buffer.from(`drill ${sequence}`) }, prefix: `v${sequence}` }, [signer]);
     return JSON.parse(Buffer.from(files["channel/stable.json"]!).toString());
   };
   const refuses = async (what: string, run: () => unknown) => {
@@ -106,30 +110,30 @@ export async function rotationDrill(now = Date.now()): Promise<string[]> {
   const expect = (ok: boolean, what: string) => { if (!ok) throw new Error(`drill: ${what}`); steps.push(what); };
 
   expect(verifyManifest(release(release1.signer, 1, 1), await walk(), "stable", now).version === "0.0.1", "keyring v1 release key signs a release");
-  chain[2] = signKeyring(v2, [onlineRoot.signer]);
-  expect((await walk()).version === 2, "primary root rotates the release key (keyring v2)");
+  chain[2] = signKeyring(v2, [root1.signer]);
+  expect((await walk()).version === 2, "root rotates the release key (keyring v2)");
   await refuses("release signed by the retired release key", async () => verifyManifest(release(release1.signer, 1, 2), await walk(), "stable", now));
   expect(verifyManifest(release(release2.signer, 2, 3), await walk(), "stable", now).sequence === 3, "new release key is trusted");
-  // The primary root key is lost (or must be presumed compromised): the offline root alone, with the
-  // replacement primary self-signing, rotates it out; the old primary can sign nothing afterwards.
-  chain[3] = signKeyring(v3, [offlineRoot.signer, newRoot.signer]);
-  const recovered = await walk();
-  expect(recovered.version === 3 && !(onlineRoot.keyid in recovered.keys), "offline root replaces the primary root (keyring v3)");
-  expect(verifyManifest(release(release2.signer, 3, 4), recovered, "stable", now).sequence === 4, "releases continue after the root rotation");
+  // Root rotation: the old root authorises, the new root proves it holds its key.
+  chain[3] = signKeyring(v3, [root1.signer, root2.signer]);
+  const rotated = await walk();
+  expect(rotated.version === 3 && !(root1.keyid in rotated.keys), "root key is replaced (keyring v3)");
+  expect(verifyManifest(release(release2.signer, 3, 4), rotated, "stable", now).sequence === 4, "releases continue after the root rotation");
   const attacker = key();
-  const hostile = (signers: Signer[], keys = { [attacker.keyid]: entry(attacker, ["root", "release", "attestation"] as Role[]) }) => signKeyring(ring(4, keys), signers);
+  const hostile = (signers: Signer[]) => signKeyring({ ...v3, version: 4, keys: { [attacker.keyid]: entry(attacker, ["root", "release", "attestation"]) } }, signers);
   for (const [what, envelope] of [
-    ["keyring v4 signed by the retired primary root", hostile([onlineRoot.signer, attacker.signer])],
-    ["keyring v4 not signed by its own new roots", hostile([newRoot.signer])],
+    ["keyring v4 signed by the retired root", hostile([root1.signer, attacker.signer])],
+    ["keyring v4 signed by the release key", hostile([release2.signer, attacker.signer])],
+    ["keyring v4 not signed by its own new root", hostile([root2.signer])],
     ["keyring v4 whose payload was edited after signing", (() => {
-      const e = signKeyring(ring(4, v3.keys), [newRoot.signer]);
+      const e = signKeyring(ring(4, root2, release2), [root2.signer]);
       const body = JSON.parse(Buffer.from(e.payload, "base64").toString());
       body.keys[attacker.keyid] = entry(attacker, ["release"]);
       return { ...e, payload: encode(body).toString("base64") };
     })()],
   ] as const) await refuses(what, async () => { chain[4] = envelope; return walk(); });
   delete chain[4];
-  await refuses("release signed by the retired release key after recovery", async () => verifyManifest(release(release1.signer, 3, 5), await walk(), "stable", now));
+  await refuses("release signed by the retired release key after the root rotation", async () => verifyManifest(release(release1.signer, 3, 5), await walk(), "stable", now));
   return steps;
 }
 
@@ -192,10 +196,15 @@ if (import.meta.main) {
       const expiresMs = parseDuration(opt("expires") ?? "90d");
       if (!expiresMs) throw new Error("--expires must be a duration such as 90d");
       const version = need("version");
+      // Single-key mode: one key in both roles, read once so it can come from stdin.
+      const releasePath = need("release-key");
+      const attestationPath = args.includes("--attestation-key") ? need("attestation-key") : releasePath;
+      const releaseKey = readKey(releasePath, stdin);
+      const attestationKey = attestationPath === releasePath ? releaseKey : readKey(attestationPath, stdin);
       const files = signRelease({
         channel: opt("channel") ?? "stable", version, sequence: Number(need("sequence")), commit: need("commit"), repository: need("repository"),
         builder: need("builder"), keyring: Number(need("keyring")), issued: Date.now(), expiresMs, assets, prefix: opt("prefix") ?? `v${version}`,
-      }, [readKey(need("release-key"), stdin)], [readKey(need("attestation-key"), stdin)]);
+      }, [releaseKey], [attestationKey]);
       writeTree(need("out"), files);
     } else if (command === "verify") {
       const rootPath = opt("root") ?? join(import.meta.dir, "../src/update-channel/trust-root.json");

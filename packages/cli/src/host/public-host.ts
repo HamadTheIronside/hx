@@ -44,7 +44,8 @@ export function allowedSummary(allowed: AllowedLogins): string {
 }
 
 /** What the public host supplies to plugins: paths under this user's home and XDG state directory. */
-const publicSettings = (deps: Deps): Partial<PluginSettings> => ({ gap: { file: defaultGapFile(deps.env, deps.homedir) } });
+const publicSettings = (deps: Deps): Partial<PluginSettings> => ({ gap: { file: defaultGapFile(deps.env, deps.homedir) },
+  audit: { file: defaultAuditFile(deps.env, deps.homedir) } });
 
 /** Plain Bun.serve with the light host's limits: small bodies, no long-running routes. */
 export function publicHostIO(deps: Deps): HostIO {

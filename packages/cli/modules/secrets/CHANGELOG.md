@@ -24,3 +24,16 @@ build that carries the change.
 - `hx mcp` lists `secrets_list` and `secrets_check` only; `secrets set|rm` need
   `hx mcp --allow-secrets-writes`.
 - The fleet host leaves it off; the fleet's own secret service is unchanged.
+- `secrets.expiry` (`GET /secrets/expiry`, `hx secrets expiry [--within <days>]`):
+  expiry dates kept beside secrets as plain-text SOPS metadata,
+  `<key>__hx_expires_unencrypted: YYYY-MM-DD` (the fleet's `hx secret set
+  --expires` convention), read from the remote branch's current commit without
+  running `sops` at all. Each dated key is `expired` (date reached), `soon`
+  (within `within` days, default 14, at most 365) or `ok`; `ok` is false when
+  any key is expired or soon; `withoutExpiry` counts undated keys. Secret
+  access and audited like the other reads; `hx mcp` serves `secrets_expiry` by
+  default because it returns names and dates only.
+- Files with well-formed expiry metadata are no longer refused as plain text by
+  `list`, `check` and writes; a malformed date still is. `secrets rm` removes
+  the key's expiry metadata with it; `secrets set` keeps it. Metadata cannot be
+  written through `set` (targets ending in `_unencrypted` are refused).

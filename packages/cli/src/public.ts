@@ -20,6 +20,9 @@ import type { Deps } from "./types.ts";
 export { publicHostCommand };
 import { complete, completionScript } from "./public/completion.ts";
 import { listCommands, runModule } from "./public/dispatch.ts";
+import { healthRollup } from "./public/health.ts";
+import { expand, SHORTHAND_USAGE } from "./public/shorthands.ts";
+import { specsDiff } from "./public/specs-diff.ts";
 import { configPath, loginResolver, readClientConfig } from "./public/login.ts";
 import { MCP_HELP, MCP_USAGE, parseMcpFlags, publicMcp } from "./public/mcp.ts";
 import { autoUpdate, channelBase, readChannelState, rollback, scheduleAutoUpdate, selfUpdateBlocker, updateFromChannel } from "./update-channel/apply.ts";
@@ -73,7 +76,7 @@ const commands: Command[] = [
       if (!name) { deps.out(usage()); return 0; }
       const command = commands.find((c) => c.name === name);
       if (command) { deps.out(`usage: ${command.usage}\n`); return 0; }
-      return runModule({ ...top, rest: top.rest.slice(1), globals: { ...top.globals, help: true } }, deps);
+      return moduleCommand({ ...top, rest: top.rest.slice(1), globals: { ...top.globals, help: true } }, deps);
     } },
   { name: "version", usage: "hx [@<node>|@all] version [--json]", summary: "this client's version, or the hx host version a node reports", reach: "all",
     run: async (top, deps) => {
@@ -246,9 +249,20 @@ usage:
 commands:
 ${rows}
 
+short forms (official plugins):
+${SHORTHAND_USAGE.map((line) => `  ${line}`).join("\n")}
+
 options: --json  --full  --yes (confirm changes)  --help  --max-bytes N (run)
 ssh, run, cp and sync log in as the user from ${"`"}login${"`"} / ${"`"}logins${"`"} in the config file, else as you.
 `;
+}
+
+/** Short forms and client-side views of plugin commands, then plain module dispatch. */
+function moduleCommand(top: Top, deps: Deps): Promise<number> {
+  if (top.rest[0] === "health" && top.rest.length === 1 && (!top.selector || top.selector === "all")) return healthRollup(top, deps);
+  const { top: expanded, preferSelf } = expand(top);
+  if (expanded.rest[0] === "specs" && expanded.rest.includes("--diff")) return specsDiff(expanded, deps);
+  return runModule(expanded, deps, preferSelf);
 }
 
 /** Commands that never start a background automatic update. */
@@ -276,7 +290,7 @@ export async function publicMain(argv: string[], deps: Deps): Promise<number> {
   if (top.globals.maxBytes !== undefined && first !== "run") throw new HxError("--max-bytes applies to run only", 2);
   const command = commands.find((c) => c.name === first);
   if (!command || !PASSIVE_SKIP.has(command.name)) await readClientConfig(deps).then((c) => scheduleAutoUpdate(deps, c.update), () => false);
-  if (!command) return runModule(top, deps);
+  if (!command) return moduleCommand(top, deps);
   if (top.globals.help && command.name !== "help") {
     deps.out(`usage: ${command.usage}\n`);
     if (command.name === "mcp") deps.out(MCP_HELP);

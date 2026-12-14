@@ -7,7 +7,7 @@ import { generateKey, rotationDrill, signKeyring, signRelease, type Signer } fro
 import { publicMain } from "../src/public.ts";
 import { autoUpdate, readChannelState, rollback, scheduleAutoUpdate, selfUpdateBlocker, TRUST_ROOT, updateFromChannel } from "../src/update-channel/apply.ts";
 import { autoDue, inWindow, parseUpdatePolicy, type UpdatePolicy } from "../src/update-channel/policy.ts";
-import { parseKeyring, signerFromPem, type Keyring, type Role } from "../src/update-channel/trust.ts";
+import { parseKeyring, signerFromPem, unconfigured, type Keyring, type Role } from "../src/update-channel/trust.ts";
 import { makeKit, type Kit } from "./helpers.ts";
 
 const kits: Kit[] = [];
@@ -140,8 +140,7 @@ describe("signed channel", () => {
   test("a build without signing keys fails closed", async () => {
     const { ch, update } = setup();
     publish(ch, { version: "0.2.0", sequence: 2 });
-    expect(Object.keys(TRUST_ROOT.keys)).toEqual([]);
-    await expect(update({ root: TRUST_ROOT })).rejects.toThrow("carries no update signing keys");
+    await expect(update({ root: { ...V1, keys: {} } })).rejects.toThrow("carries no update signing keys");
   });
 
   test("plain http is refused unless on loopback", async () => {
@@ -218,10 +217,61 @@ describe("key rotation", () => {
     await expect(update()).rejects.toThrow("keyring v2: signature verification failed");
   });
 
-  test("rotation drill: release-key rotation and offline-key recovery of a lost primary root", async () => {
+  test("rotation drill: release-key rotation, then root-key rotation", async () => {
     const steps = await rotationDrill(NOW);
-    expect(steps).toContain("offline root replaces the primary root (keyring v3)");
-    expect(steps.filter((s) => s.startsWith("refused:"))).toHaveLength(5);
+    expect(steps).toContain("root key is replaced (keyring v3)");
+    expect(steps.filter((s) => s.startsWith("refused:"))).toHaveLength(6);
+  });
+});
+
+describe("two-key layout: root, and one release key that also attests", () => {
+  const V = ring(1, [[root, ["root"]], [releaser, ["release", "attestation"]]]);
+  const signed = (ch: Channel, signer = releaser.signer) => publish(ch, { version: "0.2.0", sequence: 2, release: signer, attest: signer });
+
+  test("one release key signs a release the client installs", async () => {
+    const { ch, installed, update } = setup();
+    signed(ch);
+    expect((await update({ root: V })).code).toBe(0);
+    expect(installed()).toBe(binary("0.2.0").toString());
+  });
+
+  const cases: [string, (ch: Channel) => void, RegExp][] = [
+    ["artifact bytes swapped", (ch) => ch.files.set("v0.2.0/hx-linux-x64", binary("6.6.6")), /checksum mismatch for hx-linux-x64/],
+    ["manifest edited after signing", (ch) => ch.files.set("channel/stable.json", tamper(ch.files.get("channel/stable.json")!, (m) => { m.artifacts["hx-linux-x64"]!.sha256 = "0".repeat(64); })), /release manifest: signature verification failed/],
+    ["attestation file replaced", (ch) => ch.files.set("v0.2.0/attestation.json", Buffer.from("{}")), /attestation checksum mismatch/],
+    ["signed by an unknown key", (ch) => signed(ch, key().signer), /signature verification failed/],
+    ["signed by the root key", (ch) => signed(ch, root.signer), /release manifest: signature verification failed/],
+  ];
+  test.each(cases)("refuses: %s", async (_name, attack, error) => {
+    const { ch, installed, strays, update } = setup();
+    signed(ch);
+    attack(ch);
+    await expect(update({ root: V })).rejects.toThrow(error);
+    expect(installed()).toBe(binary(OLD).toString());
+    expect(strays()).toEqual([]);
+  });
+
+  test("the signing tool takes the release key once, from stdin, and its verify refuses tampering", () => {
+    const { k } = setup();
+    const script = join(import.meta.dir, "../scripts/release-sign.ts");
+    const run = (args: string[], stdin = "") => {
+      const r = Bun.spawnSync([process.execPath, script, ...args], { cwd: k.home, stdin: Buffer.from(stdin), env: { PATH: process.env.PATH ?? "" } });
+      return { code: r.exitCode, out: r.stdout.toString(), err: r.stderr.toString() };
+    };
+    const rootPath = join(k.home, "trust-root.json");
+    writeFileSync(rootPath, JSON.stringify(V));
+    mkdirSync(join(k.home, "assets"));
+    writeFileSync(join(k.home, "assets", "hx-linux-x64"), binary("0.2.0"));
+    const release = (...extra: string[]) => run(["release", "--dir", "assets", "--out", "channel", "--version", "0.2.0", "--sequence", "1", "--commit", COMMIT, "--repository", REPO, "--builder", "test", "--keyring", "1", "--release-key", "-", ...extra], releaser.pem);
+    for (const extra of [[], ["--attestation-key", "-"]]) {
+      expect(release(...extra)).toMatchObject({ code: 0, err: "" });
+      expect(run(["verify", "--dir", "channel", "--root", rootPath])).toMatchObject({ code: 0, err: "" });
+    }
+    expect(release("--attestation-key").err).toContain("--attestation-key is required");
+    writeFileSync(join(k.home, "channel", "v0.2.0", "hx-linux-x64"), binary("6.6.6"));
+    const refused = run(["verify", "--dir", "channel", "--root", rootPath]);
+    expect(refused.code).toBe(1);
+    expect(refused.err).toContain("does not match the manifest");
   });
 });
 
@@ -326,10 +376,11 @@ describe("public command", () => {
     }
   });
 
-  test("the shipped build refuses to update without signing keys", async () => {
-    const { k, ch } = setup();
+  // Holds before the key ceremony (empty trust root) and after it (real keys, which tests do not have).
+  test("the shipped build refuses a channel its trust root did not sign", async () => {
+    const { k, ch, installed } = setup();
     publish(ch, { version: "0.2.0", sequence: 2 });
-    await expect(publicMain(["update"], k.deps)).rejects.toThrow("carries no update signing keys");
-    expect(ch.hits).toEqual([]);
+    await expect(publicMain(["update"], k.deps)).rejects.toThrow(unconfigured(TRUST_ROOT) ? "carries no update signing keys" : "signature verification failed");
+    expect(installed()).toBe(binary(OLD).toString());
   });
 });

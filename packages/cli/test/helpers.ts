@@ -334,3 +334,6 @@ export function hostClient(handler: HostFetch) {
   kit.deps.fetch = async (url, init) => handler(addressed(url, init), { requestIP: () => ({ address: "100.64.0.2", port: 4321 }) });
   return kit;
 }
+
+/** A public bundle minus the one intended mention of the owner: the trust root's repository URL, as a whole string literal. */
+export const withoutTrustRootRepository = (bundle: string) => bundle.replaceAll('"https://github.com/HamadTheIronside/hx"', '""');

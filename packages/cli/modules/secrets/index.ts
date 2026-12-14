@@ -11,7 +11,7 @@
 // on one host, the one that holds the age key.
 import { defineModule, type AuditRow, type ProcedureContext } from "@hx-exec/sdk";
 import { gitSopsStore, SecretsProblem, type SecretsSettings, type SecretsStore, type StoreIO } from "./store.ts";
-import { ALIAS, MAX_VALUE_BYTES, secretTarget, secretValue } from "./wire.ts";
+import { ALIAS, EXPIRY_WITHIN_DAYS, MAX_EXPIRY_WITHIN_DAYS, MAX_VALUE_BYTES, secretTarget, secretValue } from "./wire.ts";
 
 export type { SecretsSettings } from "./store.ts";
 
@@ -62,6 +62,15 @@ export const secretsCheckResponse = { type: "object", required: ["revision", "ok
   files: { type: "array", items: { type: "object", required: ["file", "path", "keys", "encrypted", "decryptable", "problem"], properties: {
     file: TEXT, path: TEXT, keys: { type: "integer" }, encrypted: { type: "boolean" }, decryptable: { type: "boolean" }, problem: { type: ["string", "null"] },
   } } },
+} } as const;
+export const secretsExpiryResponse = { type: "object", required: ["revision", "ok", "withinDays", "keys", "withoutExpiry"], properties: {
+  revision: SHA,
+  ok: { type: "boolean" },
+  withinDays: { type: "integer" },
+  keys: { type: "array", items: { type: "object", required: ["name", "file", "expires", "daysLeft", "state"], properties: {
+    name: TEXT, file: TEXT, expires: TEXT, daysLeft: { type: "integer" }, state: { type: "string", enum: ["expired", "soon", "ok"] },
+  } } },
+  withoutExpiry: { type: "integer" },
 } } as const;
 export const secretsWriteResponse = { type: "object", required: ["target", "commit"], properties: { target: TEXT, commit: TEXT } } as const;
 const TARGET = { ...TEXT, minLength: 3, maxLength: 240, description: "<file-alias>/<key>[/<key>...], e.g. app/db/password" } as const;
@@ -171,6 +180,22 @@ export function secretsModule(store?: SecretsStore) {
       handler: read("secrets.check", async () => store!.check()),
     },
     {
+      action: "expiry",
+      summary: "Check expiry dates kept beside secrets (metadata only, nothing is decrypted): expired or due within --within days",
+      method: "GET",
+      path: "/secrets/expiry",
+      hx: { readOnly: true, scope: "read", ...access },
+      query: { within: { type: "integer", minimum: 0, maximum: MAX_EXPIRY_WITHIN_DAYS, description: `Days ahead that count as due soon (default ${EXPIRY_WITHIN_DAYS})` } },
+      response: secretsExpiryResponse,
+      handler: read("secrets.expiry", async ({ url }) => {
+        const values = url.searchParams.getAll("within");
+        if (values.length > 1) throw new SecretsProblem(400, "Expected one within");
+        const within = values[0] === undefined ? EXPIRY_WITHIN_DAYS : /^\d{1,3}$/.test(values[0]) ? Number(values[0]) : NaN;
+        if (!(within <= MAX_EXPIRY_WITHIN_DAYS)) throw new SecretsProblem(400, `Expected within as whole days from 0 to ${MAX_EXPIRY_WITHIN_DAYS}`);
+        return store!.expiry(within);
+      }),
+    },
+    {
       action: "set",
       summary: "Set a secret from a value you hold (hidden prompt or stdin): one commit on the remote branch, audited",
       method: "POST",
@@ -198,9 +223,9 @@ export function secretsModule(store?: SecretsStore) {
 }
 
 /** The plugin from validated settings and real (or injected) process access. No IO until a handler runs. */
-export function secretsPlugin(settings: unknown, io: (settings: SecretsSettings) => StoreIO) {
+export function secretsPlugin(settings: unknown, io: (settings: SecretsSettings) => StoreIO, now: () => number = Date.now) {
   const config = secretsSettings(settings);
-  return secretsModule(gitSopsStore(config, io(config)));
+  return secretsModule(gitSopsStore(config, io(config), now));
 }
 
 // No `procedures` export: secrets has no defaults, so it never loads by file path. Enable the official plugin

@@ -12,8 +12,8 @@ import { HxError } from "../src/tailnet-inventory.ts";
 import { makeKit, tsStatus, type Kit } from "./helpers.ts";
 
 const NODES = { "100.64.0.1": "lab", "100.64.0.2": "shed" } as const;
-// Fleet built-ins and names that must never surface in public output.
-const FLEET_WORDS = /\b(deploy|secret|infra|check|me|gpu|health|wake|sleep|specs|apply|logs|svc|jobs|gap|backup|audit)\b|--environment|darwin-executor/;
+// Fleet built-ins and names that must never surface in public output (short forms of official plugins may).
+const FLEET_WORDS = /\b(deploy|secret|infra|check|me|gpu|wake|sleep|apply|jobs|gap|backup)\b|--environment|darwin-executor/;
 
 interface Fixture { kit: Kit; hits: { node: string; method: string; path: string; body: string }[]; dropWrites: boolean; refuse: boolean }
 
