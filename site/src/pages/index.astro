@@ -56,7 +56,7 @@ const features: { title: string; body: string; code: string; wide?: boolean }[] 
   },
   {
     title: 'Shell and files',
-    body: 'Set up a device, open a session, run a command on every node, and copy or sync files over Tailscale SSH. Never as root unless you ask.',
+    body: 'Set up a device, open a session, run a command on every node, and copy or sync files over Tailscale SSH, never as root unless you ask.',
     code: 'hx @all run -- uptime',
     wide: true,
   },
@@ -86,13 +86,13 @@ const features: { title: string; body: string; code: string; wide?: boolean }[] 
   </section>
 
   <section class="wrap" aria-labelledby="demo">
-    <h2 id="demo">Ask the fleet, not your shell history</h2>
+    <h2 id="demo">A session</h2>
     <p class="sub">The public client against made-up nodes.</p>
     <Terminal />
   </section>
 
   <section class="wrap" aria-labelledby="features">
-    <h2 id="features">What’s in the box</h2>
+    <h2 id="features">Features</h2>
     <ul class="cards">
       {features.map((f) => (
         <li class:list={['card', { wide: f.wide }]}>
@@ -106,7 +106,7 @@ const features: { title: string; body: string; code: string; wide?: boolean }[] 
 
   <section class="wrap" aria-labelledby="architecture">
     <h2 id="architecture">Thin core, everything else opt-in</h2>
-    <p class="sub">The rule for what a host runs: anything that touches the machine is a plugin or a module. <a href={`${base}plugins/`}>See the plugin catalog</a></p>
+    <p class="sub">Anything that touches the machine is a plugin or a module. <a href={`${base}plugins/`}>See the plugin catalog</a></p>
     <div class="layers">
       <article class="layer core">
         <h3>Core</h3>

@@ -35,7 +35,7 @@ Off unless you turn them on in the [client config](/hx/docs/configuration/#clien
 
 ## Signing keys
 
-Two Ed25519 keys hold three roles: the **root** key signs the keyring and rotations, and the **release** key signs both the channel manifests and the build provenance. Because one key holds both release roles, it is kept offline and never given to CI. The build embeds the first keyring, and each later one must be signed by the root of the one before.
+Two Ed25519 keys hold three roles: the `root` key signs the keyring and rotations, and the `release` key signs both the channel manifests and the build provenance. Because one key holds both release roles, it is kept offline and never given to CI. The build embeds the first keyring, and each later one must be signed by the root of the one before.
 
 ## Where the channel lives
 

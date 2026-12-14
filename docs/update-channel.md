@@ -104,8 +104,8 @@ that checks in that second sees "no stable release" and tries again later.
   once.
 - **Two keys, three roles.** The `root` key signs keyrings. The `release` key
   holds both the `release` role (channel manifests) and the `attestation` role
-  (build provenance), so **a stolen release key alone can ship arbitrary
-  bytes**. The client still checks each role and its threshold separately. A
+  (build provenance), so a stolen release key alone can ship arbitrary
+  bytes. The client still checks each role and its threshold separately. A
   keyring rotation can give a role to another key, or require more signatures,
   without a client change.
 - **Embedded trust root, rotation chain.** The build embeds keyring v1
@@ -163,7 +163,7 @@ Never put a private key in Git unencrypted, in a command-line argument, an
 environment variable, logs or chat. The signing tool reads keys only from a
 file or stdin (`-`), and only one key per run may come from stdin.
 
-### Ceremony (done)
+### Ceremony
 
 The two keys were generated with `release-sign.ts keygen`, encrypted, and their
 public entries written to
@@ -265,7 +265,7 @@ keyring are all refused. The same checks run through
 - fail-closed behavior when the trust root is empty;
 - refusal of plain HTTP;
 - a staged self-check failure;
-- **failed update auto-restore**: the installed build fails its health check,
+- failed update auto-restore: the installed build fails its health check,
   the previous build is restored, and automatic runs skip the release until a
   newer one appears;
 - `--rollback`;

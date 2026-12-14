@@ -59,8 +59,8 @@ hx @media svc restart --unit jellyfin --yes   # sent once, never retried
 
 It also admits `tag:monitor` nodes with a `read` ceiling (`allowedLogins`), so a
 monitoring node can read health and logs but never restart anything. Every host
-config here names `"schemaVersion": 2`; a file without it is read as hx 0.1's
-schema and still loads.
+config here names `"schemaVersion": 2`; a file without it is read as schema 1 and
+still loads.
 
 The host user must be able to read the system journal (root or the
 `systemd-journal` group) and, for `svc` changes, run as root or have a polkit

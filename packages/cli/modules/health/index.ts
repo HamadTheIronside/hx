@@ -224,7 +224,7 @@ export const healthModule = (deps: HealthDeps, settings?: HealthSettings) => {
   return defineModule("health", [
     {
       action: "check",
-      summary: "Lightweight health checks of this machine",
+      summary: "Health checks of this machine",
       method: "GET",
       path: "/health/check",
       hx: { readOnly: true, scope: "read" },

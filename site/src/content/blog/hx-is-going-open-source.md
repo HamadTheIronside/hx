@@ -19,7 +19,7 @@ Tailscale supplies identity. A host accepts devices signed in as the node's own 
 
 ## Thin core, plugins for the rest
 
-The rule I build to is that **anything a host does to the machine is a plugin or a module**. The host core keeps four jobs:
+The rule I build to is that anything a host does to the machine is a plugin or a module. The host core keeps four jobs:
 
 - discovery
 - dispatch

@@ -49,7 +49,7 @@ import { ref } from '../data/release';
     <pre><code>{'{"plugins": ["disk"], "modules": ["./rootfs.ts"]}'}</code></pre>
     <ul>
       <li><code>hx host</code> with no config serves the read-only plugins: {plugins.filter((p) => p.defaultOn).map((p, i, all) => <><code>{p.name}</code>{i < all.length - 2 ? ', ' : i === all.length - 2 ? ' and ' : ''}</>)}.</li>
-      <li>With a config, only the plugins it names run. A config that lists just <code>modules</code> turns every plugin off.</li>
+      <li>With a config, only the plugins it names run. A config that lists only <code>modules</code> turns every plugin off.</li>
       <li>Plugins that change a machine or handle secrets are never on unless named.</li>
       <li><code>plugins</code> holds names only, so editing that list can’t load new code. An unknown name fails the config check and lists the catalog.</li>
       <li>Calling a plugin that a host hasn’t enabled returns <code>404</code>, and the client says how to enable it.</li>

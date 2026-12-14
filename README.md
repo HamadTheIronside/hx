@@ -58,7 +58,7 @@ Official plugins are compiled into hx and add commands to a host. With no config
 | [`audit`](packages/cli/modules/audit/CHANGELOG.md) | `audit list` | sensitive | `hx plugin enable audit` |
 <!-- /generated:plugins -->
 
-Restart the host after changing its config. Common commands have short forms (`hx @nas logs nginx -f`, `hx @nas svc restart nginx`, `hx @nas disk`, `hx @nas audit`), a fleet verdict (`hx health`: exit 0 ok, 1 warn, 2 fail) and hardware change tracking (`hx @all specs --diff`). Each name links to the plugin's changelog; the [plugin reference](https://hamadtheironside.github.io/hx/docs/plugin-reference/) lists flags and settings.
+Restart the host after changing its config. Common commands have short forms, such as `hx @nas logs nginx -f` and `hx @nas svc restart nginx`. `hx health` gives one verdict for the fleet (exit 0 ok, 1 warn, 2 fail), and `hx @all specs --diff` shows what hardware changed. Each name links to the plugin's changelog; the [plugin reference](https://hamadtheironside.github.io/hx/docs/plugin-reference/) lists flags and settings.
 
 You can also write your own module in TypeScript with [`@hx-exec/sdk`](packages/sdk/). The [examples gallery](packages/cli/examples/) has ready host configs, local modules and MCP client entries. Plugins and modules are not sandboxed.
 

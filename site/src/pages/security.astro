@@ -8,7 +8,7 @@ import { ref } from '../data/release';
   <section class="wrap intro">
     <h1>Security</h1>
     <p class="lede">Tailscale supplies identity. An hx host accepts the user its node is signed in as, and refuses everyone else.</p>
-    <p class="notice">This describes how the host and client behave. Their source is in the <a href={`${repo}/tree/${ref}/packages/cli`}>repository</a>, so you can check it.</p>
+    <p class="notice">You can check all of this against the <a href={`${repo}/tree/${ref}/packages/cli`}>source</a>.</p>
   </section>
 
   <section class="wrap prose">
@@ -58,7 +58,7 @@ import { ref } from '../data/release';
     <h2>Shell, file copy and agents</h2>
     <ul>
       <li><code>hx ssh</code>, <code>run</code>, <code>cp</code> and <code>sync</code> don’t go through the hx host. They use Tailscale SSH, so your tailnet’s SSH policy decides what they can do.</li>
-      <li>They log in as the user in your client config, else as you. Never as root unless you ask.</li>
+      <li>They log in as the user in your client config, else as you, and never as root unless you ask.</li>
       <li><code>hx mcp</code> gives an agent your access to module commands. A write needs <code>confirm: true</code>, which the agent can set itself. The remote shell tool exists only with <code>--allow-run</code>.</li>
     </ul>
 

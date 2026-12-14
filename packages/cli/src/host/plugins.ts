@@ -110,9 +110,9 @@ export const officialPlugins: OfficialCatalog = {
     procedures: settings => diskModule(realDiskDeps(settings)) },
   specs: { summary: "Hardware inventory: system, CPU, memory, GPU, storage, network, PCI, USB, sensors", access: "read",
     changelog: "apps/hx/cli/modules/specs/CHANGELOG.md", procedures: settings => (specsSettings(settings), specsModule(realSpecsDeps())) },
-  gpu: { summary: "GPU cards: model, driver, utilisation, memory, temperature, power and NVIDIA processes", access: "read",
+  gpu: { summary: "GPU cards: model, driver, utilization, memory, temperature, power and NVIDIA processes", access: "read",
     changelog: "apps/hx/cli/modules/gpu/CHANGELOG.md", procedures: settings => (gpuSettings(settings), gpuModule(realGpuDeps())) },
-  health: { summary: "Lightweight health checks: load, memory, swap, filesystems, failed units, clock sync, reboot", access: "read",
+  health: { summary: "Health checks: load, memory, swap, filesystems, failed units, clock sync, reboot", access: "read",
     settings: {
       loadPerCpuWarn: "1-minute load average per CPU that warns (default 2)",
       memoryAvailableWarnPct: "available memory % below which it warns (default 10)",

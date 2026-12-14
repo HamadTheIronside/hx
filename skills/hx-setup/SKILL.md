@@ -55,7 +55,7 @@ Add `--json` when you parse output. If a command or flag you expect is missing, 
 ## Troubleshoot
 
 - Read the whole error: hx says what failed and usually what to check next.
-- Who am I: `hx auth`. Is the host up: `hx nodes`, then `hx host status` on the node. Is the config valid: the check in `hx help host`.
+- `hx auth` shows who you are. `hx nodes`, then `hx host status` on the node, show whether the host is up. The check in `hx help host` validates the config.
 - A change that does nothing usually means the host was not restarted, or the edited file is not the one the running host reads. `hx help host` says which file that is.
 - A refusal means the caller, the plugin or the target is not allowed. Report it, and see the guardrails.
-- Still stuck: the docs linked from the README. Prefer what this build's help says where they differ.
+- If that is not enough, read the docs linked from the README. Where they differ, this build's help wins.
