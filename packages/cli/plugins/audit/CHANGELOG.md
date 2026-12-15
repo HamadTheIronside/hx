@@ -4,6 +4,10 @@ The `audit` official plugin (`audit.list`, `GET /audit`). Until it is released o
 its own, its version is the hx build version (`YYYY.MM.DD-<sha>`); each heading
 below is the date part of the first build that carries the change.
 
+## 2026.12.15
+
+- Reject invalid outcome filters before reading audit records.
+
 ## 2026.12.14
 
 - Official plugin `audit`, opt-in: read the host's audit log

@@ -9,6 +9,8 @@ export interface Filesystem {
   deviceId?: number;
 }
 
+export const apfsContainer = (device: string) => /^\/dev\/(disk\d+)s\d+(?:s\d+)?$/.exec(device)?.[1];
+
 export interface DiskGroup {
   device: string;
   fstype: string;
@@ -55,4 +57,4 @@ export interface DiskView {
   warnings: string[];
 }
 
-export const allDiskDescription = "Include pseudo filesystems and all ZFS datasets in the grouped view";
+export const allDiskDescription = "Include pseudo filesystems and all ZFS datasets in the grouped view. Raw rows stay complete";

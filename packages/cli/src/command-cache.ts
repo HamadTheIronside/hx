@@ -13,13 +13,14 @@ const MAX_PEERS = 32;
 const MAX_CONTAINERS = 512;
 const validPeer = (p: Peer) => !!p && typeof p.name === "string" && typeof p.dns === "string" && Array.isArray(p.ips);
 
-interface HostCommands { modules: string[]; light?: true | "apply" | "power" | "compute"; drift?: Operation[]; compatible?: true }
+interface HostCommands { official?: string[]; modules: string[]; light?: true | "apply" | "power" | "compute"; drift?: Operation[]; compatible?: true }
 export const rememberPeers = (deps: Deps, peers: Peer[]) =>
   publishJson(roster(deps), peers.slice(0, MAX_PEERS).map(({ stableId: _, ...peer }) => peer)).catch(() => {});
 export async function rememberHost(deps: Deps, { peer, doc, host: manifest, contractMismatch }: NodeInfo) {
   if (!doc) return;
   const ops = parseOperations(doc, false);
-  const host: HostCommands = { modules: [...new Set(ops.map((op) => op.module))], ...(contractMismatch !== undefined ? { drift: ops, ...(contractMismatch ? {} : { compatible: true as const }) } : manifest?.contractHash.length === 16 ? { light: ops.some((op) => op.module === "gpu") ? "compute" as const : ops.some((op) => op.module === "power") ? "power" as const : ops.some((op) => op.module === "apply") ? "apply" as const : true as const } : {}) };
+  const official = Array.isArray(manifest?.modules) ? manifest.modules.filter(m => m?.origin === "plugin").map(m => m.name) : [];
+  const host: HostCommands = { official, modules: [...new Set(ops.map((op) => op.module))], ...(contractMismatch !== undefined ? { drift: ops, ...(contractMismatch ? {} : { compatible: true as const }) } : manifest?.contractHash.length === 16 ? { light: ops.some((op) => op.module === "gpu") ? "compute" as const : ops.some((op) => op.module === "power") ? "power" as const : ops.some((op) => op.module === "apply") ? "apply" as const : true as const } : {}) };
   await publishJson(hostFile(deps, peer), host).catch(() => {});
 }
 

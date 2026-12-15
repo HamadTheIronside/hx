@@ -7,7 +7,8 @@ each heading below is the date part of the first build that carries the change.
 ## 2026.12.15
 
 - Runs on macOS: load, memory (`kern.memorystatus_level`), swap, filesystems, failed `KeepAlive` agents of the host's
-  login and uptime. CPU temperature, clock sync and reboot required have no unprivileged macOS signal and are left out.
+  login and uptime. Clock sync and pending reboot are omitted. Missing or unreadable launchd evidence is reported.
+- Without a CPU sensor, both platforms report `unknown` instead of a successful check.
 
 ## 2026.12.14
 

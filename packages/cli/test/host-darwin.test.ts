@@ -15,7 +15,7 @@ import { installedPlugins } from "../src/plugin-list.ts";
 import { darwinMounts } from "../plugins/disk/io.ts";
 import { darwinPhysicalDisks, parsePlist } from "../plugins/disk/darwin.ts";
 import { operatorIdentity, parseDscl } from "../src/host/operator-exec.ts";
-import { parseMounts } from "../plugins/disk/index.ts";
+import { groupFilesystems, parseMounts } from "../plugins/disk/index.ts";
 import type { Deps } from "../src/types.ts";
 import { makeKit, type Kit, type KitOpts } from "./helpers.ts";
 
@@ -73,6 +73,11 @@ test("macOS mount output becomes storage rows: system volumes, devfs and autofs 
     "//me@nas/share on /Volumes/share (smbfs, nodev, nosuid, mounted by me)",
     "garbage line",
   ].join("\n");
+  const groups = groupFilesystems(parseMounts(darwinMounts(text)).map(row => ({
+    ...row, sizeBytes: 100, usedBytes: 20, availBytes: 80, usePct: 20,
+  })), false);
+  expect(groups.filter(g => g.fstype === "apfs").map(g => g.sharedFrom))
+    .toEqual(["APFS container disk3", "APFS container disk3", "APFS container disk5"]);
   expect(parseMounts(darwinMounts(text))).toEqual([
     { device: "/dev/disk3s1s1", mount: "/", fstype: "apfs" },
     { device: "/dev/disk3s5", mount: "/System/Volumes/Data", fstype: "apfs" },

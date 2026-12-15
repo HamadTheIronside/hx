@@ -8,7 +8,8 @@ first build that carries the change.
 ## 2026.12.15
 
 - Runs on macOS over unified logging (`log show`, `log stream`): a unit with a dot is a subsystem, otherwise a process
-  name. The allowlist, redaction and priorities work as on Linux.
+  name. Second windows and priority limits are exact. Follow rejects historical windows.
+- Both platforms default to the sole allowed unit. With multiple units, name one explicitly.
 
 ## 2026.12.14
 

@@ -383,6 +383,10 @@ export async function publicMain(argv: string[], deps: Deps): Promise<number> {
 }
 
 if (import.meta.main) {
+  process.stdout.on("error", (error: NodeJS.ErrnoException) => {
+    if (error.code === "EPIPE") process.exit(0);
+    throw error;
+  });
   const argv = process.argv.slice(2);
   const stop = new AbortController();
   // Only the host runs until stopped; a client command keeps the default signal handling.

@@ -256,7 +256,7 @@ const answer = async <T>(work: () => Promise<T>): Promise<T | Response> => {
 
 const string = { type: "string" } as const;
 const at = { type: ["integer", "null"] } as const;
-const timerSchema = { ...string, pattern: UNIT.source, maxLength: 255, description: "A systemd timer; a bare name means <name>.timer" } as const;
+const timerSchema = { ...string, pattern: UNIT.source, maxLength: 255, description: "Exact launchd label on macOS, timer name on Linux (defaults to .timer)" } as const;
 const jobProps = { timer: string, service: string, enabled: { type: "boolean" }, schedule: string, nextRunAt: at, lastRunAt: at,
   result: { type: "string", enum: ["ok", "failed", "running", "unknown"] }, durationMs: at } as const;
 const statusSchema = { type: "object", properties: { ...jobProps, load: string, active: string, sub: string, type: string,
@@ -265,7 +265,7 @@ const statusSchema = { type: "object", properties: { ...jobProps, load: string, 
 /** jobs' procedures over a platform's handlers: one wire shape for every backend. */
 export function jobsProcedures(handlers: JobsHandlers) {
   return defineModule("jobs", [
-    { action: "list", method: "GET", path: "/jobs", summary: "List systemd timers: schedule, next and last run, result",
+    { action: "list", method: "GET", path: "/jobs", summary: "List scheduled jobs: schedule, next and last run, result",
       hx: { readOnly: true, scope: "read" }, query: { pattern: { ...string, pattern: PATTERN.source } },
       response: { type: "array", items: { type: "object", properties: jobProps } },
       handler: ({ url, request }) => answer(async () => {
@@ -273,7 +273,7 @@ export function jobsProcedures(handlers: JobsHandlers) {
         if (pattern !== undefined && !PATTERN.test(pattern)) fail(400, "Invalid timer pattern");
         return handlers.list(pattern, request.signal);
       }) },
-    { action: "status", method: "GET", path: "/jobs/status", summary: "Get a systemd timer, its service's state and whether jobs run allows it",
+    { action: "status", method: "GET", path: "/jobs/status", summary: "Get a scheduled job, its service's state and whether jobs run allows it",
       hx: { readOnly: true, scope: "read" }, query: { timer: timerSchema }, requiredQuery: ["timer"], response: statusSchema,
       handler: ({ url, request }) => answer(() => handlers.status(url.searchParams.get("timer") ?? undefined, request.signal)) },
     { action: "run", method: "POST", path: "/jobs/run", summary: "Run an allowlisted timer's oneshot service now (never retried)",

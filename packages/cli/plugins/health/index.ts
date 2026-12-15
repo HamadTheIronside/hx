@@ -158,7 +158,7 @@ const probes: [string, Probe][] = [
   ["load", async (deps, s) => loadCheck(firstNumber(await deps.read("/proc/loadavg")), deps.cpuCount(), s)],
   ["cpu-temp", async (deps, s) => {
     const found = await cpuTemperature({ list: deps.list, read: (path) => deps.read(path).catch(() => undefined) });
-    if (!found) return { status: "ok", detail: "no CPU temperature sensor" };
+    if (!found) return { status: "unknown", detail: "no CPU temperature sensor" };
     if (found.tempC === undefined) throw new Error(`unreadable CPU sensor ${found.sensor}`);
     const value = round(found.tempC);
     return { status: value >= s.cpuTempFailC ? "fail" : value >= s.cpuTempWarnC ? "warn" : "ok", value,

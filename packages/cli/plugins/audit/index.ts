@@ -102,6 +102,7 @@ export const auditResponse = {
   },
 } as const;
 
+const outcomes = ["served", "attempted", "published", "failed", "refused"];
 const FILTERS = ["since", "actor", "procedure", "outcome", "limit"] as const;
 const word = { type: "string", minLength: 1, maxLength: 255 } as const;
 
@@ -116,7 +117,7 @@ export const auditPlugin = (deps: AuditDeps) => defineModule("audit", [
       since: { ...word, description: "Only rows from this long ago (30m, 24h, 7d) or from an ISO 8601 time" },
       actor: { ...word, description: "Only this caller login" },
       procedure: { ...word, description: "Only this procedure, such as secrets.set" },
-      outcome: { ...word, description: "Only this outcome: served, attempted, published, failed or refused" },
+      outcome: { ...word, enum: outcomes, description: "Only this outcome: served, attempted, published, failed or refused" },
       limit: { type: "integer", minimum: 1, maximum: MAX_LIMIT, description: `Most rows to return (default ${DEFAULT_LIMIT})` },
     },
     response: auditResponse,
@@ -124,6 +125,7 @@ export const auditPlugin = (deps: AuditDeps) => defineModule("audit", [
       const given = new Map<string, string>();
       for (const [key, value] of url.searchParams) {
         if (!(FILTERS as readonly string[]).includes(key) || given.has(key) || !value || value.length > 255) fail(400, `Invalid filter ${key}`);
+        if (key === "outcome" && !outcomes.includes(value)) fail(400, "Invalid audit outcome");
         given.set(key, value);
       }
       const limit = Number(given.get("limit") ?? DEFAULT_LIMIT);

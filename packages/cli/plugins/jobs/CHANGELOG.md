@@ -7,6 +7,7 @@ below is the date part of the first build that carries the change.
 
 ## 2026.12.15
 
+- An incomplete launch agent inventory reports an error instead of silently omitting jobs.
 - Runs on macOS: scheduled launchd agents (`StartInterval`, `StartCalendarInterval`) of the host's login. `jobs.run`
   kicks an allowlisted idle job once; launchd keeps no next or last run time, so those fields are null.
 

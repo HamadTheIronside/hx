@@ -64,13 +64,13 @@ const SYSCTL = "/usr/sbin/sysctl";
 const probes: [string, HealthProbe<HealthDarwinDeps>][] = [
   ["load", async (deps, s) => loadCheck(round(deps.loadavg(), 2), deps.cpuCount(), s)],
   // Apple silicon sensors need powermetrics (root) or private SMC interfaces.
-  ["cpu-temp", async () => ({ status: "ok", detail: "no CPU temperature sensor" })],
+  ["cpu-temp", async () => ({ status: "unknown", detail: "no CPU temperature sensor" })],
   ["memory", async (deps, s) => {
     const text = (await deps.run([SYSCTL, "-n", "kern.memorystatus_level"])).trim();
     const pct = /^\d+$/.test(text) ? Number(text) : Number.NaN;
     if (!(pct >= 0 && pct <= 100)) throw new Error("unreadable kern.memorystatus_level");
     return { status: pct < s.memoryAvailableWarnPct ? "warn" : "ok", value: pct,
-      detail: `${pct}% of memory available (warn below ${s.memoryAvailableWarnPct}%)` };
+      detail: `${pct}% kern.memorystatus_level (warn below ${s.memoryAvailableWarnPct}%)` };
   }],
   // macOS adds swap files as it needs them, so a high share of the current total is routine, not a warning.
   ["swap", async (deps) => {
@@ -85,11 +85,16 @@ const probes: [string, HealthProbe<HealthDarwinDeps>][] = [
   ["launchd", async (deps, s) => {
     const dir = `${deps.home()}/Library/LaunchAgents`;
     const files = (await deps.list(dir)).filter((name) => name.endsWith(".plist")).sort();
+    let unreadable = 0;
     const labels = (await Promise.all(files.map((name) => deps.run(["/usr/bin/plutil", "-convert", "json", "-o", "-", `${dir}/${name}`])
-      .then(keepAliveLabel, () => undefined)))).filter((label) => label !== undefined);
+      .then(keepAliveLabel).catch(() => { unreadable++; return undefined; })))).filter((label) => label !== undefined);
     const jobs = parseLaunchctlList(await deps.run(["/bin/launchctl", "list"]));
     const failed = labels.filter((label) => { const job = jobs.get(label); return !!job && !job.running && job.status !== 0; });
-    return failedCheck(failed, s, "job", (label) => `${label} (exit ${jobs.get(label)!.status})`);
+    const result = failedCheck(failed, s, "job", (label) => `${label} (exit ${jobs.get(label)!.status})`);
+    const missing = labels.filter(label => !jobs.has(label)).length;
+    if (!missing && !unreadable) return result;
+    return { ...result, status: result.status === "fail" ? "fail" : "unknown",
+      detail: `${result.detail} among ${labels.length - missing} inspected KeepAlive jobs, ${missing} missing, ${unreadable} unreadable` };
   }],
   ["uptime", async (deps) => {
     const seconds = (deps.now() - parseBootTime(await deps.run([SYSCTL, "-n", "kern.boottime"]))) / 1000;

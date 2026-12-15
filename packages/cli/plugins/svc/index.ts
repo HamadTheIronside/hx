@@ -214,14 +214,14 @@ const answer = async <T>(work: () => Promise<T>): Promise<T | Response> => {
 /** svc's procedures over a platform's handlers: one wire shape for every backend. */
 export function svcProcedures(handlers: SvcHandlers) {
   return defineModule("svc", [
-    { action: "list", method: "GET", path: "/svc", summary: "List systemd services loaded by the manager", hx: read,
+    { action: "list", method: "GET", path: "/svc", summary: "List services loaded by systemd or launchd", hx: read,
       query: { pattern }, response: { type: "array", items: status },
       handler: ({ url, request }) => answer(() => handlers.list(url.searchParams.get("pattern") ?? undefined, request.signal)) },
-    { action: "status", method: "GET", path: "/svc/status", summary: "Get the state of a systemd unit", hx: read,
+    { action: "status", method: "GET", path: "/svc/status", summary: "Get the state of a service (exact launchd label on macOS, systemd unit on Linux)", hx: read,
       query: { unit }, requiredQuery: ["unit"], response: status,
       handler: ({ url, request }) => answer(() => handlers.status(url.searchParams.get("unit") ?? undefined, request.signal)) },
     ...(["start", "stop", "restart"] as const).map((action) => ({
-      action, method: "POST" as const, path: `/svc/${action}`, summary: `${action[0]!.toUpperCase()}${action.slice(1)} a systemd unit`, hx: actions,
+      action, method: "POST" as const, path: `/svc/${action}`, summary: `${action[0]!.toUpperCase()}${action.slice(1)} a service (exact launchd label on macOS, systemd unit on Linux)`, hx: actions,
       body: { type: "object", properties: { unit, confirm: { type: "boolean" } }, required: ["unit"] },
       response: { type: "object", properties: { ok: { type: "boolean" }, unit, action: string, status,
         ...(action === "restart" ? { requestedUnit: unit, verification } : {}) } },

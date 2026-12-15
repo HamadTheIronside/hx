@@ -13,10 +13,10 @@ export interface RealDarwinJobsOptions extends RealJobsOptions {
   dirs?: string[];
 }
 
-/** `*.plist` files of each readable directory, sorted per directory; an unreadable directory is skipped. */
+/** `*.plist` files of each readable directory, sorted per directory; only absent directories are skipped. */
 export async function plistPaths(dirs: string[]): Promise<string[]> {
   const found = await Promise.all(dirs.map(async (dir) =>
-    (await readdir(dir).catch(() => [] as string[])).filter((name) => name.endsWith(".plist")).sort().map((name) => join(dir, name))));
+    (await readdir(dir).catch((error: NodeJS.ErrnoException) => { if (error.code === "ENOENT") return []; throw error; })).filter((name) => name.endsWith(".plist")).sort().map((name) => join(dir, name))));
   return found.flat();
 }
 

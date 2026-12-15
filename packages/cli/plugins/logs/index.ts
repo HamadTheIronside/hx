@@ -11,6 +11,7 @@ import { compilePatterns, escapeControls, safeMessage } from "./redact.ts";
 export type JournalRunner = (argv: string[], signal: AbortSignal) => AsyncIterable<string>;
 
 export interface LogsDeps {
+  now?: () => number;
   run: JournalRunner;
   /** A signal that aborts after `ms`: the read deadline and the follow cap. */
   deadline: (ms: number) => AbortSignal;
@@ -102,6 +103,7 @@ function allowedUnit(raw: string | undefined, allowed: readonly string[], source
   const unit = raw === undefined ? undefined : source.unitName(raw);
   if (!allowed.length)
     return fail(403, `no unit's ${source.noun} may be read on this host yet; allow units in its host config, e.g. ${example(unit ?? source.exampleUnit)}, and restart hx host --config <file>`);
+  if (raw === undefined && allowed.length === 1) return allowed[0]!;
   if (raw === undefined) return fail(400, `unit is required: name one of ${allowed.join(", ")}`);
   if (!unit) return fail(400, source.invalidUnit);
   if (!allowed.includes(unit))
@@ -236,7 +238,14 @@ export function logsProcedures(deps: LogsDeps, config: LogsConfig, source: LogSo
   async function* lines(argv: string[], input: LogInput, unit: string, signal: AbortSignal, follow: boolean): AsyncGenerator<JournalLine> {
     const bounded = AbortSignal.any([signal, deps.deadline(follow ? FOLLOW_MS : READ_MS)]);
     const limit = follow ? FOLLOW_MAX_ENTRIES : (input.lines ?? DEFAULT_LINES);
-    const safe = (raw: string) => { const parsed = source.parse(raw, unit); return parsed && safeLine(parsed, config); };
+    const seconds = source.tail && input.since?.match(/^(\d+)s$/);
+    const cutoff = seconds ? (deps.now ?? Date.now)() - Number(seconds[1]) * 1000 : undefined;
+    const safe = (raw: string) => {
+      const parsed = source.parse(raw, unit);
+      if (!parsed || (cutoff !== undefined && Date.parse(parsed.timestamp) < cutoff)) return;
+      if (input.priority !== undefined && (parsed.priority === null || parsed.priority > input.priority)) return;
+      return safeLine(parsed, config);
+    };
     let count = 0;
     try {
       if (source.tail && !follow) {
@@ -270,18 +279,18 @@ export function logsProcedures(deps: LogsDeps, config: LogsConfig, source: LogSo
   const prepare = (url: URL, follow: boolean) => {
     const input = query(url);
     const unit = allowedUnit(input.unit, config.units, source);
+    if (source.tail && follow && input.since !== undefined) fail(400, "macOS log stream only follows new entries. Read with --since separately, then follow without --since.");
     return { input, unit, argv: source.argv(input, unit, follow) };
   };
 
   return defineModule("logs", [
     {
       action: "read",
-      summary: "Read recent journal lines of an allowed unit (credentials redacted)",
+      summary: "Read redacted logs. Specify a unit when multiple units are allowed",
       method: "GET",
       path: "/logs",
       hx: read,
       query: querySchema,
-      requiredQuery: ["unit"],
       response: { type: "array", items: journal },
       handler: async ({ url, request }): Promise<JournalLine[] | Response> => {
         try {
@@ -294,12 +303,11 @@ export function logsProcedures(deps: LogsDeps, config: LogsConfig, source: LogSo
     },
     {
       action: "follow",
-      summary: "Follow the journal of an allowed unit (up to five minutes, credentials redacted)",
+      summary: "Follow redacted logs for one allowed unit (up to five minutes, macOS streams new entries only)",
       method: "GET",
       path: "/logs/follow",
       hx: read,
       query: querySchema,
-      requiredQuery: ["unit"],
       stream: true,
       response: journal,
       handler: async ({ url, request }): Promise<Response> => {

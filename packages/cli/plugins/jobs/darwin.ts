@@ -75,14 +75,15 @@ export function jobsDarwinPlugin(deps: JobsDarwinDeps, settings?: unknown) {
     }
   }
 
-  /** Scheduled agents by label; the first plist naming a label wins. Unreadable or unconvertible plists are skipped. */
+  /** Scheduled agents by label; the first plist naming a label wins. An incomplete inventory must never look empty. */
   async function agents(signal: AbortSignal): Promise<AgentPlist[]> {
     const paths = await deps.plists(signal);
     if (paths.length > MAX_TIMERS) fail(502, `more than ${MAX_TIMERS} launch agent plists`);
     const read = await Promise.all(paths.map(async (path) => {
       const run = await exec([PLUTIL, "-convert", "json", "-o", "-", path], signal, READ_TIMEOUT_MS, `plutil ${path}`);
-      if (run.code !== 0) return undefined;
-      try { return agentPlist(JSON.parse(run.stdout)); } catch { return undefined; }
+      if (run.code !== 0) return fail(502, "Incomplete launch agent inventory: plutil could not convert a property list");
+      try { return agentPlist(JSON.parse(run.stdout)); }
+      catch { return fail(502, "Incomplete launch agent inventory: invalid property list JSON"); }
     }));
     const seen = new Map<string, AgentPlist>();
     for (const plist of read) if (plist && !seen.has(plist.label)) seen.set(plist.label, plist);

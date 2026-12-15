@@ -1,5 +1,5 @@
 // Plugin `disk`: filesystem usage of this machine, from /proc/mounts (macOS: mount) + statfs (what `df` does, as data).
-import { allDiskDescription, type DiskGroup, type DiskView, type Filesystem, type PhysicalDisk } from "./wire.ts";
+import { allDiskDescription, apfsContainer, type DiskGroup, type DiskView, type Filesystem, type PhysicalDisk } from "./wire.ts";
 import { defineModule, type Schema } from "@hx-exec/sdk";
 import { collectHardware, type HardwareDeps } from "./hardware.ts";
 import { realDiskDeps, STATFS_TIMEOUT_MS } from "./io.ts";
@@ -121,7 +121,8 @@ export function groupFilesystems(rows: Filesystem[], all: boolean, shares: Recor
     const known = groups.get(key);
     if (known) { if (!known.mounts.includes(mount)) known.mounts.push(mount); continue; }
     const usable = usedBytes + availBytes;
-    groups.set(key, { device: sharedFrom ?? source, fstype, mounts: [mount], ...(sharedFrom ? { sharedFrom } : {
+    const container = fstype === "apfs" ? apfsContainer(device) : undefined;
+    groups.set(key, { ...(container ? { sharedFrom: "APFS container " + container } : {}), device: sharedFrom ?? source, fstype, mounts: [mount], ...(sharedFrom ? { sharedFrom } : {
       sizeBytes, usedBytes, availBytes, usePct: usable > 0 ? 100 * usedBytes / usable : 0,
     }) });
   }
