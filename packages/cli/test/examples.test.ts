@@ -76,6 +76,19 @@ describe("examples gallery", () => {
 describe("example dotfiles", () => {
   const data = readFileSync(join(EXAMPLES, "dotfiles/.chezmoidata.toml"), "utf8");
 
+  test("pinned tools skip absent architectures and reject malformed file hashes", () => {
+    const data = `[sources.shared.demo]
+tier = "base"
+source = "pinned-binary"
+release = "demo"
+[releases.demo]
+version = "1.0"
+[releases.demo.linux-x64.files.demo]
+sha256 = ["${"a".repeat(64)}"]`;
+    expect(toolRules(data, "fedora", "base", "linux", "arm64")).toEqual([]);
+    expect(() => toolRules(data, "fedora", "base", "linux", "x64")).toThrow();
+  });
+
   test.each(["fedora", "debian", "macos"] as const)("the %s tool map parses for every profile", (family) => {
     const os = family === "macos" ? "darwin" : "linux";
     const names = (profile: "base" | "dev" | "server") => toolRules(data, family, profile, os, "arm64").map((r) => `${r.name}:${r.command}:${r.pkg}`);

@@ -164,41 +164,44 @@ const appleSystem = (deps: Deps, path: string) => deps.platform === "darwin" && 
 
 /** The tools .chezmoidata.toml declares for this OS and profile. Other keys in the file are chezmoi's, not hx's. */
 export function toolRules(text: string, family: Family, profile: Profile, os: string, arch: string): Rule[] {
-  const data = Bun.TOML.parse(text) as any;
+  const section = (value: unknown): Record<string, unknown> => {
+    if (value === undefined) return {};
+    if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error();
+    return value as Record<string, unknown>;
+  };
+  const data = section(Bun.TOML.parse(text));
   const tiers = ["base", ...(profile === "server" ? [] : ["common"]), ...(profile === "dev" ? ["dev"] : [])];
   if (data.sources === undefined) {
     // Existing checkouts can report legacy inventory before `me update` loads the source map.
-    const groups = data.packages?.[family];
-    if (!groups || typeof groups !== "object" || typeof groups.base !== "object") return [];
-    const old = tiers.flatMap((group) => Object.entries<string>(groups[group]).map(([command, pkg]) => {
+    const groups = section(section(data.packages)[family]);
+    if (typeof groups.base !== "object") return [];
+    const old = tiers.flatMap((group) => Object.entries(section(groups[group])).map(([command, pkg]) => {
       if (!commandNames.test(command) || typeof pkg !== "string" || !packageName.test(pkg)) throw new Error();
       return { name: command.split("|")[0]!, command, pkg };
     }));
     return [...old, ...(profile === "dev" ? ["uv", "uvx", "docker"].map((name) => ({ name, command: name })) : [])];
   }
-  const section = (value: unknown) => {
-    if (value === undefined) return {};
-    if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error();
-    return value as Record<string, unknown>;
-  };
-  if (!data.sources || typeof data.sources !== "object") throw new Error();
-  const combined = { ...section(data.sources.shared), ...section(data.sources[family]) };
-  return Object.entries<any>(combined).flatMap<Rule>(([name, rule]) => {
+  const sources = section(data.sources);
+  const combined = { ...section(sources.shared), ...section(sources[family]) };
+  return Object.entries(combined).flatMap<Rule>(([name, value]) => {
+    const rule = section(value);
     const command = rule.command ?? name;
-    if (!packageName.test(name) || typeof command !== "string" || !packageName.test(command) || !["base", "common", "dev"].includes(rule.tier)) throw new Error();
+    if (!packageName.test(name) || typeof command !== "string" || !packageName.test(command) || typeof rule.tier !== "string" || !["base", "common", "dev"].includes(rule.tier)) throw new Error();
     if (!tiers.includes(rule.tier)) return [];
     if (rule.source === "pinned-binary") {
-      const release = data.releases[rule.release];
+      if (typeof rule.release !== "string") throw new Error();
+      const release = section(section(data.releases)[rule.release]);
       // A pinned build is per OS and architecture; macOS needs its own `darwin-<arch>` entry.
       const build = release[`${os}-${arch}`] ?? (os === "linux" ? release[arch] : undefined);
       if (!build) return [];
-      const sha = build.files[command].sha256;
+      const sha = section(section(section(build).files)[command]).sha256;
+      if (typeof sha !== "string" || typeof release.version !== "string") throw new Error();
       if (!/^[a-f0-9]{64}$/.test(sha) || !/^[0-9][0-9a-z.-]+$/.test(release.version)) throw new Error();
       return [{ name, command, sha, version: release.version, strict: true }];
     }
     if (typeof rule.package !== "string" || !packageName.test(rule.package)) throw new Error();
     if (rule.source === "system" && rule.repo === undefined) return [{ name, command, pkg: rule.package, strict: true }];
-    if (rule.source === "vendor-repo" && isVendor(family, rule.package, rule.repo)) return [{ name, command, pkg: rule.package, repo: rule.repo, strict: true }];
+    if (rule.source === "vendor-repo" && typeof rule.repo === "string" && isVendor(family, rule.package, rule.repo)) return [{ name, command, pkg: rule.package, repo: rule.repo, strict: true }];
     throw new Error();
   });
 }
