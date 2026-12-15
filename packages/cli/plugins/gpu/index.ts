@@ -236,7 +236,8 @@ export const gpuResponse = {
   },
 } as const;
 
-export const gpuPlugin = (deps: GpuDeps) => defineModule("gpu", [
+/** The gpu procedures around one way to read the devices; the wire is the same on every platform. */
+export const gpuProcedures = (devices: () => Promise<GpuView>) => defineModule("gpu", [
   {
     action: "devices",
     summary: "GPUs of this machine: model, driver, utilization, memory, temperature, power and processes",
@@ -244,9 +245,11 @@ export const gpuPlugin = (deps: GpuDeps) => defineModule("gpu", [
     path: "/gpu",
     hx: { readOnly: true, scope: "read" },
     response: gpuResponse,
-    handler: (): Promise<GpuView> => gpuDevices(deps),
+    handler: (): Promise<GpuView> => devices(),
   },
 ]);
+
+export const gpuPlugin = (deps: GpuDeps) => gpuProcedures(() => gpuDevices(deps));
 
 /** Loading this file by path (`{"modules": [".../gpu/index.ts"]}`) serves the plugin on the real machine. */
 export const procedures = gpuPlugin(realGpuDeps());

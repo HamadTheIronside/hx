@@ -23,6 +23,8 @@ import { ref } from '../data/release';
           <dl>
             <dt>Commands</dt>
             <dd><code>{p.name} {p.commands.join(' · ')}</code></dd>
+            <dt>Runs on</dt>
+            <dd>{p.runsOn}</dd>
             <dt>Enable</dt>
             <dd>{p.enable.startsWith('hx ') ? <code>{p.enable}</code> : p.enable === 'host config' ? <a href={`${base}docs/plugin-reference/#${p.name}`}>by hand, in the host config</a> : p.enable}</dd>
             <dt>Changes</dt>
@@ -48,7 +50,8 @@ import { ref } from '../data/release';
     <p>Name plugins in the host config, next to <a href={`${base}docs/writing-a-plugin/`}>your own</a>, which go under <code>modules</code>:</p>
     <pre><code>{'{"plugins": ["disk"], "modules": ["./rootfs.ts"]}'}</code></pre>
     <ul>
-      <li><code>hx host</code> with no config serves the read-only plugins: {plugins.filter((p) => p.defaultOn).map((p, i, all) => <><code>{p.name}</code>{i < all.length - 2 ? ', ' : i === all.length - 2 ? ' and ' : ''}</>)}.</li>
+      <li><code>hx host</code> with no config on Linux serves the read-only plugins: {plugins.filter((p) => p.defaultOn).map((p, i, all) => <><code>{p.name}</code>{i < all.length - 2 ? ', ' : i === all.length - 2 ? ' and ' : ''}</>)}.</li>
+      <li>Every plugin also runs on a Mac, using the Mac's own tools (launchd, unified logging, <code>pmset</code>, <code>diskutil</code>, <code>system_profiler</code>). Details that need root there, like temperatures, are left out and say why.</li>
       <li>With a config, only the plugins it names run. A config that lists only <code>modules</code> turns every official plugin off.</li>
       <li>Plugins that change a machine or handle secrets are never on unless named.</li>
       <li><code>plugins</code> holds names only, so editing that list can’t load new code. An unknown name fails the config check and lists the catalog.</li>

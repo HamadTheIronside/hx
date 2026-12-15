@@ -36,7 +36,7 @@ The official commands are listed in the [plugin reference](/hx/docs/plugin-refer
 | `hx [@<node>\|@all] nodes` | Tailnet nodes with host status, version and plugins. |
 | `hx [@<node>\|@all] plugin list` | Plugins in this client, or installed and enabled on nodes, with versions. |
 | `hx init [--name <n>] [--dry-run]` | Installs Tailscale, names this device and signs in. |
-| `hx init --plugins <a,b\|read-only\|none> [--yes]` | Also writes this Linux device's host config. |
+| `hx init --plugins <a,b\|read-only\|none> [--yes]` | Also writes this device's host config (Linux or macOS). |
 | `hx plugin show <name> [--json]` | One plugin from this build: risk, state here, how to enable it, its settings, and every command with its flags. Needs no host. |
 | `hx plugin enable\|disable <name> [--config <file>] [--yes]` | Edits this device's host config. Restarts nothing. |
 | `hx ssh <node> [-- <command...>]` | Interactive Tailscale SSH session, or one command. |
@@ -44,8 +44,8 @@ The official commands are listed in the [plugin reference](/hx/docs/plugin-refer
 | `hx cp <src> <dst>` | Copies a file or directory. Remote paths are `@node:/path`. |
 | `hx sync <src> <dst>` | Syncs a directory. Takes `--dry-run`, `--delete --yes` and `--watch`. |
 | `hx completion bash\|zsh\|fish` | Prints a shell completion script. |
-| `hx host [--config <file>] [--check-config]` | Serves this machine. Linux only. See [Host setup](/hx/docs/host-setup/). |
-| `hx host install\|uninstall\|status` | Runs the host at boot with systemd. |
+| `hx host [--config <file>] [--check-config]` | Serves this machine. Linux and macOS. See [Host setup](/hx/docs/host-setup/). |
+| `hx host install\|uninstall\|status` | Runs the host at boot: a systemd service on Linux, a launchd agent of your login on macOS. |
 | `hx update [--dry-run] [--rollback] [--status] [--auto]` | [Signed updates](/hx/docs/updates/) from this project's GitHub Releases. |
 | `hx [@all] health [--json]` | Checks this device and suggests fixes for setup problems. Combines results from every node serving `health`: exit 0 ok, 1 warn, 2 fail. A node that answered before and now doesn't is `unknown`. |
 | `hx [@<node>\|@all] specs --diff [--section <name>]` | What hardware changed since your previous `--diff`, from a snapshot kept on this device (no serials, MACs or sensor readings). |

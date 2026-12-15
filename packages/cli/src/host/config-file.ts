@@ -43,7 +43,7 @@ export async function readHostConfigFile(path: string): Promise<HostConfigFile |
 
 /** Everything `hx host --check-config` checks for the public host. */
 export async function loadPublicConfig(path: string,
-  options: { catalog?: PluginCatalog; settings?: Readonly<Record<string, unknown>> } = {}): Promise<LoadedConfig> {
+  options: { catalog?: PluginCatalog; settings?: Readonly<Record<string, unknown>>; platform?: string } = {}): Promise<LoadedConfig> {
   const loaded = await loadHostConfig(path, [], options);
   const operatorOnly = loaded.procedures.find(p => p.operatorOnly);
   if (operatorOnly && !loaded.operator) {
@@ -56,7 +56,7 @@ export async function loadPublicConfig(path: string,
  * Validate `next` beside the target (plugin paths resolve from there), then rename it into place. A rejected
  * config leaves the old file untouched. Symlinks are refused: whatever manages one owns its content.
  */
-export async function writeHostConfigFile(path: string, next: HostConfigFile, deps: Pick<Deps, "isRoot" | "now">, catalog?: PluginCatalog) {
+export async function writeHostConfigFile(path: string, next: HostConfigFile, deps: Pick<Deps, "isRoot" | "now"> & Partial<Pick<Deps, "platform">>, catalog?: PluginCatalog) {
   const current = await lstat(path).catch(() => undefined);
   if (current && !current.isFile()) throw new HxError(`host config ${path}: not a regular file; edit its target`, 2);
   const staged = join(dirname(path), `.${basename(path)}.${process.pid}.${deps.now()}.tmp`);
@@ -66,7 +66,7 @@ export async function writeHostConfigFile(path: string, next: HostConfigFile, de
     await writeFile(staged, JSON.stringify(next, null, 2) + "\n", { flag: "wx" });
   } catch (error) { throw unwritable(error); }
   try {
-    try { await loadPublicConfig(staged, catalog ? { catalog } : {}); }
+    try { await loadPublicConfig(staged, { ...(catalog ? { catalog } : {}), ...(deps.platform ? { platform: deps.platform } : {}) }); }
     catch (error) { throw new HxError((error as Error).message.replaceAll(staged, path), 2); }
     try {
       if (current) {

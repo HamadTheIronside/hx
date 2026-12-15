@@ -6,21 +6,21 @@ description: Every official plugin with its commands, risk, settings and changel
 Official plugins are compiled into hx. This table is generated from the catalog of this version.
 
 <!-- generated:plugins reference -->
-| Plugin | Risk | Commands | Enable |
-| --- | --- | --- | --- |
-| [`disk`](#disk) | read-only | `disk usage` | on by default |
-| [`specs`](#specs) | read-only | `specs collect` | on by default |
-| [`gpu`](#gpu) | read-only | `gpu devices` | on by default |
-| [`health`](#health) | read-only | `health check` | on by default |
-| [`logs`](#logs) | read-only | `logs read\|follow` | on by default |
-| [`power`](#power) | mutating | `power plan\|apply` | `hx plugin enable power` |
-| [`wake`](#wake) | mutating | `wake targets\|send` | `hx plugin enable wake` |
-| [`gap`](#gap) | mutating | `gap add\|list\|show\|close` | `hx plugin enable gap` |
-| [`secrets`](#secrets) | sensitive | `secrets list\|check\|expiry\|set\|rm` | host config |
-| [`svc`](#svc) | mutating | `svc list\|status\|start\|stop\|restart` | `hx plugin enable svc` |
-| [`docker`](#docker) | mutating | `docker containers\|topology\|logs\|action` | `hx plugin enable docker` |
-| [`jobs`](#jobs) | mutating | `jobs list\|status\|run` | `hx plugin enable jobs` |
-| [`audit`](#audit) | sensitive | `audit list` | `hx plugin enable audit` |
+| Plugin | Risk | Commands | Runs on | Enable |
+| --- | --- | --- | --- | --- |
+| [`disk`](#disk) | read-only | `disk usage` | Linux, macOS | on by default |
+| [`specs`](#specs) | read-only | `specs collect` | Linux, macOS | on by default |
+| [`gpu`](#gpu) | read-only | `gpu devices` | Linux, macOS | on by default |
+| [`health`](#health) | read-only | `health check` | Linux, macOS | on by default |
+| [`logs`](#logs) | read-only | `logs read\|follow` | Linux, macOS | on by default |
+| [`power`](#power) | mutating | `power plan\|apply` | Linux, macOS | `hx plugin enable power` |
+| [`wake`](#wake) | mutating | `wake targets\|send` | Linux, macOS | `hx plugin enable wake` |
+| [`gap`](#gap) | mutating | `gap add\|list\|show\|close` | Linux, macOS | `hx plugin enable gap` |
+| [`secrets`](#secrets) | sensitive | `secrets list\|check\|expiry\|set\|rm` | Linux, macOS | host config |
+| [`svc`](#svc) | mutating | `svc list\|status\|start\|stop\|restart` | Linux, macOS | `hx plugin enable svc` |
+| [`docker`](#docker) | mutating | `docker containers\|topology\|logs\|action` | Linux, macOS | `hx plugin enable docker` |
+| [`jobs`](#jobs) | mutating | `jobs list\|status\|run` | Linux, macOS | `hx plugin enable jobs` |
+| [`audit`](#audit) | sensitive | `audit list` | Linux, macOS | `hx plugin enable audit` |
 <!-- /generated:plugins -->
 
 Enable a plugin on the host it should run on, then restart that host:

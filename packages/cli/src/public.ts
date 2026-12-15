@@ -59,21 +59,26 @@ const PLUGIN_DETAILS = () => `  list     every official plugin in this build, it
   remote   hx @<node> plugin enable|disable runs on that node over Tailscale SSH, as your login, with --restart
 `;
 
-const HOST_DETAILS = (deps: Deps) => `  config   without --config: ${hostConfigPath(deps)} for you, ${SYSTEM_HOST_CONFIG} for root and the installed service;
-           no file serves the read-only plugins. --check-config validates a file and loads your plugins without serving
+const HOST_DETAILS = (deps: Deps) => `  config   without --config: ${hostConfigPath(deps)} for you, ${SYSTEM_HOST_CONFIG} for root and the Linux service
+           (macOS: the agent reads yours); no file serves the read-only plugins.
+           --check-config validates a file and loads your plugins without serving
   keys     schemaVersion: ${HOST_CONFIG_SCHEMA}; plugins: names from hx plugin list; settings: per plugin, see hx plugin show <name>;
            modules: your own plugins (local TypeScript files, relative to the config); allowedLogins: "<login>" or "tag:<name>" -> read|write
            (default: only this node's own user); operator: {"user", "home"}, the account operator-only procedures run
-           as (the host must run as root or as that account: hx host install --user root)
+           as (Linux: the host must run as root or as that account, hx host install --user root; macOS: your login only)
   modules  each file is one of your plugins: it exports procedures built with @hx-exec/sdk (npm i -D @hx-exec/sdk for types; the host supplies it).
            The host checks requests against your declared schemas; its testHost runs your procedures in tests.
            Your plugins run with the host's privileges, unsandboxed: load only code you trust
-  install  runs the host at boot with systemd (needs root); --dry-run prints the unit and commands first;
+  install  Linux: runs the host at boot with systemd (needs root); --dry-run prints the unit and commands first;
            --user picks the account it runs as; status exits 0 when enabled and active.
            sudo may not find a per-user hx (run sudo "$(command -v hx)"), and that account must be able to read hx,
            the config and your plugin files: keep them out of a private home, or pick --user
+  macOS    install (no sudo) loads a launchd agent of your login: ~/Library/LaunchAgents/hx-host.plist, log
+           ~/Library/Logs/hx-host.log; it starts at login (the Tailscale app runs there) and launchd restarts it when
+           it fails. Restart it: launchctl kickstart -k gui/$(id -u)/hx-host. svc and jobs manage your login's
+           launchd agents, logs reads unified logging, power uses pmset
   apply    restart the host after changing its config or a plugin file
-  updates  hx update restarts the service; --auto-update adds a timer that updates it from the signed channel
+  updates  hx update restarts the service; --auto-update (Linux) adds a timer that updates it from the signed channel
 `;
 
 const INIT_DETAILS = () => `  installs Tailscale if missing, enables it at boot, names this device and signs in (opens a browser); uses sudo.
@@ -215,7 +220,7 @@ const commands: Command[] = [
     } },
   { name: "update", usage: UPDATE_USAGE, summary: "install the newest signed release here, on a node or on every host", reach: "all",
     run: async (top, deps) => updateCommand(top, deps) },
-  { name: "host", usage: HOST_USAGE, summary: "serve this machine's plugins to your tailnet devices (Linux); install runs it at boot", reach: "local",
+  { name: "host", usage: HOST_USAGE, summary: "serve this machine's plugins to your tailnet devices (Linux, macOS); install runs it at boot", reach: "local",
     details: HOST_DETAILS,
     // Parsed from raw argv in publicMain: host flags are not client globals.
     run: () => { throw new HxError(`usage: ${HOST_USAGE}`, 2); } },

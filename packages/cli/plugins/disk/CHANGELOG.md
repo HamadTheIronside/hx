@@ -4,6 +4,12 @@ The `disk` official plugin (`disk.usage`, `GET /disk`). Until it is released on
 its own, its version is the hx build version (`YYYY.MM.DD-<sha>`); each heading
 below is the date part of the first build that carries the change.
 
+## 2026.12.15
+
+- macOS: mounts from `mount`, usage from statfs; system volumes beside Data, devfs and
+  Time Machine snapshots are left out. Physical disks come from `diskutil` (bus, model,
+  SMART status, the volumes on each disk).
+
 ## 2026.12.14
 
 - Official plugin `disk`, read-only, in the public host's read-only preset; the

@@ -6,6 +6,11 @@ The `svc` official plugin (`svc.list`, `GET /svc`; `svc.status`,
 is the hx build version (`YYYY.MM.DD-<sha>`); each heading below is the date
 part of the first build that carries the change.
 
+## 2026.12.15
+
+- Runs on macOS over the launchd agents of the host's login (`gui/<uid>`): list and status read `launchctl`, start,
+  stop and restart use `kickstart` and `kill`, limited to the allowlist as on Linux.
+
 ## 2026.12.14
 
 - Official plugin `svc`, a write plugin: explicit opt-in, never in the public

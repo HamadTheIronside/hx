@@ -5,6 +5,11 @@ The `jobs` official plugin (`jobs.list`, `GET /jobs`; `jobs.status`,
 own, its version is the hx build version (`YYYY.MM.DD-<sha>`); each heading
 below is the date part of the first build that carries the change.
 
+## 2026.12.15
+
+- Runs on macOS: scheduled launchd agents (`StartInterval`, `StartCalendarInterval`) of the host's login. `jobs.run`
+  kicks an allowlisted idle job once; launchd keeps no next or last run time, so those fields are null.
+
 ## 2026.12.14
 
 - Official plugin `jobs`, a write plugin: explicit opt-in, never in the public

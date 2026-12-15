@@ -18,7 +18,8 @@ test("the catalog data has every official plugin, with risk, commands and how to
     expect(p.summary).toBe(plugin.summary);
     expect(p.risk).toBe(plugin.access === "read" ? "read-only" : plugin.access === "write" ? "mutating" : "sensitive");
     expect(p.commands.length).toBeGreaterThan(0);
-    expect(p.defaultOn).toBe(readOnlyPreset().includes(p.name as never));
+    expect(p.defaultOn).toBe(readOnlyPreset(undefined, "linux").includes(p.name as never));
+    expect(p.runsOn).toBe(plugin.linuxOnly ? "Linux" : "Linux, macOS");
     expect(p.settings).toEqual({ ...plugin.settings });
     expect(p.enable).toBe(p.defaultOn ? "on by default" : (NO_DEFAULTS as readonly string[]).includes(p.name) ? "host config" : `hx plugin enable ${p.name}`);
   }
@@ -30,7 +31,8 @@ test("generated tables are re-rendered in place and anything else is kept", () =
   const out = regenerate(text, "plugin-reference.md", items);
   expect(out).toBe(`# Title\n\n<!-- generated:plugins reference -->\n${renderTable("reference", items)}\n<!-- /generated:plugins -->\n\nAfter.\n`);
   expect(regenerate(out, "plugin-reference.md", items)).toBe(out);
-  expect(renderTable("reference", items)).toContain("| [`disk`](#disk) | read-only | `disk usage` | on by default |");
+  expect(renderTable("reference", items)).toContain("| [`disk`](#disk) | read-only | `disk usage` | Linux, macOS | on by default |");
+  expect(renderTable("reference", items)).toContain("| [`specs`](#specs) | read-only | `specs collect` | Linux, macOS | on by default |");
   expect(() => regenerate("no table\n", "plugin-reference.md", items)).toThrow("no generated plugin table");
   expect(() => renderTable("readme", items)).toThrow("unknown plugin table format");
   const settings = renderTable("settings");

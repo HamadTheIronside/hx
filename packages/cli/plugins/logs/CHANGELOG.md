@@ -5,6 +5,11 @@ The `logs` official plugin (`logs.read`, `GET /logs`; `logs.follow`,
 build version (`YYYY.MM.DD-<sha>`); each heading below is the date part of the
 first build that carries the change.
 
+## 2026.12.15
+
+- Runs on macOS over unified logging (`log show`, `log stream`): a unit with a dot is a subsystem, otherwise a process
+  name. The allowlist, redaction and priorities work as on Linux.
+
 ## 2026.12.14
 
 - Official plugin `logs`, the systemd journal: read-only, in the public host's

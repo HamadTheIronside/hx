@@ -15,8 +15,10 @@ export interface CatalogItem {
   summary: string;
   risk: "read-only" | "mutating" | "sensitive";
   commands: string[];
-  /** Served by a host without a config. */
+  /** Served by a Linux host without a config (a macOS host serves those of them that run there). */
   defaultOn: boolean;
+  /** Where a host can serve it: "Linux" for a plugin that needs systemd, /proc or sysfs, else "Linux, macOS". */
+  runsOn: string;
   /** How to turn it on: "on by default", an `hx plugin enable` command, or "host config" for a plugin without defaults. */
   enable: string;
   /** Repository-relative path of its changelog. */
@@ -26,14 +28,16 @@ export interface CatalogItem {
 }
 
 export function catalog(plugins: PluginCatalog = officialPlugins, names: readonly string[] = OFFICIAL_PLUGINS): CatalogItem[] {
-  const preset = new Set<string>(readOnlyPreset(plugins));
+  // The Linux preset, whatever machine builds the docs.
+  const preset = new Set<string>(readOnlyPreset(plugins, "linux"));
   return names.map((name) => {
     const plugin = plugins[name];
     if (!plugin) throw new Error(`catalog has no plugin ${name}`);
     const commands = [...new Set(plugin.procedures().map((p) => p.action))];
     const defaultOn = preset.has(name);
     const enable = defaultOn ? "on by default" : (NO_DEFAULTS as readonly string[]).includes(name) ? "host config" : `hx plugin enable ${name}`;
-    return { name, summary: plugin.summary, risk: riskOf(plugin.access) as CatalogItem["risk"], commands, defaultOn, enable,
+    return { name, summary: plugin.summary, risk: riskOf(plugin.access) as CatalogItem["risk"], commands, defaultOn,
+      runsOn: plugin.linuxOnly ? "Linux" : "Linux, macOS", enable,
       changelog: `packages/cli/plugins/${name}/CHANGELOG.md`, settings: { ...plugin.settings } };
   });
 }
@@ -45,8 +49,8 @@ const enableCell = (p: CatalogItem) => (p.enable.startsWith("hx ") ? `\`${p.enab
 /** The table for one place: `reference` (the website's plugin reference) or `settings` (the configuration page). */
 export function renderTable(format: string, items: CatalogItem[] = catalog()): string {
   if (format === "reference") {
-    return ["| Plugin | Risk | Commands | Enable |", "| --- | --- | --- | --- |",
-      ...items.map((p) => `| [\`${p.name}\`](#${p.name}) | ${p.risk} | ${commandsCell(p)} | ${enableCell(p)} |`)].join("\n");
+    return ["| Plugin | Risk | Commands | Runs on | Enable |", "| --- | --- | --- | --- | --- |",
+      ...items.map((p) => `| [\`${p.name}\`](#${p.name}) | ${p.risk} | ${commandsCell(p)} | ${p.runsOn} | ${enableCell(p)} |`)].join("\n");
   }
   if (format === "settings") {
     return ["| Plugin | Setting | Meaning |", "| --- | --- | --- |",

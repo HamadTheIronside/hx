@@ -19,21 +19,21 @@ export interface SpecsDeps {
   resolve(path: string): Promise<string | undefined>;
   inventory?(node: string): DiskInventory;
 }
-const text = (value: string | undefined) => {
+export const text = (value: string | undefined) => {
   const v = value?.trim();
   return v && !/^(?:not specified|none|unknown|n\/a|\[n\/a\]|default string|to be filled by o\.e\.m\.|not supported)$/i.test(v) ? v : undefined;
 };
 const number = (value: string | undefined) => /^-?\d+(?:\.\d+)?\b/.test(value ?? '') ? Number.parseFloat(value!) : undefined;
-const row = (id: string, kind: string, values: Record<string, SpecValue | undefined>): SpecRow => ({ id, kind,
+export const row = (id: string, kind: string, values: Record<string, SpecValue | undefined>): SpecRow => ({ id, kind,
   values: Object.fromEntries(Object.entries(values).filter((entry): entry is [string, SpecValue] => entry[1] !== undefined)) });
 const fields = (data?: string) => Object.fromEntries((data ?? '').split('\n').flatMap(line => {
   const m = /^\s*([^:]+):\s*(.+)$/.exec(line); return m ? [[m[1]!.trim(), m[2]!.trim()]] : [];
 }));
-const section = (rows: SpecRow[], notes: string[] = [], complete = true): SpecSection => ({ rows, notes, complete });
+export const section = (rows: SpecRow[], notes: string[] = [], complete = true): SpecSection => ({ rows, notes, complete });
 const unavailable = (d: SpecsDeps, tool: string) => `unavailable: ${tool} ${d.available(tool) ? 'did not return data' : 'missing'}`;
 const parts = async (d: SpecsDeps, base: string, keys: Record<string, string>) => Object.fromEntries(await Promise.all(
   Object.entries(keys).map(async ([key, file]) => [key, text(await d.read(`${base}/${file}`))])));
-const identifier = (value: string | undefined, reveal: boolean) => value ? reveal ? value : '[redacted]' : undefined;
+export const identifier = (value: string | undefined, reveal: boolean) => value ? reveal ? value : '[redacted]' : undefined;
 
 async function system(d: SpecsDeps, virt: string | undefined, reveal: boolean) {
   const [values, serial, release, kernel, secure, efivar] = await Promise.all([
@@ -372,7 +372,8 @@ export const specsResponse = {
 const badRequest = (error: string) => Response.json({ error }, { status: 400 });
 const isSection = (name: string): name is SpecsSectionName => (SPECS_SECTIONS as readonly string[]).includes(name);
 
-export const specsPlugin = (deps: SpecsDeps) => defineModule('specs', [
+/** The specs procedures around one way to collect the inventory; the wire is the same on every platform. */
+export const specsProcedures = (collect: (node: string, reveal: boolean) => Promise<Specs>) => defineModule('specs', [
   {
     action: 'collect',
     summary: 'Hardware inventory of this machine',
@@ -390,13 +391,15 @@ export const specsPlugin = (deps: SpecsDeps) => defineModule('specs', [
       const only = url.searchParams.getAll('section');
       if (only.length > 1) return badRequest('section may be given once');
       if (only.length && !isSection(only[0]!)) return badRequest(`Unknown section; one of: ${SPECS_SECTIONS.join(', ')}`);
-      const specs = await collectSpecs(deps, node, reveal[0] === 'true');
+      const specs = await collect(node, reveal[0] === 'true');
       const name = only[0] as SpecsSectionName | undefined;
       const body: Specs = name ? { ...specs, sections: specs.sections[name] ? { [name]: specs.sections[name] } : {} } : specs;
       return Response.json(body, { headers: { 'cache-control': 'private, no-store' } });
     },
   },
 ]);
+
+export const specsPlugin = (deps: SpecsDeps) => specsProcedures((node, reveal) => collectSpecs(deps, node, reveal));
 
 /** The specs plugin has no settings. */
 export function specsSettings(value: unknown): undefined {

@@ -5,9 +5,10 @@ import { dirname, resolve } from "node:path";
 import { cacheDir } from "../cache.ts";
 import { enablePlugins } from "../host/config.ts";
 import { hostConfigPath, readHostConfigFile, SYSTEM_HOST_CONFIG, type HostConfigFile } from "../host/config-file.ts";
-import { officialPlugins, readOnlyPreset } from "../host/plugins.ts";
+import { HOST_PLATFORMS, officialPlugins, readOnlyPreset } from "../host/plugins.ts";
 import { parseUnit } from "../host/host-service.ts";
 import { HOST_SERVICE } from "../host/service.ts";
+import { AGENT_LABEL, agentLog, agentPath, parseAgent, parsePrint, realAgentIO } from "../host/launchd.ts";
 import { isOfficialPlugin, noDefaultsHint } from "../plugin-names.ts";
 import { shQuote } from "../remote.ts";
 import { MAC_APP_CLI, type TailscaleState } from "../tailnet-inventory.ts";
@@ -60,8 +61,32 @@ function tailscaleCheck(input: DoctorInput, deps: Deps): DeviceCheck {
 /** `ours`: written by `hx host install`, so without a config it serves the read-only preset. */
 interface Service { config: string; ours: boolean; enabled: boolean; active: boolean }
 
-/** The installed hx-host unit, read through systemd; undefined when there is none. */
+/** How to look after the service on this platform: systemd on Linux, the launchd agent on macOS. */
+function serviceWords(deps: Deps) {
+  if (deps.platform === "darwin") {
+    const target = `gui/$(id -u)/${AGENT_LABEL}`;
+    return { name: `the ${AGENT_LABEL} agent`, enable: "hx host install", start: `hx host install (why it stopped: tail -n 20 ${shQuote(agentLog(deps.homedir))})`,
+      logs: `tail -n 20 ${shQuote(agentLog(deps.homedir))}`, restart: `launchctl kickstart -k ${target}`, install: (config: string) => `hx host install --config ${config}` };
+  }
+  return { name: `${HOST_SERVICE}.service`, enable: `sudo systemctl enable ${HOST_SERVICE}`,
+    start: `sudo systemctl enable --now ${HOST_SERVICE} (why it stopped: journalctl -u ${HOST_SERVICE} -n 20)`,
+    logs: `journalctl -u ${HOST_SERVICE} -n 20`, restart: `sudo systemctl restart ${HOST_SERVICE}`, install: (config: string) => `sudo "$(command -v hx)" host install --config ${config}` };
+}
+
+/** The installed launchd agent; undefined when there is none. */
+async function agentState(deps: Deps): Promise<Service | undefined> {
+  const text = await realAgentIO.read(agentPath(deps.homedir));
+  if (text === undefined) return undefined;
+  const agent = parseAgent(text);
+  const id = (await deps.exec(["id", "-u"])).stdout.trim();
+  const r = await deps.exec(["launchctl", "print", `gui/${id}/${AGENT_LABEL}`]);
+  const state = parsePrint(r.code, r.stdout);
+  return { config: agent.config ?? hostConfigPath(deps), ours: agent.ours, enabled: state.loaded, active: state.running };
+}
+
+/** The installed hx-host unit, read through systemd (macOS: the launchd agent); undefined when there is none. */
 async function hostServiceState(deps: Deps): Promise<Service | undefined> {
+  if (deps.platform === "darwin") return agentState(deps);
   const unit = await deps.exec(["systemctl", "cat", `${HOST_SERVICE}.service`]);
   if (unit.code !== 0) return undefined;
   const line = (key: string) => unit.stdout.split("\n").find((l) => l.startsWith(`${key}=`))?.slice(key.length + 1);
@@ -90,6 +115,7 @@ const pluginFiles = (view: HostView) => (view.file?.modules ?? []).map((m) => re
 
 async function hostConfigCheck(view: HostView, self: NodeInfo | undefined, deps: Deps): Promise<DeviceCheck> {
   const { path, file, error, service } = view;
+  const words = serviceWords(deps);
   const validate = `hx host --check-config --config ${shQuote(path)}`;
   const issues: Issue[] = [];
   if (error) issues.push({ status: "fail", detail: error, fix: `edit ${shQuote(path)}, then: ${validate}` });
@@ -105,27 +131,27 @@ async function hostConfigCheck(view: HostView, self: NodeInfo | undefined, deps:
     }
   }
   if (service && !(service.enabled && service.active)) {
-    issues.push({ status: service.active ? "warn" : "fail", detail: `${HOST_SERVICE}.service is ${service.active ? "not enabled at boot" : "not running"}`,
-      fix: service.active ? `sudo systemctl enable ${HOST_SERVICE}` : `sudo systemctl enable --now ${HOST_SERVICE} (why it stopped: journalctl -u ${HOST_SERVICE} -n 20)` });
+    issues.push({ status: service.active ? "warn" : "fail", detail: `${words.name} is ${service.active ? "not enabled at boot" : "not running"}`,
+      fix: service.active ? words.enable : words.start });
   } else if (service && self && self.status !== "ok") {
-    issues.push({ status: "warn", detail: `${HOST_SERVICE}.service is running but does not answer`, fix: `journalctl -u ${HOST_SERVICE} -n 20` });
+    issues.push({ status: "warn", detail: `${words.name} is running but does not answer`, fix: words.logs });
   } else if (!service && file && self && self.status !== "ok") {
     issues.push({ status: "warn", detail: `${path} is set up but no hx host answers on this device`,
-      fix: `hx host --config ${shQuote(path)} (at boot: sudo "$(command -v hx)" host install --config ${shQuote(path)})` });
+      fix: `hx host --config ${shQuote(path)} (at boot: ${words.install(shQuote(path))})` });
   }
-  const fine = file ? `${path}${service ? `, served by ${HOST_SERVICE}.service` : ""}`
+  const fine = file ? `${path}${service ? `, served by ${words.name}` : ""}`
     : !service ? "not set up: hx host is optional"
-    : service.ours ? `no config file: ${HOST_SERVICE}.service serves the read-only plugins` : `no config file; ${HOST_SERVICE}.service was not written by hx host install`;
+    : service.ours ? `no config file: ${words.name} serves the read-only plugins` : `no config file; ${words.name} was not written by hx host install`;
   return result("host config", fine, issues);
 }
 
-function pluginsCheck(view: HostView, self: NodeInfo | undefined, healthServed: boolean): DeviceCheck {
+function pluginsCheck(view: HostView, self: NodeInfo | undefined, healthServed: boolean, deps: Deps): DeviceCheck {
   const { path, file, service, error } = view;
   const issues: Issue[] = [];
   // Without a config, only a unit hx installed is known to serve the preset.
   const hosting = !!(file || service?.ours) && !error;
-  const enabled = file?.plugins ?? readOnlyPreset();
-  const restart = service ? `sudo systemctl restart ${HOST_SERVICE}` : `restart hx host --config ${shQuote(path)}`;
+  const enabled = file?.plugins ?? readOnlyPreset(undefined, deps.platform);
+  const restart = service ? serviceWords(deps).restart : `restart hx host --config ${shQuote(path)}`;
   if (hosting) {
     const served = self?.status === "ok" ? new Set(operationsOf(self).map((op) => op.module)) : undefined;
     const stale: string[] = [];
@@ -136,7 +162,7 @@ function pluginsCheck(view: HostView, self: NodeInfo | undefined, healthServed: 
         issues.push({ status: "fail", detail: `plugin "${name}" has no settings`, fix: noDefaultsHint(name) });
       } else {
         try {
-          const procedures = enablePlugins([], new Map(), [name], { settings: file?.settings ?? {} });
+          const procedures = enablePlugins([], new Map(), [name], { settings: file?.settings ?? {}, platform: deps.platform });
           if (procedures.some((p) => p.operatorOnly) && !file?.operator) {
             issues.push({ status: "fail", detail: `plugin "${name}" needs "operator" in the host config`, fix: `add "operator": {"user", "home"} to ${shQuote(path)}` });
           } else if (served && !served.has(name)) stale.push(name);
@@ -207,12 +233,13 @@ async function permissionsCheck(view: HostView, deps: Deps): Promise<DeviceCheck
 /** Always the same five checks, in the order they depend on each other. */
 export async function deviceChecks(input: DoctorInput, deps: Deps): Promise<DeviceCheck[]> {
   const self = input.nodes.find((n) => n.peer.self);
-  // hx host is Linux only: elsewhere there is no config or plugin to fix on this device.
-  const view = deps.platform === "linux" ? await hostView(deps) : { path: hostConfigPath(deps) };
+  // hx host runs on Linux and macOS: elsewhere there is no config or plugin to fix on this device.
+  const hosting = HOST_PLATFORMS.includes(deps.platform);
+  const view = hosting ? await hostView(deps) : { path: hostConfigPath(deps) };
   return [
     tailscaleCheck(input, deps),
-    deps.platform === "linux" ? await hostConfigCheck(view, self, deps) : result("host config", "hx host runs on Linux only", []),
-    pluginsCheck(view, self, input.healthServed || "error" in input.tailscale),
+    hosting ? await hostConfigCheck(view, self, deps) : result("host config", "hx host runs on Linux and macOS", []),
+    pluginsCheck(view, self, input.healthServed || "error" in input.tailscale, deps),
     await updateCheck(deps),
     await permissionsCheck(view, deps),
   ];

@@ -5,7 +5,7 @@ import { dirname, resolve } from "node:path";
 import { HxError } from "../discovery.ts";
 import type { PluginOrigin } from "./core.ts";
 import { checkProcedures, WELL_KNOWN } from "./define.ts";
-import { officialPlugins, pluginNames, type PluginCatalog } from "./plugins.ts";
+import { officialPlugins, pluginNames, unsupportedOn, type PluginCatalog } from "./plugins.ts";
 import { ConfigError, localPath, migrateHostConfig, type Operator } from "./config-schema.ts";
 import type { AllowedLogins } from "./gate.ts";
 
@@ -62,16 +62,19 @@ function provideSdk() {
 
 /**
  * Append the named official plugins to `registry` (origin "plugin"). A plugin the registry already serves is
- * left alone. `settings[name]` is what the host supplies to that plugin. Throws on an unknown name or a collision.
+ * left alone. `settings[name]` is what the host supplies to that plugin. Throws on an unknown name, a plugin
+ * this platform cannot run, or a collision.
  */
 export function enablePlugins(registry: Procedure[], origins: Map<string, PluginOrigin>, names: readonly string[],
-  options: { catalog?: PluginCatalog; settings?: Readonly<Record<string, unknown>> } = {}) {
+  options: { catalog?: PluginCatalog; settings?: Readonly<Record<string, unknown>>; platform?: string } = {}) {
   const catalog: PluginCatalog = options.catalog ?? officialPlugins;
   const served = new Set(registry.map(p => p.module));
   for (const name of names) {
     const plugin = Object.hasOwn(catalog, name) ? catalog[name] : undefined;
     if (!plugin) throw new Error(`unknown plugin "${name}"; official plugins: ${pluginNames(catalog).join(", ") || "none"}`);
     if (served.has(name)) continue;
+    const unsupported = unsupportedOn(name, options.platform ?? process.platform, catalog);
+    if (unsupported) throw new Error(`${unsupported}; remove it from "plugins"`);
     if (plugin.requiresSettings && options.settings?.[name] === undefined) {
       throw new Error(`plugin "${name}" has no defaults; give its settings in "settings": {"${name}": {...}}`);
     }
@@ -113,7 +116,7 @@ export interface LoadedConfig {
  * serves as a builtin stays a builtin. `reserved` paths belong to the build and no plugin may take them.
  */
 export async function loadHostConfig(file: string, builtins: Procedure[],
-  options: { catalog?: PluginCatalog; settings?: Readonly<Record<string, unknown>>; reserved?: readonly string[] } = {}): Promise<LoadedConfig> {
+  options: { catalog?: PluginCatalog; settings?: Readonly<Record<string, unknown>>; reserved?: readonly string[]; platform?: string } = {}): Promise<LoadedConfig> {
   const catalog: PluginCatalog = options.catalog ?? officialPlugins;
   const reserved = options.reserved ?? [];
   const fail = (message: string) => new HxError(`host config ${file}: ${message}`, 2);
@@ -141,7 +144,7 @@ export async function loadHostConfig(file: string, builtins: Procedure[],
     catch (error) { throw fail(`${what}: ${(error as Error).message}`); }
   };
   const merged = { ...options.settings, ...settings };
-  try { enablePlugins(registry, origins, plugins, { catalog, settings: merged }); }
+  try { enablePlugins(registry, origins, plugins, { catalog, settings: merged, ...(options.platform ? { platform: options.platform } : {}) }); }
   catch (error) { throw fail((error as Error).message); }
 
   if (modules.length) provideSdk();

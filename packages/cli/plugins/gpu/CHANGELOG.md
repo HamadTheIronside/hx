@@ -4,6 +4,11 @@ The `gpu` official plugin (`gpu.devices`, `GET /gpu`). Until it is released on
 its own, its version is the hx build version (`YYYY.MM.DD-<sha>`); each heading
 below is the date part of the first build that carries the change.
 
+## 2026.12.15
+
+- Runs on macOS: `system_profiler` and IOAccelerator statistics from `ioreg`. Temperature, power and per-process use
+  need root (`powermetrics`) and are reported as a warning, not as values.
+
 ## 2026.12.14
 
 - Official plugin `gpu`, read-only, in the public host's read-only preset: every

@@ -1,5 +1,5 @@
-// Plugin `disk`: filesystem usage of this machine, from /proc/mounts + statfs (what `df` does, as data).
-import { allDiskDescription, type DiskGroup, type DiskView, type Filesystem } from "./wire.ts";
+// Plugin `disk`: filesystem usage of this machine, from /proc/mounts (macOS: mount) + statfs (what `df` does, as data).
+import { allDiskDescription, type DiskGroup, type DiskView, type Filesystem, type PhysicalDisk } from "./wire.ts";
 import { defineModule, type Schema } from "@hx-exec/sdk";
 import { collectHardware, type HardwareDeps } from "./hardware.ts";
 import { realDiskDeps, STATFS_TIMEOUT_MS } from "./io.ts";
@@ -17,6 +17,8 @@ export interface DiskDeps {
   shares?: Record<string, string>;
   readMounts: () => Promise<string>;
   hardware?: HardwareDeps;
+  /** macOS: physical disks from diskutil, in place of `hardware`. */
+  physical?: () => Promise<{ physicalDisks: PhysicalDisk[]; warnings: string[] }>;
   readZfs?: (skipDatasets: boolean) => Promise<{ pools: string; datasets: string } | undefined>;
   hasFiles?: (mount: string) => Promise<boolean>;
   deviceId?: (path: string) => Promise<number | undefined>;
@@ -29,9 +31,10 @@ export interface DiskDeps {
 const PSEUDO_FSTYPES = new Set([
   "tmpfs", "devtmpfs", "squashfs", "overlay", "efivarfs", "ramfs", "proc", "sysfs", "devpts", "cgroup", "cgroup2", "securityfs", "debugfs",
   "tracefs", "configfs", "fusectl", "pstore", "bpf", "hugetlbfs", "mqueue", "binfmt_misc", "autofs", "nsfs", "rpc_pipefs", "selinuxfs",
-  "fuse.lxcfs", "fuse.gvfsd-fuse", "fuse.portal", "fuse.snapfuse",
+  "fuse.lxcfs", "fuse.gvfsd-fuse", "fuse.portal", "fuse.snapfuse", "devfs",
 ]);
-const SKIPPED_MOUNTS = /^\/(run|dev|sys|proc|snap)(\/|$)|^\/var\/lib\/docker\/|^\/nix\/store(\/|$)/;
+// macOS: the system volumes beside the Data volume (VM, Preboot, Update...) and Time Machine's local snapshots.
+const SKIPPED_MOUNTS = /^\/(run|dev|sys|proc|snap)(\/|$)|^\/var\/lib\/docker\/|^\/nix\/store(\/|$)|^\/System\/Volumes\/(?!Data$)|^\/Volumes\/com\.apple\.TimeMachine\./;
 
 /** A mount worth listing. `fstype` is empty when it is not known (the ssh `df` fallback on a system without `-T`). */
 export function isStorage(device: string, fstype: string, mount: string): boolean {
@@ -101,7 +104,7 @@ export async function diskUsage(deps: DiskDeps, all = false): Promise<Filesystem
   return filesystems;
 }
 
-const network = /^(virtiofs|nfs4?|cifs|smb[23]?|9p|ceph|fuse\.(sshfs|glusterfs))$/;
+const network = /^(virtiofs|nfs4?|cifs|smb[23]?|smbfs|afpfs|webdav|9p|ceph|fuse\.(sshfs|glusterfs))$/;
 
 export function groupFilesystems(rows: Filesystem[], all: boolean, shares: Record<string, string> = {}): DiskGroup[] {
   const groups = new Map<string, DiskGroup>();
@@ -217,7 +220,8 @@ export const diskPlugin = (deps: DiskDeps) => defineModule("disk", [
     query: { all: { type: "boolean", description: allDiskDescription } },
     response: diskResponse,
     handler: async ({ url, node }): Promise<DiskView> => {
-      const [rows, hardware] = await Promise.all([diskUsage(deps, true), deps.hardware && collectHardware(deps.hardware, node)]);
+      const [rows, hardware] = await Promise.all([diskUsage(deps, true), deps.hardware ? collectHardware(deps.hardware, node)
+        : deps.physical?.().then(found => ({ ...found, absentDisks: [], skipDatasets: false }))]);
       const all = url.searchParams.get("all") === "true";
       const warnings = hardware?.warnings ?? [];
       const zfs = await zfsGroups(rows, deps, all, warnings, hardware?.skipDatasets ?? false);

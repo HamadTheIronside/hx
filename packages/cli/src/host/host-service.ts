@@ -1,4 +1,5 @@
-// `hx host install | uninstall | status` in the public build: run `hx host` at boot as a systemd service.
+// `hx host install | uninstall | status` in the public build: run `hx host` at boot as a systemd service (Linux; on
+// macOS a launchd agent of your login, see launchd.ts).
 // The unit runs as a dedicated system user (`hx`) when tailscaled's socket lets any local user ask whois (the
 // gate's only need), else as root. A dedicated install first proves, as that user, that it can run this hx and
 // read the config and its plugins (`--check-config`), so a file only you can read fails here, not at boot.
@@ -13,6 +14,7 @@ import { selfUpdateBlocker } from "../update-channel/apply.ts";
 import type { Deps } from "../types.ts";
 import { TAILSCALED_SOCKET } from "./localapi.ts";
 import { HOST_SERVICE, UNIT_PATH, writeFileCommand } from "./service.ts";
+import { agentService, realAgentIO, type AgentIO } from "./launchd.ts";
 
 export const SERVICE_USER = "hx";
 export const STATE_DIR = "/var/lib/hx";
@@ -155,7 +157,7 @@ export function parseUnit(text: string) {
 }
 
 /** How to run this hx from a unit: the compiled binary, or the runtime with the bundle (the launcher when there is one). */
-function selfCommand(deps: Deps): string[] {
+export function selfCommand(deps: Deps): string[] {
   if (deps.bundlePath) return deps.launcher ? [deps.launcher] : [deps.execPath, resolve(deps.bundlePath)];
   if (isRuntime(deps.execPath)) throw new HxError("not running from a compiled hx binary or the hx bundle; install hx first", 2);
   return [deps.execPath];
@@ -177,13 +179,10 @@ async function runAll(deps: Deps, commands: string[][]) {
   }
 }
 
-function linuxSystemd(deps: Deps) {
-  if (deps.platform !== "linux") throw new HxError("hx host runs on Linux only", 2);
-}
-
 /** `checkConfig` validates the config in this process (the same check as `hx host --check-config`). */
-export async function hostService(deps: Deps, options: ServiceOptions, checkConfig: (config?: string) => Promise<void>, io: ServiceIO = realServiceIO): Promise<number> {
-  linuxSystemd(deps);
+export async function hostService(deps: Deps, options: ServiceOptions, checkConfig: (config?: string) => Promise<void>, io: ServiceIO = realServiceIO, agentIO: AgentIO = realAgentIO): Promise<number> {
+  if (deps.platform === "darwin") return agentService(deps, options, () => selfCommand(deps), checkConfig, agentIO);
+  if (deps.platform !== "linux") throw new HxError("hx host runs on Linux and macOS", 2);
   if (options.action === "status") return status(deps, options.json, io);
   if (!options.dryRun && !deps.isRoot) throw new HxError(`hx host ${options.action} changes system services; run it as root (sudo), or add --dry-run to see the plan`, 2);
   return options.action === "install" ? install(deps, options, checkConfig, io) : uninstall(deps, options, io);

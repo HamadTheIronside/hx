@@ -3,8 +3,9 @@
 import { resolve } from "node:path";
 import { enablePlugins } from "./host/config.ts";
 import { hostConfigPath, readHostConfigFile, SYSTEM_HOST_CONFIG, writeHostConfigFile, type HostConfigFile } from "./host/config-file.ts";
-import { officialPlugins, pluginNames, readOnlyPreset, type PluginCatalog } from "./host/plugins.ts";
+import { HOST_PLATFORMS, officialPlugins, pluginNames, readOnlyPreset, unsupportedOn, type PluginCatalog } from "./host/plugins.ts";
 import { bootService, HOST_SERVICE, restartHostService } from "./host/service.ts";
+import { AGENT_LABEL, bootAgent } from "./host/launchd.ts";
 import { HxError } from "./discovery.ts";
 import { riskOf } from "./plugin-list.ts";
 import { noDefaultsHint } from "./plugin-names.ts";
@@ -19,7 +20,7 @@ export async function hostPlugins(deps: Deps, options: ManageOptions = {}, fallb
   const path = options.config ?? fallback ?? hostConfigPath(deps);
   const file = await readHostConfigFile(path);
   if (!file && options.config) throw new HxError(`host config ${path}: cannot read file`, 2);
-  return { path, file, plugins: file?.plugins ?? readOnlyPreset(options.catalog ?? officialPlugins) };
+  return { path, file, plugins: file?.plugins ?? readOnlyPreset(options.catalog ?? officialPlugins, deps.platform) };
 }
 
 function knownPlugin(name: string, catalog: PluginCatalog) {
@@ -28,9 +29,11 @@ function knownPlugin(name: string, catalog: PluginCatalog) {
   return plugin;
 }
 
-/** A plugin this tool may switch on: known, and with defaults (secrets is configured by hand, never here). */
-function enablable(name: string, catalog: PluginCatalog) {
+/** A plugin this tool may switch on: known, runs here, and with defaults (secrets is configured by hand, never here). */
+function enablable(name: string, catalog: PluginCatalog, platform: string) {
   const plugin = knownPlugin(name, catalog);
+  const unsupported = unsupportedOn(name, platform, catalog);
+  if (unsupported) throw new HxError(`${unsupported}; this host cannot serve it`, 2);
   if (plugin.requiresSettings) throw new HxError(noDefaultsHint(name), 2);
   return plugin;
 }
@@ -78,6 +81,12 @@ async function approveDrop(dropped: string[], deps: Deps, options: ManageOptions
 async function restartHint(deps: Deps, path: string): Promise<string> {
   const custom = path !== hostConfigPath(deps);
   const own = `restarting hx host${custom ? ` --config ${path}` : ""}; a running host keeps its old plugins.\n`;
+  if (deps.platform === "darwin") {
+    const agent = await bootAgent(deps).catch(() => undefined);
+    if (!agent) return `Not restarted. Apply by ${own}`;
+    if (agent.config === path) return `Not restarted. Apply with: launchctl kickstart -k ${agent.target} (or --restart)\n`;
+    return `Not restarted. The ${AGENT_LABEL} agent does not read this file (it reads ${agent.config}).\nApply this one by ${own}`;
+  }
   if (deps.platform !== "linux" || (await deps.exec(["systemctl", "is-enabled", "--quiet", HOST_SERVICE])).code !== 0) {
     return `Not restarted. Apply by ${own}`;
   }
@@ -97,7 +106,7 @@ export async function managePlugin(action: "enable" | "disable", name: string, d
   const { path, file, plugins } = await hostPlugins(deps, options, service?.config);
   const enabled = plugins.includes(name);
   // A stale name the catalog no longer has can still be disabled out of the file.
-  if (action === "enable" && !enabled) enablable(name, catalog);
+  if (action === "enable" && !enabled) enablable(name, catalog, deps.platform);
   else if (!enabled) knownPlugin(name, catalog);
   if (enabled === (action === "enable")) {
     deps.out(`${name} is already ${action}d (${file ? path : "read-only preset; no config file"})\n`);
@@ -121,12 +130,12 @@ export async function managePlugin(action: "enable" | "disable", name: string, d
 }
 
 /** `--plugins a,b`, `read-only` or `none`. */
-export function parsePluginList(raw: string, catalog: PluginCatalog = officialPlugins): string[] {
-  if (raw === "read-only") return [...readOnlyPreset(catalog)];
+export function parsePluginList(raw: string, catalog: PluginCatalog = officialPlugins, platform: string = process.platform): string[] {
+  if (raw === "read-only") return [...readOnlyPreset(catalog, platform)];
   if (raw === "none") return [];
   const names = [...new Set(raw.split(",").map(n => n.trim()).filter(Boolean))];
   if (!names.length) throw new HxError("--plugins needs a comma-separated list, read-only or none", 2);
-  for (const name of names) enablable(name, catalog);
+  for (const name of names) enablable(name, catalog, platform);
   return names;
 }
 
@@ -136,12 +145,12 @@ export function parsePluginList(raw: string, catalog: PluginCatalog = officialPl
  */
 export async function initHostSetup(deps: Deps, plugins: string | undefined, options: ManageOptions & { dryRun: boolean }) {
   const catalog = options.catalog ?? officialPlugins;
-  if (deps.platform !== "linux") {
-    if (plugins !== undefined) throw new HxError("--plugins configures hx host, which runs on Linux only", 2);
+  if (!HOST_PLATFORMS.includes(deps.platform)) {
+    if (plugins !== undefined) throw new HxError("--plugins configures hx host, which runs on Linux and macOS", 2);
     return undefined;
   }
   const path = hostConfigPath(deps);
-  const names = plugins === undefined ? undefined : parsePluginList(plugins, catalog);
+  const names = plugins === undefined ? undefined : parsePluginList(plugins, catalog, deps.platform);
   const file = await readHostConfigFile(path);
   const write = async (next: HostConfigFile) => {
     await writeHostConfigFile(path, next, deps, catalog);
@@ -158,7 +167,7 @@ export async function initHostSetup(deps: Deps, plugins: string | undefined, opt
   }
   // The owner's choice stands, and without a terminal nothing is written unasked.
   if (file || !(deps.tty.stdin && deps.tty.stderr)) return undefined;
-  const preset = [...readOnlyPreset(catalog)];
+  const preset = [...readOnlyPreset(catalog, deps.platform)];
   return {
     enabled: true,
     plan: `Offer the read-only hx host preset (${preset.join(", ")})  [optional]`,

@@ -1,8 +1,10 @@
-// The real machine behind the disk plugin: /proc, statfs, lsblk, smartctl, zpool. Self-contained (node: and
-// Bun only), so the plugin loads by file path on any light host without host-injected dependencies.
+// The real machine behind the disk plugin: /proc, statfs, lsblk, smartctl, zpool; on macOS the mount table, statfs
+// and diskutil. Self-contained (node: and Bun only), so the plugin loads by file path on
+// any light host without host-injected dependencies.
 import { existsSync } from "node:fs";
 import { readFile, readdir, realpath, stat, statfs } from "node:fs/promises";
 import type { DiskDeps } from "./index.ts";
+import { darwinPhysicalDisks } from "./darwin.ts";
 import type { DiskInventory } from "./hardware.ts";
 
 /** Lines of a command's stdout; throws when it exits nonzero, after yielding what it printed. */
@@ -39,12 +41,23 @@ export const spawnLines: LineRunner = async function* (argv, signal) {
 
 const read = (path: string) => readFile(path, "utf8").catch(() => undefined);
 
+/** macOS `mount` output (`<device> on <path> (<type>, <options>)`) as /proc/mounts lines, for {@link parseMounts}. */
+export function darwinMounts(text: string): string {
+  const escape = (s: string) => s.replace(/[\\ \t\n]/g, (c) => `\\${c.charCodeAt(0).toString(8).padStart(3, "0")}`);
+  return text.split("\n").flatMap((line) => {
+    const m = /^(.+?) on (\/.*) \(([^,()]+)[^()]*\)$/.exec(line);
+    return m ? [`${escape(m[1]!)} ${escape(m[2]!)} ${m[3]!.trim()} rw 0 0`] : [];
+  }).join("\n");
+}
+
 export interface RealDiskOptions {
   run?: LineRunner;
   /** virtiofs tag -> the machine that shares it. */
   shares?: Record<string, string>;
   /** node -> expected SATA ports, to report disks that are missing. */
   inventory?: Record<string, DiskInventory>;
+  /** process.platform; default this process's. */
+  platform?: string;
 }
 
 export function realDiskDeps(options: RealDiskOptions = {}): DiskDeps {
@@ -55,6 +68,13 @@ export function realDiskDeps(options: RealDiskOptions = {}): DiskDeps {
     try { for await (const line of run(argv, signal)) lines.push(line); }
     catch (error) { if (!allowNonzero || signal.aborted || !lines.length) throw error; }
     return lines.join("\n");
+  };
+  if ((options.platform ?? process.platform) === "darwin") return {
+    readMounts: () => capture(["/sbin/mount"], AbortSignal.timeout(STATFS_TIMEOUT_MS)).then(darwinMounts),
+    physical: () => darwinPhysicalDisks((argv) => capture(argv, AbortSignal.timeout(STATFS_TIMEOUT_MS)).catch(() => undefined)),
+    statfs,
+    deviceId: async (path) => (await stat(path)).dev,
+    timeout: (ms) => new Promise((resolve) => setTimeout(() => resolve("timeout"), ms).unref()),
   };
   return {
     shares: options.shares,

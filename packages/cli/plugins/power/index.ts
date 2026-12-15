@@ -89,7 +89,12 @@ type Plan = { peer: string; action: PowerAction; force: boolean; checks: PowerCh
 const fail = (status: number, error: string) => Response.json({ error }, { status });
 const allowedBy = (checks: PowerCheck[], force: boolean) => checks.every(({ state }) => state === "idle" || (force && state !== "blocked"));
 
-export function powerPlugin(deps: PowerDeps, settings?: unknown) {
+export const powerPlugin = (deps: PowerDeps, settings?: unknown) =>
+  powerProcedures(deps, settings, (action) => `Could not verify scheduling; check hx-power-${action}.timer before retrying`);
+
+/** The plugin's procedures over one platform's deps; every platform serves this exact schema.
+ * `unscheduled` is the 503 message when `deps.schedule` throws. */
+export function powerProcedures(deps: PowerDeps, settings: unknown, unscheduled: (action: PowerAction) => string) {
   const config = powerSettings(settings);
   const plans = new Map<string, Plan>();
   let applying = false;
@@ -171,7 +176,7 @@ export function powerPlugin(deps: PowerDeps, settings?: unknown) {
           catch { return fail(503, "Power intent could not be audited; nothing scheduled"); }
           if (!plan.force && otherWrites()) return fail(409, `${plan.action} refused: another hx host write started`);
           try { await deps.schedule(plan.action, config.delaySeconds); }
-          catch { return fail(503, `Could not verify scheduling; check hx-power-${plan.action}.timer before retrying`); }
+          catch { return fail(503, unscheduled(plan.action)); }
           return { ...reply(node, plan.action, plan.force, checks), scheduled: true };
         } finally { applying = false; }
       },

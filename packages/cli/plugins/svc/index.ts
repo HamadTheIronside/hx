@@ -40,10 +40,11 @@ const PROPERTIES = "--property=Id,Names,LoadState,ActiveState,SubState,Descripti
 const TYPES = /\.(?:service|socket|target|device|mount|automount|swap|timer|path|slice|scope)$/;
 const INVOCATION = /^[a-f0-9]{32}$/;
 
-class SvcError extends Error {
+/** A client mistake or a service manager refusal: answered with `status` and the message. */
+export class SvcError extends Error {
   constructor(readonly status: number, message: string) { super(message); }
 }
-const fail = (status: number, message: string): never => { throw new SvcError(status, message); };
+export const fail = (status: number, message: string): never => { throw new SvcError(status, message); };
 
 /** A unit name as systemd takes it: a bare name is a `.service`; templates need an instance. Undefined when invalid. */
 export function normalizeUnit(value: unknown): string | undefined {
@@ -55,7 +56,8 @@ export function normalizeUnit(value: unknown): string | undefined {
 const unitName = (value: unknown) => normalizeUnit(value) ?? fail(400, "Invalid systemd unit");
 
 /** Validated settings (`{"settings": {"svc": {"units": [...]}}}`) with names normalised; throws a clear Error. */
-export function svcSettings(value: unknown): { units: string[] } {
+export function svcSettings(value: unknown, normalize = normalizeUnit,
+  names = "exact systemd unit names (no globs; templates need an instance)"): { units: string[] } {
   if (value === undefined) return { units: [] };
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error('svc settings must be an object like {"units": ["nginx.service"]}');
   const unknown = Object.keys(value).filter((key) => key !== "units");
@@ -65,8 +67,8 @@ export function svcSettings(value: unknown): { units: string[] } {
   if (!Array.isArray(raw)) throw new Error("svc settings: units must be an array of unit names");
   const units: string[] = [];
   for (const entry of raw) {
-    const name = normalizeUnit(entry);
-    if (name === undefined) throw new Error(`svc settings: units entries must be exact systemd unit names (no globs; templates need an instance), got ${JSON.stringify(entry)}`);
+    const name = normalize(entry);
+    if (name === undefined) throw new Error(`svc settings: units entries must be ${names}, got ${JSON.stringify(entry)}`);
     if (units.includes(name)) throw new Error(`svc settings: units lists ${name} more than once`);
     units.push(name);
   }
@@ -89,10 +91,26 @@ const verification = {
 const read = { readOnly: true, scope: "read" } as const;
 const actions = { readOnly: false, scope: "actions", confirm: true } as const;
 
-/** One printable line of systemd's message, safe for a terminal. */
-const reason = (stderr: string) => stderr.split("\n").map((line) => line.replace(/[\p{Cc}\p{Cf}]/gu, "").trim()).find(Boolean)?.slice(0, 200) ?? "";
+/** One printable line of a tool's message, safe for a terminal. */
+export const reason = (stderr: string) => stderr.split("\n").map((line) => line.replace(/[\p{Cc}\p{Cf}]/gu, "").trim()).find(Boolean)?.slice(0, 200) ?? "";
 const DENIED = /access denied|interactive authentication required|not authorized|permission denied|polkit/i;
 const MISSING = /not found|not loaded|no such file or directory|does not exist/i;
+
+/** The `{unit, confirm: true}` body of a change, checked in order: JSON, fields, unit, confirm, then the allowlist. */
+export async function changeRequest(request: Request, normalize: (value: unknown) => string | undefined, invalid: string, allowed: Set<string>) {
+  if (request.headers.get("content-type")?.split(";")[0]?.trim() !== "application/json") fail(400, "Expected a JSON body");
+  const input: unknown = await request.json().catch(() => undefined);
+  if (!input || typeof input !== "object" || Array.isArray(input)) return fail(400, "Expected {unit, confirm: true}");
+  const body = input as Record<string, unknown>;
+  const extra = Object.keys(body).find((key) => key !== "unit" && key !== "confirm");
+  if (extra !== undefined) fail(400, `unknown field "${extra}" (expected unit and confirm)`);
+  const name = normalize(body.unit) ?? fail(400, invalid);
+  if (body.confirm !== true) fail(400, "Confirm the change first (pass --yes, or confirm: true)");
+  if (!allowed.has(name)) {
+    fail(403, `unit ${name} is not in svc's allowlist; add it to "settings": {"svc": {"units": [...]}} in this host's config and restart hx host`);
+  }
+  return { name, requested: body.unit as string };
+}
 
 export function svcPlugin(deps: SvcDeps, settings?: unknown) {
   const allowed = new Set(svcSettings(settings).units);
@@ -140,17 +158,7 @@ export function svcPlugin(deps: SvcDeps, settings?: unknown) {
   }
 
   async function change(action: SvcAction, node: string, request: Request) {
-    if (request.headers.get("content-type")?.split(";")[0]?.trim() !== "application/json") fail(400, "Expected a JSON body");
-    const input: unknown = await request.json().catch(() => undefined);
-    if (!input || typeof input !== "object" || Array.isArray(input)) return fail(400, "Expected {unit, confirm: true}");
-    const body = input as Record<string, unknown>;
-    const extra = Object.keys(body).find((key) => key !== "unit" && key !== "confirm");
-    if (extra !== undefined) fail(400, `unknown field "${extra}" (expected unit and confirm)`);
-    const name = unitName(body.unit);
-    if (body.confirm !== true) fail(400, "Confirm the change first (pass --yes, or confirm: true)");
-    if (!allowed.has(name)) {
-      fail(403, `unit ${name} is not in svc's allowlist; add it to "settings": {"svc": {"units": [...]}} in this host's config and restart hx host`);
-    }
+    const { name, requested } = await changeRequest(request, normalizeUnit, "Invalid systemd unit", allowed);
     const before = await show(name, request.signal);
     const run = await systemctl([action, "--", name], request.signal, CHANGE_TIMEOUT_MS, `systemctl ${action} ${name}`,
       "; the job may still be running: check svc status before trying again");
@@ -175,34 +183,49 @@ export function svcPlugin(deps: SvcDeps, settings?: unknown) {
       process: run.code === 0 ? "completed" : "failed", startedAt, stoppedAt: deps.now(),
       sample: after && { target: `${node}/${after.status.unit}`, value: after.invocation, at: observedAt,
         ready: after.status.load === "loaded" && after.status.active === "active" && after.status.sub === "running" } });
-    const result = { ok: proof.verdict === "verified", unit: before.status.unit, requestedUnit: body.unit as string, action, verification: proof, ...state };
+    const result = { ok: proof.verdict === "verified", unit: before.status.unit, requestedUnit: requested, action, verification: proof, ...state };
     if (result.ok) return result;
     const failed = run.code === 0 ? "" : `systemctl exited ${run.code}${reason(run.stderr) ? `: ${reason(run.stderr)}` : ""}; `;
     return Response.json({ ...result, error: `restart of ${before.status.unit} not verified: ${failed}${proof.reason}` }, { status: 503 });
   }
 
-  // Client mistakes and systemd refusals come back with a status and a message; anything else is the host's 500.
-  const answer = async <T>(work: () => Promise<T>): Promise<T | Response> => {
-    try { return await work(); }
-    catch (error) {
-      if (error instanceof SvcError) return Response.json({ error: error.message }, { status: error.status });
-      throw error;
-    }
-  };
+  return svcProcedures({
+    list,
+    status: async (raw, signal) => (await show(unitName(raw), signal)).status,
+    change,
+  });
+}
 
+export interface SvcHandlers {
+  list(pattern: string | undefined, signal: AbortSignal): Promise<unknown>;
+  status(unit: string | undefined, signal: AbortSignal): Promise<unknown>;
+  change(action: SvcAction, node: string, request: Request): Promise<unknown>;
+}
+
+// Client mistakes and service manager refusals come back with a status and a message; anything else is the host's 500.
+const answer = async <T>(work: () => Promise<T>): Promise<T | Response> => {
+  try { return await work(); }
+  catch (error) {
+    if (error instanceof SvcError) return Response.json({ error: error.message }, { status: error.status });
+    throw error;
+  }
+};
+
+/** svc's procedures over a platform's handlers: one wire shape for every backend. */
+export function svcProcedures(handlers: SvcHandlers) {
   return defineModule("svc", [
     { action: "list", method: "GET", path: "/svc", summary: "List systemd services loaded by the manager", hx: read,
       query: { pattern }, response: { type: "array", items: status },
-      handler: ({ url, request }) => answer(() => list(url.searchParams.get("pattern") ?? undefined, request.signal)) },
+      handler: ({ url, request }) => answer(() => handlers.list(url.searchParams.get("pattern") ?? undefined, request.signal)) },
     { action: "status", method: "GET", path: "/svc/status", summary: "Get the state of a systemd unit", hx: read,
       query: { unit }, requiredQuery: ["unit"], response: status,
-      handler: ({ url, request }) => answer(async () => (await show(unitName(url.searchParams.get("unit") ?? undefined), request.signal)).status) },
+      handler: ({ url, request }) => answer(() => handlers.status(url.searchParams.get("unit") ?? undefined, request.signal)) },
     ...(["start", "stop", "restart"] as const).map((action) => ({
       action, method: "POST" as const, path: `/svc/${action}`, summary: `${action[0]!.toUpperCase()}${action.slice(1)} a systemd unit`, hx: actions,
       body: { type: "object", properties: { unit, confirm: { type: "boolean" } }, required: ["unit"] },
       response: { type: "object", properties: { ok: { type: "boolean" }, unit, action: string, status,
         ...(action === "restart" ? { requestedUnit: unit, verification } : {}) } },
-      handler: ({ node, request }: { node: string; request: Request }) => answer(() => change(action, node, request)),
+      handler: ({ node, request }: { node: string; request: Request }) => answer(() => handlers.change(action, node, request)),
     })),
   ]);
 }

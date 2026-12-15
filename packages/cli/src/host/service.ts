@@ -1,8 +1,10 @@
-// The boot service that runs `hx host` (systemd, non-NixOS Linux), and restarting it after the binary changed.
+// The boot service that runs `hx host` (systemd, non-NixOS Linux; a launchd agent on macOS), and restarting it after
+// the binary changed.
 import { SYSTEM_BIN } from "../install.ts";
 import { SYSTEM_HOST_CONFIG } from "./config-file.ts";
 import { shQuote } from "../remote.ts";
 import type { Deps } from "../types.ts";
+import { bootAgent, restartAgent } from "./launchd.ts";
 
 export const HOST_SERVICE = "hx-host";
 export const UNIT_PATH = `/etc/systemd/system/${HOST_SERVICE}.service`;
@@ -39,6 +41,7 @@ const execWords = (line: string) => [...line.matchAll(/"((?:[^"\\]|\\.)*)"|(\S+)
 
 /** The hx host this machine starts at boot, as systemd has it: the program it runs and the config it reads. */
 export async function bootService(deps: Deps): Promise<{ program: string; config: string } | undefined> {
+  if (deps.platform === "darwin") return bootAgent(deps).catch(() => undefined);
   if (deps.platform !== "linux") return undefined;
   if ((await deps.exec(["systemctl", "is-enabled", "--quiet", HOST_SERVICE])).code !== 0) return undefined;
   const unit = (await deps.exec(["systemctl", "cat", `${HOST_SERVICE}.service`])).stdout;
@@ -53,6 +56,7 @@ export async function bootService(deps: Deps): Promise<{ program: string; config
  * old code or config.
  */
 export async function restartHostService(deps: Deps): Promise<boolean> {
+  if (deps.platform === "darwin") return restartAgent(deps);
   if (deps.platform !== "linux") return true;
   if ((await deps.exec(["systemctl", "is-enabled", "--quiet", HOST_SERVICE])).code !== 0) return true;
   const argv = ["systemctl", "restart", HOST_SERVICE];

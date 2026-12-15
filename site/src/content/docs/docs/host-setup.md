@@ -5,7 +5,7 @@ description: How an hx host runs, what it serves and how to check it.
 
 ## Before you start
 
-- A Linux machine running `tailscaled`, signed in as the same user as your client. It can't be a tagged node.
+- A Linux machine or a Mac on Apple silicon running Tailscale, signed in as the same user as your client. It can't be a tagged node.
 - A tailnet policy that lets your client reach port 7710.
 
 ## Choose what it serves
@@ -32,6 +32,21 @@ $ hx host --config ./host.json
 ```
 
 `--check-config` loads your plugin files, so it runs their top-level code.
+
+## On macOS
+
+`hx host` runs on macOS too, and every official plugin runs there with the same actions. Each one uses the Mac's own tools: `diskutil` and `mount` for `disk`, `system_profiler`, `sysctl` and `ioreg` for `specs`, `gpu` and `health`, unified logging for `logs`, `pmset` for `power`, and your login's launchd agents for `svc` and `jobs`.
+
+Some details have no unprivileged source on macOS, so the plugin says so instead of guessing:
+
+- Temperatures, power draw, fans and per-process GPU use need root (`powermetrics`). They are not reported.
+- `specs` has no PCI inventory.
+- `health` has no clock sync or reboot-required check.
+- `svc` and `jobs` see your login's launch agents, not system daemons.
+- `power` can suspend with `pmset`. Reboot and poweroff go through System Events, so macOS asks you once to allow Automation for hx.
+- `operator` must name the login the agent runs as.
+
+The host asks the `tailscale` CLI who is calling: Homebrew's if it is installed, else the one inside the Tailscale app.
 
 ## What it does on start
 
@@ -68,6 +83,26 @@ sudo hx host uninstall [--purge]
 - `uninstall` keeps `/var/lib/hx` and the user; `--purge` removes them.
 
 Restart it after changing the config: `sudo systemctl restart hx-host`.
+
+### On macOS
+
+On a Mac, `hx host install` loads a launchd agent for your login. It needs no sudo:
+
+```sh
+hx host install --dry-run            # print the plist and the commands
+hx host install                      # or: --config ~/.config/hx/host.json
+hx host status                       # exit 0 when loaded and running
+hx host uninstall [--purge]
+```
+
+- It writes `~/Library/LaunchAgents/hx-host.plist` and loads it as `gui/<uid>/hx-host`. The host starts at login, and launchd restarts it if it fails.
+- It is an agent, not a root daemon: the Tailscale app runs in your login session, so a host started before login has no tailnet address.
+- Without `--config` it reads `~/.config/hx/host.json` if there is one, else serves the read-only plugins.
+- It logs to `~/Library/Logs/hx-host.log`. `uninstall` keeps the log; `--purge` removes it.
+- `--user` and `--auto-update` are Linux only. `hx update` restarts the agent.
+- It refuses to overwrite a plist of that name it did not write.
+
+Restart it after changing the config: `launchctl kickstart -k gui/$(id -u)/hx-host`.
 
 ### By hand
 

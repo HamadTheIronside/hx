@@ -4,6 +4,11 @@ The `health` official plugin (`health.check`, `GET /health/check`). Until it is
 released on its own, its version is the hx build version (`YYYY.MM.DD-<sha>`);
 each heading below is the date part of the first build that carries the change.
 
+## 2026.12.15
+
+- Runs on macOS: load, memory (`kern.memorystatus_level`), swap, filesystems, failed `KeepAlive` agents of the host's
+  login and uptime. CPU temperature, clock sync and reboot required have no unprivileged macOS signal and are left out.
+
 ## 2026.12.14
 
 - `cpu-temp` check: the CPU package temperature from hwmon (`coretemp`,

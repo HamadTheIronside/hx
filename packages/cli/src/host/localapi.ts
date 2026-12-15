@@ -1,5 +1,6 @@
-// The host's identity port: who am I, and whose is this TCP peer. tailscaled's LocalAPI (unix socket) answers it,
-// and this is the only file that reads tailscaled's answers: the gate and the macOS ingress take the normalized
+// The host's identity port: who am I, and whose is this TCP peer. tailscaled's LocalAPI answers it (the unix socket on
+// Linux; on macOS the tailscale CLI, which finds the app's LocalAPI itself), and this is the only file that reads
+// tailscaled's answers: the gate and the macOS ingress take the normalized
 // `selfIdentity` / `callerIdentity` below, and everything else takes the `LocalApi` interface so tests use a fake.
 // A Headscale-coordinated tailscaled answers the same socket, so it needs no change here. Another network (plain
 // WireGuard) would implement `LocalApi` from its own peer table; nothing else on the host knows the provider.
@@ -43,6 +44,52 @@ export function socketLocalApi(socketPath: string = TAILSCALED_SOCKET, timeoutMs
       }
     },
   };
+}
+
+/** One command's outcome; code 127 when the program cannot be started. */
+export type CommandRun = (argv: string[], timeoutMs: number) => Promise<{ code: number; stdout: string; stderr: string }>;
+
+/**
+ * The same answers through the tailscale CLI (`status --json`, `whois --json`): on macOS the Tailscale app keeps its
+ * LocalAPI behind a port and token that only its CLI looks up, and the open-source tailscaled uses another socket.
+ * The JSON is the LocalAPI's own. A whois the CLI reports as "peer not found" is 404; any other failure is unreachable.
+ */
+export function cliLocalApi(tailscale: string, run: CommandRun, timeoutMs = 2000): LocalApi {
+  return {
+    async status() {
+      const r = await run([tailscale, "status", "--json", "--peers=false"], timeoutMs);
+      if (r.code !== 0) return undefined;
+      try { return JSON.parse(r.stdout) as LocalStatus; } catch { return undefined; }
+    },
+    async whois(addr) {
+      const r = await run([tailscale, "whois", "--json", addr], timeoutMs);
+      if (r.code !== 0) return { status: /peer not found|no match/i.test(r.stderr) ? 404 : 0 };
+      try { return { status: 200, body: JSON.parse(r.stdout) as Whois }; } catch { return { status: 0 }; }
+    },
+  };
+}
+
+/** The tailscale CLI a macOS host uses: one on PATH or in Homebrew's prefixes (launchd's PATH has neither), else the app's own. */
+export function macTailscaleCli(which: (program: string, path: string) => string | null, path = ""): string {
+  return which("tailscale", [path, "/opt/homebrew/bin", "/usr/local/bin"].filter(Boolean).join(":")) ?? MAC_APP_CLI;
+}
+
+/** The Tailscale app's binary, which acts as the CLI when given arguments. */
+export const MAC_APP_CLI = "/Applications/Tailscale.app/Contents/MacOS/Tailscale";
+
+/** A child process with no shell, a deadline and captured output. */
+export const spawnCommand: CommandRun = async (argv, timeoutMs) => {
+  let child;
+  try { child = Bun.spawn(argv, { stdin: "ignore", stdout: "pipe", stderr: "pipe", timeout: timeoutMs, killSignal: "SIGKILL" }); }
+  catch { return { code: 127, stdout: "", stderr: "" }; }
+  const [code, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()]);
+  return { code, stdout, stderr };
+};
+
+/** This platform's LocalAPI: the socket on Linux, the tailscale CLI on macOS. */
+export function hostLocalApi(platform: string, env: Readonly<Record<string, string | undefined>>): LocalApi {
+  if (platform !== "darwin") return socketLocalApi();
+  return cliLocalApi(macTailscaleCli((program, PATH) => Bun.which(program, { PATH }), env.PATH), spawnCommand);
 }
 
 /** This node as the gate sees it: connected or not, and the login that owns it (none for a tagged node). */

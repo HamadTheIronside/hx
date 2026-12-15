@@ -5,6 +5,11 @@ The `power` official plugin (`power.plan`, `GET /power`; `power.apply`,
 version (`YYYY.MM.DD-<sha>`); each heading below is the date part of the first
 build that carries the change.
 
+## 2026.12.15
+
+- Runs on macOS: suspend is `pmset sleepnow`; reboot and poweroff go through System Events (`osascript`) and need
+  Automation allowed for hx once. Checks read `pmset` assertions, input idle time and transfer processes.
+
 ## 2026.12.14
 
 - Official plugin `power`, a write plugin: explicit opt-in, never in the public

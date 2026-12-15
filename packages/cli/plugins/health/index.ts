@@ -98,7 +98,7 @@ export function healthSettings(value: unknown): Required<HealthSettings> {
   return settings;
 }
 
-const round = (n: number, digits = 1) => Math.round(n * 10 ** digits) / 10 ** digits;
+export const round = (n: number, digits = 1) => Math.round(n * 10 ** digits) / 10 ** digits;
 const firstLine = (error: unknown) => (error instanceof Error ? error.message : String(error)).split("\n", 1)[0]!.slice(0, 200);
 
 /** The leading decimal of a /proc file; NaN when there is none. */
@@ -114,23 +114,48 @@ function parseMeminfo(text: string): Map<string, number> {
   return out;
 }
 
-function duration(seconds: number): string {
+export function duration(seconds: number): string {
   const d = Math.floor(seconds / 86400), h = Math.floor(seconds % 86400 / 3600), m = Math.floor(seconds % 3600 / 60);
   return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`;
 }
 
-type Check = Omit<HealthCheck, "check">;
-type Probe = (deps: HealthDeps, s: Required<HealthSettings>) => Promise<Check>;
+export type Check = Omit<HealthCheck, "check">;
+/** One named check over some machine `D`; throwing makes it "unknown". */
+export type HealthProbe<D> = (deps: D, s: Required<HealthSettings>) => Promise<Check>;
+type Probe = HealthProbe<HealthDeps>;
+
+/** The `load` check from a 1-minute load average and a CPU count. */
+export function loadCheck(load: number, cpus: number, s: Required<HealthSettings>): Check {
+  if (!Number.isFinite(load) || !(cpus > 0)) throw new Error("unreadable load average or CPU count");
+  const perCpu = round(load / cpus, 2);
+  return { status: perCpu >= s.loadPerCpuWarn ? "warn" : "ok", value: perCpu,
+    detail: `1-min load ${load} on ${cpus} CPU${cpus === 1 ? "" : "s"} (${perCpu} per CPU, warn at ${s.loadPerCpuWarn})` };
+}
+
+/** The `filesystems` check over the disk plugin's usage. */
+export async function filesystemsCheck(disk: DiskDeps, s: Required<HealthSettings>): Promise<Check> {
+  const rows = await diskUsage(disk);
+  if (!rows.length) return { status: "ok", detail: "no storage filesystems found" };
+  const max = Math.max(...rows.map((r) => r.usePct));
+  const full = rows.filter((r) => r.usePct >= s.diskWarnPct).sort((a, b) => b.usePct - a.usePct);
+  if (!full.length) return { status: "ok", value: max,
+    detail: `${rows.length} filesystem${rows.length === 1 ? "" : "s"} below ${s.diskWarnPct}% (fullest ${max}%)` };
+  return { status: max >= s.diskFailPct ? "fail" : "warn", value: max,
+    detail: `${full.map((r) => `${r.mount} ${r.usePct}%`).join(", ")} (warn at ${s.diskWarnPct}%, fail at ${s.diskFailPct}%)` };
+}
+
+/** Failed unit or job names, minus the ignored ones, as one check. */
+export function failedCheck(failed: string[], s: Required<HealthSettings>, noun: string, describe = (name: string) => name): Check {
+  const relevant = failed.filter((unit) => !s.ignoreUnits.includes(unit));
+  const ignored = failed.length - relevant.length;
+  const note = ignored ? ` (${ignored} ignored)` : "";
+  return relevant.length
+    ? { status: "fail", value: relevant.length, detail: `failed ${noun}${relevant.length === 1 ? "" : "s"}: ${relevant.map(describe).join(", ")}${note}` }
+    : { status: "ok", value: 0, detail: `no failed ${noun}s${note}` };
+}
 
 const probes: [string, Probe][] = [
-  ["load", async (deps, s) => {
-    const load = firstNumber(await deps.read("/proc/loadavg"));
-    const cpus = deps.cpuCount();
-    if (!Number.isFinite(load) || !(cpus > 0)) throw new Error("unreadable load average or CPU count");
-    const perCpu = round(load / cpus, 2);
-    return { status: perCpu >= s.loadPerCpuWarn ? "warn" : "ok", value: perCpu,
-      detail: `1-min load ${load} on ${cpus} CPU${cpus === 1 ? "" : "s"} (${perCpu} per CPU, warn at ${s.loadPerCpuWarn})` };
-  }],
+  ["load", async (deps, s) => loadCheck(firstNumber(await deps.read("/proc/loadavg")), deps.cpuCount(), s)],
   ["cpu-temp", async (deps, s) => {
     const found = await cpuTemperature({ list: deps.list, read: (path) => deps.read(path).catch(() => undefined) });
     if (!found) return { status: "ok", detail: "no CPU temperature sensor" };
@@ -155,26 +180,11 @@ const probes: [string, Probe][] = [
     const pct = round(100 * (total - free) / total);
     return { status: pct >= SWAP_WARN_PCT ? "warn" : "ok", value: pct, detail: `${pct}% of swap used (warn at ${SWAP_WARN_PCT}%)` };
   }],
-  ["filesystems", async (deps, s) => {
-    const rows = await diskUsage(deps.disk);
-    if (!rows.length) return { status: "ok", detail: "no storage filesystems found" };
-    const max = Math.max(...rows.map((r) => r.usePct));
-    const full = rows.filter((r) => r.usePct >= s.diskWarnPct).sort((a, b) => b.usePct - a.usePct);
-    if (!full.length) return { status: "ok", value: max,
-      detail: `${rows.length} filesystem${rows.length === 1 ? "" : "s"} below ${s.diskWarnPct}% (fullest ${max}%)` };
-    return { status: max >= s.diskFailPct ? "fail" : "warn", value: max,
-      detail: `${full.map((r) => `${r.mount} ${r.usePct}%`).join(", ")} (warn at ${s.diskWarnPct}%, fail at ${s.diskFailPct}%)` };
-  }],
+  ["filesystems", (deps, s) => filesystemsCheck(deps.disk, s)],
   ["systemd", async (deps, s) => {
     const out = await deps.run(["systemctl", "--failed", "--no-legend", "--plain"]);
     if (out === undefined) return { status: "unknown", detail: "systemd not available" };
-    const failed = out.split("\n").map((line) => line.trim().split(/\s+/, 1)[0]!).filter(Boolean);
-    const relevant = failed.filter((unit) => !s.ignoreUnits.includes(unit));
-    const ignored = failed.length - relevant.length;
-    const note = ignored ? ` (${ignored} ignored)` : "";
-    return relevant.length
-      ? { status: "fail", value: relevant.length, detail: `failed unit${relevant.length === 1 ? "" : "s"}: ${relevant.join(", ")}${note}` }
-      : { status: "ok", value: 0, detail: `no failed units${note}` };
+    return failedCheck(out.split("\n").map((line) => line.trim().split(/\s+/, 1)[0]!).filter(Boolean), s, "unit");
   }],
   ["clock", async (deps) => {
     const out = await deps.run(["timedatectl", "show", "-p", "NTPSynchronized", "--value"]);
@@ -195,7 +205,9 @@ const probes: [string, Probe][] = [
   }],
 ];
 
-async function runProbe(name: string, probe: Probe, deps: HealthDeps, settings: Required<HealthSettings>): Promise<HealthCheck> {
+type Clocked = Pick<HealthDeps, "now" | "timeout">;
+
+async function runProbe<D extends Clocked>(name: string, probe: HealthProbe<D>, deps: D, settings: Required<HealthSettings>): Promise<HealthCheck> {
   try {
     const result = await Promise.race([probe(deps, settings), deps.timeout(CHECK_TIMEOUT_MS)]);
     if (result === "timeout") return { check: name, status: "unknown", detail: `timed out after ${CHECK_TIMEOUT_MS / 1000}s` };
@@ -212,12 +224,15 @@ export function rollup(checks: Pick<HealthCheck, "status">[]): OverallStatus {
   return worst === 2 ? "fail" : worst === 1 ? "warn" : "ok";
 }
 
-export async function healthCheck(deps: HealthDeps, settings?: HealthSettings): Promise<HealthView> {
+/** Every probe at once, each bounded by its own deadline. */
+export async function runHealthProbes<D extends Clocked>(list: [string, HealthProbe<D>][], deps: D, settings?: HealthSettings): Promise<HealthView> {
   const s = healthSettings(settings);
   const checkedAt = deps.now();
-  const checks = await Promise.all(probes.map(([name, probe]) => runProbe(name, probe, deps, s)));
+  const checks = await Promise.all(list.map(([name, probe]) => runProbe(name, probe, deps, s)));
   return { status: rollup(checks), checkedAt, checks };
 }
+
+export const healthCheck = (deps: HealthDeps, settings?: HealthSettings): Promise<HealthView> => runHealthProbes(probes, deps, settings);
 
 const statuses = (values: string[]) => ({ type: "string", enum: values } as const);
 export const healthResponse = {
@@ -237,9 +252,8 @@ export const healthResponse = {
   },
 } as const;
 
-export const healthPlugin = (deps: HealthDeps, settings?: HealthSettings) => {
-  const s = healthSettings(settings);
-  return defineModule("health", [
+/** The plugin's procedures around one platform's check; every platform serves this exact schema. */
+export const healthProcedures = (check: () => Promise<HealthView>) => defineModule("health", [
     {
       action: "check",
       summary: "Health checks of this machine",
@@ -247,9 +261,13 @@ export const healthPlugin = (deps: HealthDeps, settings?: HealthSettings) => {
       path: "/health/check",
       hx: { readOnly: true, scope: "read" },
       response: healthResponse,
-      handler: (): Promise<HealthView> => healthCheck(deps, s),
+      handler: check,
     },
   ]);
+
+export const healthPlugin = (deps: HealthDeps, settings?: HealthSettings) => {
+  const s = healthSettings(settings);
+  return healthProcedures(() => healthCheck(deps, s));
 };
 
 /** Loading this file by path (`{"modules": [".../health/index.ts"]}`) serves the plugin on the real machine. */

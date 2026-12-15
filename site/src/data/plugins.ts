@@ -12,6 +12,8 @@ export interface Plugin {
   risk: Risk;
   commands: string[];
   defaultOn: boolean;
+  /** "Linux" for a plugin that needs systemd, /proc or sysfs, else "Linux, macOS". */
+  runsOn: string;
   enable: string;
   changelog: string;
 }

@@ -4,6 +4,11 @@ The `specs` official plugin (`specs.collect`, `GET /specs`). Until it is release
 on its own, its version is the hx build version (`YYYY.MM.DD-<sha>`); each heading
 below is the date part of the first build that carries the change.
 
+## 2026.12.15
+
+- Runs on macOS: `system_profiler`, `sysctl`, `ioreg` and `ifconfig`. PCI inventory and sensors need root there, so
+  those sections are marked incomplete with the reason.
+
 ## 2026.12.14
 
 - The CPU row carries `tempC`, the CPU package temperature, where the machine

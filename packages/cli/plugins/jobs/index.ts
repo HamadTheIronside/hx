@@ -55,10 +55,11 @@ const SERVICE_FIELDS = "--property=Id,LoadState,ActiveState,SubState,Type,Remain
   + "ExecMainStartTimestamp,ExecMainExitTimestamp";
 const MAX_TIMERS = 1024;
 
-class JobsError extends Error {
+/** A client mistake or a service manager refusal: answered with `status` and the message. */
+export class JobsError extends Error {
   constructor(readonly status: number, message: string) { super(message); }
 }
-const fail = (status: number, message: string): never => { throw new JobsError(status, message); };
+export const fail = (status: number, message: string): never => { throw new JobsError(status, message); };
 
 const isUnit = (value: unknown, suffix: string): value is string =>
   typeof value === "string" && value.length <= 255 && UNIT.test(value) && value.endsWith(suffix) && !value.includes("@.");
@@ -72,7 +73,7 @@ export function normalizeTimer(value: unknown): string | undefined {
 const timerName = (value: unknown) => normalizeTimer(value) ?? fail(400, "Invalid timer name (a systemd .timer unit)");
 
 /** Validated settings (`{"settings": {"jobs": {"timers": [...]}}}`) with names normalised; throws a clear Error. */
-export function jobsSettings(value: unknown): { timers: string[] } {
+export function jobsSettings(value: unknown, normalize = normalizeTimer, names = "exact systemd timer names (no globs)"): { timers: string[] } {
   if (value === undefined) return { timers: [] };
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error('jobs settings must be an object like {"timers": ["backup.timer"]}');
   const unknown = Object.keys(value).filter((key) => key !== "timers");
@@ -82,8 +83,8 @@ export function jobsSettings(value: unknown): { timers: string[] } {
   if (!Array.isArray(raw)) throw new Error("jobs settings: timers must be an array of timer names");
   const timers: string[] = [];
   for (const entry of raw) {
-    const name = normalizeTimer(entry);
-    if (name === undefined) throw new Error(`jobs settings: timers entries must be exact systemd timer names (no globs), got ${JSON.stringify(entry)}`);
+    const name = normalize(entry);
+    if (name === undefined) throw new Error(`jobs settings: timers entries must be ${names}, got ${JSON.stringify(entry)}`);
     if (timers.includes(name)) throw new Error(`jobs settings: timers lists ${name} more than once`);
     timers.push(name);
   }
@@ -112,8 +113,8 @@ const blocks = (text: string) => new Map(text.trim().split(/\n\n+/).map((block) 
   return [row.Id ?? "", row] as const;
 }));
 
-/** One printable line of systemd's message, safe for a terminal. */
-const reason = (stderr: string) => stderr.split("\n").map((line) => line.replace(/[\p{Cc}\p{Cf}]/gu, "").trim()).find(Boolean)?.slice(0, 200) ?? "";
+/** One printable line of a tool's message, safe for a terminal. */
+export const reason = (stderr: string) => stderr.split("\n").map((line) => line.replace(/[\p{Cc}\p{Cf}]/gu, "").trim()).find(Boolean)?.slice(0, 200) ?? "";
 const DENIED = /access denied|interactive authentication required|not authorized|permission denied|polkit/i;
 
 /** Why the service behind a timer cannot be started now, or null. */
@@ -123,6 +124,24 @@ export function runBlocked(service: Record<string, string> | undefined, name: st
   if (service.RefuseManualStart === "yes") return `${name} refuses manual start`;
   if (service.Job || !["inactive", "failed"].includes(service.ActiveState ?? "")) return `${name} is already running or queued`;
   return null;
+}
+
+/** The allowlist refusal jobs.status reports and jobs.run answers with. */
+export const notAllowed = (timer: string) =>
+  `${timer} is not in jobs' allowlist; add it to "settings": {"jobs": {"timers": [...]}} in this host's config and restart hx host`;
+
+/** The `{timer, confirm: true}` body of a run, checked in order: JSON, fields, timer, confirm, then the allowlist. */
+export async function runRequest(request: Request, normalize: (value: unknown) => string | undefined, invalid: string, allowed: Set<string>) {
+  if (request.headers.get("content-type")?.split(";")[0]?.trim() !== "application/json") fail(400, "Expected a JSON body");
+  const input: unknown = await request.json().catch(() => undefined);
+  if (!input || typeof input !== "object" || Array.isArray(input)) return fail(400, "Expected {timer, confirm: true}");
+  const body = input as Record<string, unknown>;
+  const extra = Object.keys(body).find((key) => key !== "timer" && key !== "confirm");
+  if (extra !== undefined) fail(400, `unknown field "${extra}" (expected timer and confirm)`);
+  const timer = normalize(body.timer) ?? fail(400, invalid);
+  if (body.confirm !== true) fail(400, "Confirm the run first (pass --yes, or confirm: true)");
+  if (!allowed.has(timer)) fail(403, `timer ${notAllowed(timer)}`);
+  return timer;
 }
 
 export function jobsPlugin(deps: JobsDeps, settings?: unknown) {
@@ -180,24 +199,13 @@ export function jobsPlugin(deps: JobsDeps, settings?: unknown) {
     const { job, service } = found;
     const blocked = !job.service ? `${timer} does not activate a service` : runBlocked(service, job.service);
     return { ...job, load: service?.LoadState ?? "", active: service?.ActiveState ?? "", sub: service?.SubState ?? "", type: service?.Type ?? "",
-      allowed: allowed.has(timer), runBlocked: allowed.has(timer) ? blocked
-        : `${timer} is not in jobs' allowlist; add it to "settings": {"jobs": {"timers": [...]}} in this host's config and restart hx host`,
+      allowed: allowed.has(timer), runBlocked: allowed.has(timer) ? blocked : notAllowed(timer),
       invocation: service?.InvocationID ?? "" };
   }
   const visible = ({ invocation: _, ...rest }: JobStatus & { invocation: string }): JobStatus => rest;
 
   async function runNow(request: Request) {
-    if (request.headers.get("content-type")?.split(";")[0]?.trim() !== "application/json") fail(400, "Expected a JSON body");
-    const input: unknown = await request.json().catch(() => undefined);
-    if (!input || typeof input !== "object" || Array.isArray(input)) return fail(400, "Expected {timer, confirm: true}");
-    const body = input as Record<string, unknown>;
-    const extra = Object.keys(body).find((key) => key !== "timer" && key !== "confirm");
-    if (extra !== undefined) fail(400, `unknown field "${extra}" (expected timer and confirm)`);
-    const timer = timerName(body.timer);
-    if (body.confirm !== true) fail(400, "Confirm the run first (pass --yes, or confirm: true)");
-    if (!allowed.has(timer)) {
-      fail(403, `timer ${timer} is not in jobs' allowlist; add it to "settings": {"jobs": {"timers": [...]}} in this host's config and restart hx host`);
-    }
+    const timer = await runRequest(request, normalizeTimer, "Invalid timer name (a systemd .timer unit)", allowed);
     if (starting.has(timer)) fail(409, `${timer} is already being started on this host`);
     starting.add(timer);
     try {
@@ -224,22 +232,38 @@ export function jobsPlugin(deps: JobsDeps, settings?: unknown) {
     } finally { starting.delete(timer); }
   }
 
-  const answer = async <T>(work: () => Promise<T>): Promise<T | Response> => {
-    try { return await work(); }
-    catch (error) {
-      if (error instanceof JobsError) return Response.json({ error: error.message }, { status: error.status });
-      throw error;
-    }
-  };
+  return jobsProcedures({
+    list: async (pattern, signal) => (await collect(signal, pattern)).map((row) => row.job),
+    status: async (raw, signal) => visible(await status(timerName(raw), signal)),
+    run: runNow,
+  });
+}
 
-  const string = { type: "string" } as const;
-  const at = { type: ["integer", "null"] } as const;
-  const timer = { ...string, pattern: UNIT.source, maxLength: 255, description: "A systemd timer; a bare name means <name>.timer" } as const;
-  const jobProps = { timer: string, service: string, enabled: { type: "boolean" }, schedule: string, nextRunAt: at, lastRunAt: at,
-    result: { type: "string", enum: ["ok", "failed", "running", "unknown"] }, durationMs: at } as const;
-  const statusSchema = { type: "object", properties: { ...jobProps, load: string, active: string, sub: string, type: string,
-    allowed: { type: "boolean" }, runBlocked: { type: ["string", "null"] } } } as const;
+export interface JobsHandlers {
+  /** `pattern` is already checked against PATTERN. */
+  list(pattern: string | undefined, signal: AbortSignal): Promise<unknown>;
+  status(timer: string | undefined, signal: AbortSignal): Promise<unknown>;
+  run(request: Request): Promise<unknown>;
+}
 
+const answer = async <T>(work: () => Promise<T>): Promise<T | Response> => {
+  try { return await work(); }
+  catch (error) {
+    if (error instanceof JobsError) return Response.json({ error: error.message }, { status: error.status });
+    throw error;
+  }
+};
+
+const string = { type: "string" } as const;
+const at = { type: ["integer", "null"] } as const;
+const timerSchema = { ...string, pattern: UNIT.source, maxLength: 255, description: "A systemd timer; a bare name means <name>.timer" } as const;
+const jobProps = { timer: string, service: string, enabled: { type: "boolean" }, schedule: string, nextRunAt: at, lastRunAt: at,
+  result: { type: "string", enum: ["ok", "failed", "running", "unknown"] }, durationMs: at } as const;
+const statusSchema = { type: "object", properties: { ...jobProps, load: string, active: string, sub: string, type: string,
+  allowed: { type: "boolean" }, runBlocked: { type: ["string", "null"] } } } as const;
+
+/** jobs' procedures over a platform's handlers: one wire shape for every backend. */
+export function jobsProcedures(handlers: JobsHandlers) {
   return defineModule("jobs", [
     { action: "list", method: "GET", path: "/jobs", summary: "List systemd timers: schedule, next and last run, result",
       hx: { readOnly: true, scope: "read" }, query: { pattern: { ...string, pattern: PATTERN.source } },
@@ -247,16 +271,16 @@ export function jobsPlugin(deps: JobsDeps, settings?: unknown) {
       handler: ({ url, request }) => answer(async () => {
         const pattern = url.searchParams.get("pattern") ?? undefined;
         if (pattern !== undefined && !PATTERN.test(pattern)) fail(400, "Invalid timer pattern");
-        return (await collect(request.signal, pattern)).map((row) => row.job);
+        return handlers.list(pattern, request.signal);
       }) },
     { action: "status", method: "GET", path: "/jobs/status", summary: "Get a systemd timer, its service's state and whether jobs run allows it",
-      hx: { readOnly: true, scope: "read" }, query: { timer }, requiredQuery: ["timer"], response: statusSchema,
-      handler: ({ url, request }) => answer(async () => visible(await status(timerName(url.searchParams.get("timer") ?? undefined), request.signal))) },
+      hx: { readOnly: true, scope: "read" }, query: { timer: timerSchema }, requiredQuery: ["timer"], response: statusSchema,
+      handler: ({ url, request }) => answer(() => handlers.status(url.searchParams.get("timer") ?? undefined, request.signal)) },
     { action: "run", method: "POST", path: "/jobs/run", summary: "Run an allowlisted timer's oneshot service now (never retried)",
       hx: { readOnly: false, scope: "actions", confirm: true },
-      body: { type: "object", properties: { timer, confirm: { type: "boolean" } }, required: ["timer"] },
+      body: { type: "object", properties: { timer: timerSchema, confirm: { type: "boolean" } }, required: ["timer"] },
       response: { type: "object", properties: { ok: { type: "boolean" }, timer: string, service: string, disposition: string, status: statusSchema } },
-      handler: ({ request }) => answer(() => runNow(request)) },
+      handler: ({ request }) => answer(() => handlers.run(request)) },
   ]);
 }
 

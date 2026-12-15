@@ -41,6 +41,23 @@ import { realJobsDeps } from "../../plugins/jobs/io.ts";
 import { auditPlugin } from "../../plugins/audit/index.ts";
 import { realAuditDeps, type RealAuditOptions } from "../../plugins/audit/io.ts";
 import { enableHint, OFFICIAL_PLUGINS, type OfficialPluginName } from "../plugin-names.ts";
+import { specsDarwinPlugin } from "../../plugins/specs/darwin.ts";
+import { realDarwinSpecsDeps } from "../../plugins/specs/darwin-io.ts";
+import { gpuDarwinPlugin } from "../../plugins/gpu/darwin.ts";
+import { realDarwinGpuDeps } from "../../plugins/gpu/darwin-io.ts";
+import { healthDarwinPlugin } from "../../plugins/health/darwin.ts";
+import { realDarwinHealthDeps } from "../../plugins/health/darwin-io.ts";
+import { logsDarwinPlugin } from "../../plugins/logs/darwin.ts";
+import { realDarwinLogsDeps } from "../../plugins/logs/darwin-io.ts";
+import { powerDarwinPlugin } from "../../plugins/power/darwin.ts";
+import { realDarwinPowerDeps } from "../../plugins/power/darwin-io.ts";
+import { svcDarwinPlugin } from "../../plugins/svc/darwin.ts";
+import { realDarwinSvcDeps } from "../../plugins/svc/darwin-io.ts";
+import { jobsDarwinPlugin } from "../../plugins/jobs/darwin.ts";
+import { realDarwinJobsDeps } from "../../plugins/jobs/darwin-io.ts";
+
+/** Plugins that touch the machine pick their macOS backend here: same procedures, macOS tools behind them. */
+const mac = () => process.platform === "darwin";
 
 /** The most a plugin can do: read the machine, change it, or handle secrets. */
 export type PluginAccess = "read" | "write" | "secret";
@@ -58,6 +75,8 @@ interface PluginInfo {
   /** What a host owner may set under `settings.<name>` in the host config: key -> meaning and default.
    * `hx plugin show` prints it, so the CLI itself says what each plugin needs. */
   settings?: Readonly<Record<string, string>>;
+  /** Set when the plugin needs Linux: what it reads or runs that other systems lack. Elsewhere it is never enabled. */
+  linuxOnly?: string;
 }
 
 export interface OfficialPlugin<Settings = never> extends PluginInfo {
@@ -109,10 +128,10 @@ export const officialPlugins: OfficialCatalog = {
   disk: { summary: "Filesystems, pools and physical disks", access: "read", changelog: "apps/hx/cli/plugins/disk/CHANGELOG.md",
     procedures: settings => diskPlugin(realDiskDeps(settings)) },
   specs: { summary: "Hardware inventory: system, CPU, memory, GPU, storage, network, PCI, USB, sensors", access: "read",
-    changelog: "apps/hx/cli/plugins/specs/CHANGELOG.md", procedures: settings => (specsSettings(settings), specsPlugin(realSpecsDeps())) },
+    changelog: "apps/hx/cli/plugins/specs/CHANGELOG.md", procedures: settings => mac() ? specsDarwinPlugin(realDarwinSpecsDeps(), settings) : (specsSettings(settings), specsPlugin(realSpecsDeps())) },
   gpu: { summary: "GPU cards: model, driver, utilization, memory, temperature, power and NVIDIA processes", access: "read",
-    changelog: "apps/hx/cli/plugins/gpu/CHANGELOG.md", procedures: settings => (gpuSettings(settings), gpuPlugin(realGpuDeps())) },
-  health: { summary: "Health checks: load, CPU temperature, memory, swap, filesystems, failed units, clock sync, reboot", access: "read",
+    changelog: "apps/hx/cli/plugins/gpu/CHANGELOG.md", procedures: settings => mac() ? gpuDarwinPlugin(realDarwinGpuDeps(), settings) : (gpuSettings(settings), gpuPlugin(realGpuDeps())) },
+  health: { summary: "Health checks: load, CPU temperature, memory, swap, filesystems, failed units (macOS: launchd agents), clock sync and reboot (Linux)", access: "read",
     settings: {
       loadPerCpuWarn: "1-minute load average per CPU that warns (default 2)",
       cpuTempWarnC: "CPU temperature in °C that warns (default 85)",
@@ -121,18 +140,18 @@ export const officialPlugins: OfficialCatalog = {
       diskWarnPct: "filesystem use % that warns (default 90)",
       diskFailPct: "filesystem use % that fails (default 97)",
       ignoreUnits: "failed units to leave out, exact names (default none)" },
-    changelog: "apps/hx/cli/plugins/health/CHANGELOG.md", procedures: settings => healthPlugin(realHealthDeps(), healthSettings(settings)) },
-  logs: { summary: "Systemd journal of allowed units: read and follow, credentials redacted (no unit allowed until configured)", access: "read",
+    changelog: "apps/hx/cli/plugins/health/CHANGELOG.md", procedures: settings => mac() ? healthDarwinPlugin(realDarwinHealthDeps(), healthSettings(settings)) : healthPlugin(realHealthDeps(), healthSettings(settings)) },
+  logs: { summary: "Logs of allowed units (systemd journal; macOS unified log): read and follow, credentials redacted (no unit allowed until configured)", access: "read",
     settings: {
       units: "units whose journal may be read; a bare name is a .service (default none: every read is refused)",
       redact: "extra regular expressions redacted after the built-in credential patterns" },
-    changelog: "apps/hx/cli/plugins/logs/CHANGELOG.md", procedures: settings => logsPlugin(realLogsDeps(), settings) },
+    changelog: "apps/hx/cli/plugins/logs/CHANGELOG.md", procedures: settings => mac() ? logsDarwinPlugin(realDarwinLogsDeps(), settings) : logsPlugin(realLogsDeps(), settings) },
   power: { summary: "Suspend, reboot or power off this machine: previewed, one-time token, audited (suspend only unless enabled)", access: "write",
     settings: {
       protected: "true refuses every action (default false)",
       actions: "allowed actions: suspend, reboot, poweroff (default suspend only)",
       delaySeconds: "seconds between apply and the action, 1 to 300 (default 3)" },
-    changelog: "apps/hx/cli/plugins/power/CHANGELOG.md", procedures: settings => powerPlugin(realPowerDeps(), settings) },
+    changelog: "apps/hx/cli/plugins/power/CHANGELOG.md", procedures: settings => mac() ? powerDarwinPlugin(realDarwinPowerDeps(), settings) : powerPlugin(realPowerDeps(), settings) },
   wake: { summary: "Wake-on-LAN relay: magic packets to machines named in this host's config", access: "write",
     settings: {
       targets: "machines callers may wake: name -> {mac, broadcast?, port?} (default none)",
@@ -149,20 +168,20 @@ export const officialPlugins: OfficialCatalog = {
       files: "alias -> SOPS YAML path inside the repo, 1 to 32 (required)",
       ageKeyFile: "absolute path of the age identity that decrypts them (required)" }, requiresSettings: true, changelog: "apps/hx/cli/plugins/secrets/CHANGELOG.md",
     procedures: settings => settings === undefined ? secretsProcedures() : secretsPlugin(settings, realStoreIO) },
-  svc: { summary: "systemd services: list and status of any unit; start, stop or restart units in this host's allowlist", access: "write",
+  svc: { summary: "Services (systemd; macOS: launchd agents): list and status of any unit; start, stop or restart units in this host's allowlist", access: "write",
     settings: {
       units: "units start, stop and restart may change, exact names; a bare name is a .service (default none). Reads cover every unit" },
-    changelog: "apps/hx/cli/plugins/svc/CHANGELOG.md", procedures: settings => svcPlugin(realSvcDeps(), settings) },
+    changelog: "apps/hx/cli/plugins/svc/CHANGELOG.md", procedures: settings => mac() ? svcDarwinPlugin(realDarwinSvcDeps(), settings) : svcPlugin(realSvcDeps(), settings) },
   docker: { summary: "Docker containers: list, topology and redacted logs; start, stop or restart containers in this host's allowlist",
     access: "write",
     settings: {
       containers: "containers action may start, stop or restart, exact names (default none). Reads cover every container",
       socket: "Docker Engine socket, absolute path (default /var/run/docker.sock)",
       redact: "extra regular expressions redacted from log lines" }, changelog: "apps/hx/cli/plugins/docker/CHANGELOG.md", procedures: settings => dockerPlugin(realDockerDeps(), settings) },
-  jobs: { summary: "systemd timers: list and status of any timer; run an allowlisted timer's oneshot service now", access: "write",
+  jobs: { summary: "Timers (systemd; macOS: scheduled launchd agents): list and status of any timer; run an allowlisted one now", access: "write",
     settings: {
       timers: "timers run may trigger, exact names; a bare name is a .timer (default none). Reads cover every timer" },
-    changelog: "apps/hx/cli/plugins/jobs/CHANGELOG.md", procedures: settings => jobsPlugin(realJobsDeps(), settings) },
+    changelog: "apps/hx/cli/plugins/jobs/CHANGELOG.md", procedures: settings => mac() ? jobsDarwinPlugin(realDarwinJobsDeps(), settings) : jobsPlugin(realJobsDeps(), settings) },
   audit: { summary: "This host's audit log: secret calls and refusals, newest first; node owner only", access: "secret",
     changelog: "apps/hx/cli/plugins/audit/CHANGELOG.md", procedures: settings => auditPlugin(realAuditDeps(settings)) },
 };
@@ -187,17 +206,27 @@ export function catalogStatus(enabled: readonly string[], core: string, catalog:
 
 export const pluginNames = (catalog: PluginCatalog = officialPlugins) => Object.keys(catalog).sort();
 
-/** What a fresh public host serves without a config: every read-only plugin. */
-export const readOnlyPreset = (catalog: PluginCatalog = officialPlugins) =>
-  OFFICIAL_PLUGINS.filter(name => catalog[name]?.access === "read");
+/** Where `hx host` runs (process.platform values). */
+export const HOST_PLATFORMS: readonly string[] = ["linux", "darwin"];
 
-/** `METHOD /path` of every plugin route that is not enabled -> how to enable it. */
-export function disabledRoutes(enabled: readonly string[], catalog: PluginCatalog = officialPlugins): Map<string, string> {
+/** Why `name` cannot run on `platform` (a process.platform value); undefined when it can. */
+export function unsupportedOn(name: string, platform: string, catalog: PluginCatalog = officialPlugins): string | undefined {
+  const reason = Object.hasOwn(catalog, name) ? catalog[name]!.linuxOnly : undefined;
+  return reason && platform !== "linux" ? `plugin "${name}" runs on Linux only (${reason})` : undefined;
+}
+
+/** What a fresh public host serves without a config: every read-only plugin this platform can run. */
+export const readOnlyPreset = (catalog: PluginCatalog = officialPlugins, platform: string = process.platform) =>
+  OFFICIAL_PLUGINS.filter(name => catalog[name]?.access === "read" && !unsupportedOn(name, platform, catalog));
+
+/** `METHOD /path` of every plugin route that is not enabled -> how to enable it, or why this platform cannot. */
+export function disabledRoutes(enabled: readonly string[], catalog: PluginCatalog = officialPlugins, platform: string = process.platform): Map<string, string> {
   const routes = new Map<string, string>();
   for (const name of OFFICIAL_PLUGINS) {
     const plugin = catalog[name];
     if (!plugin || enabled.includes(name)) continue;
-    for (const p of plugin.procedures()) routes.set(`${p.method} ${p.path}`, enableHint(name));
+    const hint = unsupportedOn(name, platform, catalog) ?? enableHint(name);
+    for (const p of plugin.procedures()) routes.set(`${p.method} ${p.path}`, hint);
   }
   return routes;
 }

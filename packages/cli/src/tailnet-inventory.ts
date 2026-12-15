@@ -1,8 +1,9 @@
 // Inventory from the local Tailscale CLI, independent of HTTP discovery.
 import { readFile } from "node:fs/promises";
 import type { Deps, Peer } from "./types.ts";
+import { MAC_APP_CLI } from "./host/localapi.ts";
 
-export const MAC_APP_CLI = "/Applications/Tailscale.app/Contents/MacOS/Tailscale";
+export { MAC_APP_CLI };
 
 export class HxError extends Error {
   constructor(

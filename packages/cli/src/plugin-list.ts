@@ -3,12 +3,13 @@
 import { discover } from "./discovery.ts";
 import { table, type TableOpts } from "./format.ts";
 import { WELL_KNOWN } from "./host/define.ts";
-import { catalogStatus, officialPlugins } from "./host/plugins.ts";
+import { catalogStatus, officialPlugins, unsupportedOn } from "./host/plugins.ts";
 import type { Deps, NodeInfo } from "./types.ts";
 
 export const PLUGIN_USAGE = "hx [@<node>|@all] plugin list [--json]";
 
-export interface InstalledPlugin { plugin: string; version: string; access: string; risk: string; enabled?: boolean; changelog?: string }
+/** `unsupported`: why this device's host cannot serve it (a Linux-only plugin elsewhere). */
+export interface InstalledPlugin { plugin: string; version: string; access: string; risk: string; enabled?: boolean; unsupported?: string; changelog?: string }
 export interface NodePlugin { node: string; plugin: string; version: string; access: string; risk: string; enabled: boolean; client: string | null }
 export interface NodeWithoutCatalog { node: string; status: string }
 
@@ -17,13 +18,15 @@ const printable = (value: unknown, max = 64) => typeof value === "string" && val
 
 /** Anything a host reports beyond read and write counts as the most guarded level. */
 export const riskOf = (access: string) => access === "read" ? "read-only" : access === "write" ? "mutating" : "sensitive";
-const state = (enabled: boolean) => enabled ? "enabled" : "disabled";
+const state = (enabled: boolean, unsupported?: string) => enabled ? "enabled" : unsupported ? "Linux only" : "disabled";
 
 /** This client's catalog. Changelog paths point into the private repository, so only a fleet build asks for them. */
-export function installedPlugins(deps: Pick<Deps, "version">, changelogs = false, enabled?: readonly string[]): InstalledPlugin[] {
-  return catalogStatus(enabled ?? [], deps.version).map(({ name, version, access, enabled: on }) => ({ plugin: name, version, access, risk: riskOf(access),
-    ...(enabled ? { enabled: on } : {}),
-    ...(changelogs ? { changelog: officialPlugins[name as keyof typeof officialPlugins].changelog } : {}) }));
+export function installedPlugins(deps: Pick<Deps, "version"> & Partial<Pick<Deps, "platform">>, changelogs = false, enabled?: readonly string[]): InstalledPlugin[] {
+  return catalogStatus(enabled ?? [], deps.version).map(({ name, version, access, enabled: on }) => {
+    const unsupported = enabled && deps.platform ? unsupportedOn(name, deps.platform) : undefined;
+    return { plugin: name, version, access, risk: riskOf(access), ...(enabled ? { enabled: on } : {}), ...(unsupported ? { unsupported } : {}),
+      ...(changelogs ? { changelog: officialPlugins[name as keyof typeof officialPlugins].changelog } : {}) };
+  });
 }
 
 /** One node's advertised catalog; anything malformed is dropped, a host that advertises none says why. */
@@ -51,7 +54,7 @@ export async function pluginCommand(args: { selector?: string; rest: string[]; j
     if (args.json) deps.out(JSON.stringify(installed) + "\n");
     else if (!installed.length) deps.out("(no official plugins in this build)\n");
     else deps.out(table(["PLUGIN", "VERSION", ...(local ? ["STATE"] : []), "RISK", ...(args.changelogs ? ["CHANGELOG"] : [])],
-      installed.map(p => [p.plugin, p.version, ...(local ? [state(p.enabled ?? false)] : []), p.risk, ...(args.changelogs ? [p.changelog ?? "-"] : [])]),
+      installed.map(p => [p.plugin, p.version, ...(local ? [state(p.enabled ?? false, p.unsupported)] : []), p.risk, ...(args.changelogs ? [p.changelog ?? "-"] : [])]),
       { ...fit, fixed: [0, 1, 2, 3, 4] }) + "\n");
     return 0;
   }

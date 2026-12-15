@@ -19,7 +19,8 @@ export interface RealSpecsOptions {
 
 export function realSpecsDeps(options: RealSpecsOptions = {}): SpecsDeps {
   const run = options.run ?? spawnLines;
-  const hardware = realDiskDeps({ run, ...(options.inventory ? { inventory: options.inventory } : {}) }).hardware!;
+  // The Linux inventory tools (lsblk, smartctl) whatever the platform; macOS has its own specs backend.
+  const hardware = realDiskDeps({ run, platform: 'linux', ...(options.inventory ? { inventory: options.inventory } : {}) }).hardware!;
   return {
     now: options.now ?? Date.now,
     available: tool => Boolean(Bun.which(tool)),

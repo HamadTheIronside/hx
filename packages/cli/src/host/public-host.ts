@@ -1,5 +1,5 @@
-// `hx host [--config <file>]` in the public build: official plugins enabled by name (default: the read-only
-// preset) plus trusted local plugins,
+// `hx host [--config <file>]` in the public build, on Linux and macOS: official plugins enabled by name (default:
+// the read-only preset this platform can run) plus trusted local plugins,
 // on this node's Tailscale address behind the whois gate (the owner, plus the config's allowedLogins). No fleet routes or site values.
 // Secret-access procedures get a fresh whois on every call (node owner only, whatever allowedLogins says) and an
 // append-only audit file ($XDG_STATE_HOME/hx/audit.jsonl, default ~/.local/state/hx/audit.jsonl). Operator-only
@@ -15,11 +15,11 @@ import { lookupAccount, operatorExec, operatorIdentity } from "./operator-exec.t
 import { operatorLifecycle } from "./operator-lifecycle.ts";
 import { defaultAuditFile, fileAuditSink } from "./audit-sink.ts";
 import { createGate } from "./gate.ts";
-import { socketLocalApi } from "./localapi.ts";
+import { hostLocalApi } from "./localapi.ts";
 import { defaultGapFile } from "../../plugins/gap/io.ts";
 import { HOST_CONFIG_SCHEMA } from "./config-schema.ts";
 import type { AllowedLogins } from "./gate.ts";
-import { catalogStatus, disabledRoutes, readOnlyPreset, type PluginSettings } from "./plugins.ts";
+import { catalogStatus, disabledRoutes, HOST_PLATFORMS, readOnlyPreset, type PluginSettings } from "./plugins.ts";
 
 /** `hx host [--config <file>] [--check-config]`: without either a flag or a default file, the read-only preset. */
 export function publicHostOptions(args: string[]) {
@@ -36,10 +36,10 @@ export function publicHostOptions(args: string[]) {
   return { ...(config ? { config } : {}), check };
 }
 
-function presetConfig(settings: Partial<PluginSettings>): LoadedConfig {
+function presetConfig(settings: Partial<PluginSettings>, platform: string): LoadedConfig {
   const origins = new Map();
-  const plugins = readOnlyPreset();
-  return { procedures: enablePlugins([], origins, plugins, { settings }), origins, plugins, local: 0, allowedLogins: {}, routes: [], starts: [], schemaVersion: HOST_CONFIG_SCHEMA };
+  const plugins = readOnlyPreset(undefined, platform);
+  return { procedures: enablePlugins([], origins, plugins, { settings, platform }), origins, plugins, local: 0, allowedLogins: {}, routes: [], starts: [], schemaVersion: HOST_CONFIG_SCHEMA };
 }
 
 /** `; allowed: a@x (read), tag:ci (read)` when the config admits callers besides the owner. */
@@ -55,7 +55,7 @@ const publicSettings = (deps: Deps): Partial<PluginSettings> => ({ gap: { file: 
 /** Plain Bun.serve with the light host's limits (small bodies, 45 s idle) unless a procedure or route sets its own. */
 export function publicHostIO(deps: Deps): HostIO {
   return {
-    localapi: socketLocalApi(),
+    localapi: hostLocalApi(deps.platform, deps.env),
     serve: ({ hostname, port, maxBody, timeoutFor, fetch }) => {
       const server = Bun.serve({ hostname, port, idleTimeout: IDLE_TIMEOUT_SECONDS, maxRequestBodySize: maxBody ?? MAX_BODY_BYTES, fetch: (request, srv) => {
         const url = URL.parse(request.url);
@@ -73,11 +73,11 @@ export function publicHostIO(deps: Deps): HostIO {
 }
 
 export async function publicHostCommand(deps: Deps, options: { config?: string; check: boolean }, io: HostIO = publicHostIO(deps)): Promise<number> {
-  if (deps.platform !== "linux") throw new HxError("hx host runs on Linux only", 2);
+  if (!HOST_PLATFORMS.includes(deps.platform)) throw new HxError("hx host runs on Linux and macOS", 2);
   const settings = publicSettings(deps);
   const path = hostConfigPath(deps);
   const config = options.config ?? (await readHostConfigFile(path) ? path : undefined);
-  const loaded = config ? await loadPublicConfig(config, { settings }) : presetConfig(settings);
+  const loaded = config ? await loadPublicConfig(config, { settings, platform: deps.platform }) : presetConfig(settings, deps.platform);
   if (options.check) {
     const plugins = loaded.plugins.length ? loaded.plugins.join(", ") : "none";
     deps.out(`Host config OK (${options.config ? "" : config ? `${config}; ` : "read-only preset; "}plugins: ${plugins}; ${loaded.local} local procedures${loaded.routes.length ? `; ${loaded.routes.length} routes` : ""}${loaded.operator ? `; operator: ${loaded.operator.user}` : ""}${allowedSummary(loaded.allowedLogins)})\n`);
@@ -88,13 +88,13 @@ export async function publicHostCommand(deps: Deps, options: { config?: string; 
   let procedures = loaded.procedures;
   if (loaded.operator) {
     const { home } = loaded.operator;
-    const identity = operatorIdentity(loaded.operator, lookupAccount(loaded.operator.user), process.getuid?.());
+    const identity = operatorIdentity(loaded.operator, lookupAccount(loaded.operator.user, deps.platform), process.getuid?.(), deps.platform);
     const exec = operatorExec(home, identity);
     const runOperator: NonNullable<ProcedureContext["runOperator"]> = work =>
       operations.run(() => new Error("Operator unavailable"), signal => work({ home, now: deps.now(), signal, exec }));
     procedures = procedures.map(p => p.operatorOnly ? { ...p, handler: ctx => p.handler({ ...ctx, runOperator }) } : p);
   }
-  const disabled = disabledRoutes(loaded.plugins);
+  const disabled = disabledRoutes(loaded.plugins, undefined, deps.platform);
   const plugins = catalogStatus(loaded.plugins, deps.version);
   let node = "";
   // Procedures read `ctx.audit`; gate refusals on secret-access routes land in the same file.
