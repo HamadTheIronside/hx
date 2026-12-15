@@ -40,7 +40,9 @@ export function openApiDocument(procedures: HostProcedure[], node: string): Open
           ...(p.hx.access ? { access: p.hx.access } : {}) },
         ...(p.query ? { parameters: Object.entries(p.query).map(([name, schema]) => ({ name, in: "query", required: p.requiredQuery?.includes(name) ?? false, schema })) } : {}),
         ...(p.body ? { requestBody: { required: true, content: { "application/json": { schema: p.body } } } } : {}),
-        responses: { "200": { description: "ok", content: { [p.stream ? "text/event-stream" : "application/json"]: { schema: p.response } } } },
+        responses: { "200": { description: "ok", content: { [p.stream ? "text/event-stream" : "application/json"]: { schema: p.response },
+          ...(p.responseImage ? { [p.responseImage]: { schema: { type: "string", format: "binary" } } } : {}),
+        } } },
       },
     };
   }

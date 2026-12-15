@@ -56,6 +56,8 @@ export interface Procedure {
   requiredQuery?: string[];
   body?: Schema;
   stream?: boolean;
+  /** Optional image returned instead of JSON when requested by an MCP client. */
+  responseImage?: "image/jpeg" | "image/png";
   path: string;
   hx: HxExtension;
   /** JSON Schema of the 200 body, with `x-hx-format` / `x-hx-summary` hints. */
