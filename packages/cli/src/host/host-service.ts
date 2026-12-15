@@ -181,6 +181,8 @@ async function runAll(deps: Deps, commands: string[][]) {
 
 /** `checkConfig` validates the config in this process (the same check as `hx host --check-config`). */
 export async function hostService(deps: Deps, options: ServiceOptions, checkConfig: (config?: string) => Promise<void>, io: ServiceIO = realServiceIO, agentIO: AgentIO = realAgentIO): Promise<number> {
+  const blocker = options.action === "install" && options.autoUpdate ? selfUpdateBlocker(deps) : undefined;
+  if (blocker) throw new HxError(`--auto-update: ${blocker}`, 2);
   if (deps.platform === "darwin") return agentService(deps, options, () => selfCommand(deps), checkConfig, agentIO);
   if (deps.platform !== "linux") throw new HxError("hx host runs on Linux and macOS", 2);
   if (options.action === "status") return status(deps, options.json, io);
@@ -195,8 +197,6 @@ async function install(deps: Deps, options: Extract<ServiceOptions, { action: "i
   }
   await checkConfig(options.config);
   const command = selfCommand(deps);
-  const blocker = options.autoUpdate ? selfUpdateBlocker(deps) : undefined;
-  if (blocker) throw new HxError(`--auto-update: ${blocker}`, 2);
   const timers = options.autoUpdate ? updateUnits(command) : [];
   for (const [path] of timers) {
     const text = await io.readUnit(path);

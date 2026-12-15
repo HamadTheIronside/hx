@@ -43,6 +43,14 @@ never waits for that run. `HX_NO_UPDATE_CHECK=1` disables this trigger. Long-run
 machines that rarely run hx can call `hx update --auto` from cron, a systemd
 timer or launchd instead; it applies the same checks.
 
+On Linux, `sudo hx host install --auto-update` installs the hourly systemd
+timer `hx-host-update.timer`. It runs as root and reads `/etc/hx/config.json`.
+On macOS, `hx host install --auto-update` loads the hourly `hx-host-update`
+agent for your login. It uses your client config and requires a writable
+install directory. Both schedules opt in without requiring `update.auto`.
+They respect the channel, interval and window. Check with `hx host status`
+and remove the schedule with `hx host uninstall`.
+
 Automatic runs never update:
 
 - an install managed by another updater (`HX_LAUNCHER`);

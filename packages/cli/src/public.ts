@@ -73,12 +73,12 @@ const HOST_DETAILS = (deps: Deps) => `  config   without --config: ${hostConfigP
            --user picks the account it runs as; status exits 0 when enabled and active.
            sudo may not find a per-user hx (run sudo "$(command -v hx)"), and that account must be able to read hx,
            the config and your plugin files: keep them out of a private home, or pick --user
-  macOS    install (no sudo) loads a launchd agent of your login: ~/Library/LaunchAgents/hx-host.plist, log
+  macOS    install (no sudo) uses your login. --user can confirm that account. Agent: ~/Library/LaunchAgents/hx-host.plist, log
            ~/Library/Logs/hx-host.log; it starts at login (the Tailscale app runs there) and launchd restarts it when
            it fails. Restart it: launchctl kickstart -k gui/$(id -u)/hx-host. svc and jobs manage your login's
            launchd agents, logs reads unified logging, power uses pmset
   apply    restart the host after changing its config or a plugin file
-  updates  hx update restarts the service; --auto-update (Linux) adds a timer that updates it from the signed channel
+  updates  hx update restarts the service; --auto-update checks the signed channel hourly (systemd timer or login agent)
 `;
 
 const INIT_DETAILS = () => `  installs Tailscale if missing, enables it at boot, names this device and signs in (opens a browser); uses sudo.
@@ -220,7 +220,7 @@ const commands: Command[] = [
     } },
   { name: "update", usage: UPDATE_USAGE, summary: "install the newest signed release here, on a node or on every host", reach: "all",
     run: async (top, deps) => updateCommand(top, deps) },
-  { name: "host", usage: HOST_USAGE, summary: "serve this machine's plugins to your tailnet devices (Linux, macOS); install runs it at boot", reach: "local",
+  { name: "host", usage: HOST_USAGE, summary: "serve this machine's plugins to your tailnet devices (Linux, macOS); install starts it at boot on Linux or login on macOS", reach: "local",
     details: HOST_DETAILS,
     // Parsed from raw argv in publicMain: host flags are not client globals.
     run: () => { throw new HxError(`usage: ${HOST_USAGE}`, 2); } },

@@ -76,6 +76,7 @@ sudo hx host uninstall [--purge]
 ```
 
 - It writes `hx-host.service`, enables it at boot and starts it.
+- `sudo hx host install --auto-update` adds an hourly systemd timer. It runs as root and reads `/etc/hx/config.json`, even when the host uses a different account.
 - It runs as a dedicated `hx` user when Tailscale's socket lets any local user ask who is calling, else as root. `--user <name>` chooses an existing user.
 - As a dedicated user, the filesystem is read-only except `/var/lib/hx`, and install first proves that user can read the config and plugin files.
 - It refuses to overwrite a unit of that name it did not write.
@@ -99,7 +100,9 @@ hx host uninstall [--purge]
 - It is an agent, not a root daemon: the Tailscale app runs in your login session, so a host started before login has no tailnet address.
 - Without `--config` it reads `~/.config/hx/host.json` if there is one, else serves the read-only plugins.
 - It logs to `~/Library/Logs/hx-host.log`. `uninstall` keeps the log; `--purge` removes it.
-- `--user` and `--auto-update` are Linux only. `hx update` restarts the agent.
+- `--user "$(id -un)"` confirms the current login. To run the host as someone else, sign in as that user and install it there.
+- `hx host install --auto-update` adds a second agent, `hx-host-update`. Every hour while you’re logged in, it checks whether a [signed update](/hx/docs/updates/) is due. It uses your client config and needs permission to write to the install directory.
+- `hx host status` shows the schedule. The updater logs to `~/Library/Logs/hx-host-update.log`. Uninstall removes both agents and keeps their logs unless you add `--purge`. A successful update restarts the host.
 - It refuses to overwrite a plist of that name it did not write.
 
 Restart it after changing the config: `launchctl kickstart -k gui/$(id -u)/hx-host`.

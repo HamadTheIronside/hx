@@ -33,6 +33,14 @@ Off unless you turn them on in the [client config](/hx/docs/configuration/#clien
 
 `checkInterval` runs from `1h` to `30d`. Without a `window`, any time will do. When a check is due, an ordinary command starts one detached update run and doesn't wait for it. `HX_NO_UPDATE_CHECK=1` stops that. Source checkouts, NixOS-managed binaries and development builds never update themselves.
 
+On Linux, `sudo hx host install --auto-update` installs the hourly systemd
+timer `hx-host-update.timer`. It runs as root and reads `/etc/hx/config.json`.
+On macOS, `hx host install --auto-update` loads the hourly `hx-host-update`
+agent for your login. It uses your client config and requires a writable
+install directory. Both schedules opt in without requiring `update.auto`.
+They respect the channel, interval and window. Check with `hx host status`
+and remove the schedule with `hx host uninstall`.
+
 ## Signing keys
 
 Two Ed25519 keys hold three roles: the `root` key signs the keyring and rotations, and the `release` key signs both the channel manifests and the build provenance. Because one key holds both release roles, it is kept offline and never given to CI. The build embeds the first keyring, and each later one must be signed by the root of the one before.
