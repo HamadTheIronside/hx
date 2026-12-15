@@ -27,10 +27,16 @@ import { agentPrompt } from '../data/agent';
     </ul>
 
     <h2>By hand</h2>
-    <p>Download your binary and <code>checksums.txt</code> from the <a href={`${repo}/releases/latest`}>latest release</a>, then:</p>
-    <pre><code>sha256sum -c checksums.txt --ignore-missing   # macOS: shasum -a 256 -c checksums.txt --ignore-missing
-gh attestation verify hx-linux-x64 --repo HamadTheIronside/hx
-install -m 755 hx-linux-x64 ~/.local/bin/hx</code></pre>
+    <p>Download your binary and <code>checksums.txt</code> from the <a href={`${repo}/releases/latest`}>latest release</a>. Set <code>binary</code> to the filename for your platform, then run these commands in the download directory.</p>
+    <pre><code>binary=hx-linux-x64
+if command -v sha256sum &gt;/dev/null; then
+  grep "  $binary$" checksums.txt | sha256sum -c -
+else
+  grep "  $binary$" checksums.txt | shasum -a 256 -c -
+fi
+gh attestation verify "$binary" --repo HamadTheIronside/hx
+mkdir -p ~/.local/bin
+install -m 755 "$binary" ~/.local/bin/hx</code></pre>
     <p>The attestation shows the binary was built from this repository by its release workflow.</p>
 
     <h2>Platforms</h2>
@@ -51,7 +57,7 @@ install -m 755 hx-linux-x64 ~/.local/bin/hx</code></pre>
       <table>
         <thead><tr><th>Requirement</th><th>Detail</th></tr></thead>
         <tbody>
-          <tr><td>Tailscale</td><td>Your machines signed in as the same user. Tagged nodes can’t be used. <code>hx init</code> installs and signs in Tailscale.</td></tr>
+          <tr><td>Tailscale</td><td>Sign in as the same user by default. For other logins or tags, configure <a href={`${base}docs/configuration/`}><code>allowedLogins</code></a>. <code>hx init</code> installs and signs in Tailscale.</td></tr>
           <tr><td>Runtime</td><td>None. The binary carries its own; Bun is only needed to build from source.</td></tr>
           <tr><td>Network</td><td>Your tailnet policy must allow port 7710 from client to host.</td></tr>
           <tr><td>Optional</td><td>Tailscale SSH for <code>ssh</code>, <code>run</code>, <code>cp</code> and <code>sync</code>. rsync for copying.</td></tr>
@@ -63,6 +69,7 @@ install -m 755 hx-linux-x64 ~/.local/bin/hx</code></pre>
     <p>With <a href="https://bun.sh">Bun</a> 1.4.4:</p>
     <pre><code>{`git clone --branch ${ref} https://github.com/HamadTheIronside/hx && cd hx
 bun install --frozen-lockfile && bun run build
+mkdir -p ~/.local/bin
 install -m 755 packages/cli/dist/hx ~/.local/bin/hx`}</code></pre>
 
     <h2>Updating</h2>
@@ -70,6 +77,6 @@ install -m 755 packages/cli/dist/hx ~/.local/bin/hx`}</code></pre>
 
     <h2>Next</h2>
     <p>Run <code>hx host</code> on a Linux machine or a Mac and <code>hx nodes</code> on another. The <a href={`${base}docs/quickstart/`}>quickstart</a> walks through it, <a href={`${base}docs/host-setup/`}>host setup</a> covers running the host at boot, and the <a href={`${repo}/tree/${ref}/packages/cli/examples`}>examples gallery</a> has ready configs.</p>
-    <p>hx is pre-1.0: the plugin API may change. Maintainers: see <a href={`${repo}/blob/${ref}/docs/releasing.md`}>releasing</a>.</p>
+    <p>Maintainers: see <a href={`${repo}/blob/${ref}/docs/releasing.md`}>releasing</a>.</p>
   </section>
 </Page>

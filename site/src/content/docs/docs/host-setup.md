@@ -5,7 +5,7 @@ description: How an hx host runs, what it serves and how to check it.
 
 ## Before you start
 
-- A Linux machine or a Mac on Apple silicon running Tailscale, signed in as the same user as your client. It can't be a tagged node.
+- A Linux machine or an Apple silicon Mac running Tailscale. By default, sign in as the same user as your client. For other logins or tagged nodes, configure [`allowedLogins`](/hx/docs/configuration/).
 - A tailnet policy that lets your client reach port 7710.
 
 ## Choose what it serves

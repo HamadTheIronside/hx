@@ -3,7 +3,7 @@ title: hx documentation
 description: What hx is and where to start.
 ---
 
-hx is one command line for the machines on your tailnet. It is pre-1.0. [Install](https://hamadtheironside.github.io/hx/install/) the binary, or read the [source](https://github.com/HamadTheIronside/hx/tree/main/packages).
+hx is one command line for the machines on your tailnet. [Install](https://hamadtheironside.github.io/hx/install/) the binary, or read the [source](https://github.com/HamadTheIronside/hx/tree/main/packages).
 
 1. [Quickstart](/hx/docs/quickstart/) goes from a host to your first command.
 2. [Concepts](/hx/docs/concepts/) explains hosts, plugins, discovery and trust.

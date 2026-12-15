@@ -47,7 +47,7 @@ The official commands are listed in the [plugin reference](/hx/docs/plugin-refer
 | `hx sync <src> <dst>` | Syncs a directory. Takes `--dry-run`, `--delete --yes` and `--watch`. |
 | `hx completion bash\|zsh\|fish` | Prints a shell completion script. |
 | `hx host [--config <file>] [--check-config]` | Serves this machine. Linux and macOS. See [Host setup](/hx/docs/host-setup/). |
-| `hx host install\|uninstall\|status` | Runs the host at boot: a systemd service on Linux, a launchd agent of your login on macOS. |
+| `hx host install\|uninstall\|status` | Manages a systemd service that starts at boot on Linux or a launchd agent that starts at login on macOS. |
 | `hx update [--dry-run] [--rollback] [--status] [--auto]` | [Signed updates](/hx/docs/updates/) from this project's GitHub Releases. |
 | `hx [@all] health [--json]` | Checks this device and suggests fixes for setup problems. Combines results from every node serving `health`: exit 0 ok, 1 warn, 2 fail. A node that answered before and now doesn't is `unknown`. |
 | `hx [@<node>\|@all] specs --diff [--section <name>]` | What hardware changed since your previous `--diff`, from a snapshot kept on this device (no serials, MACs or sensor readings). |

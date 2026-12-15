@@ -13,6 +13,8 @@ When your fleet outgrows SSH aliases and hope, Kubernetes can feel like a lot ju
 
 ## Install
 
+Linux x64, Linux arm64 and Apple silicon Macs can run the client, host and every official plugin.
+
 ```sh
 curl -fsSL https://github.com/HamadTheIronside/hx/releases/latest/download/install.sh | sh
 ```

@@ -10,7 +10,7 @@ export const GET: APIRoute = async ({ site }) => {
   const docs = (await getCollection('docs')).sort((a, b) => a.id.localeCompare(b.id));
   const text = `# hx
 
-> One command line for every node on your tailnet. Each machine runs a small host that advertises typed commands, and one CLI discovers and calls them over Tailscale.
+> One command line for every node on your tailnet. Linux and macOS machines run a small host that advertises typed commands, and one CLI discovers and calls them over Tailscale.
 
 hx describes itself: run \`hx help\`, \`hx help <command>\`, \`hx <plugin> <action> --help\` and \`hx plugin show <name>\` for this build's commands, flags, plugins and settings. Where these pages differ from that, hx wins.
 
