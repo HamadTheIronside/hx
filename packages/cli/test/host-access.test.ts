@@ -271,7 +271,7 @@ describe("hx host install / uninstall / status", () => {
       if (cmd === "systemctl") {
         const unit = argv.at(-1)!.replace(/\.service$/, "");
         if (a === "daemon-reload") return ok();
-        if (a === "enable") { if (!wantedBy(files.get(UNIT_PATH))) return { code: 1, stdout: "", stderr: "no [Install]" }; wants.add(unit); return ok(); }
+        if (a === "enable") { if (!wantedBy(files.get(UNIT_PATH))) return { code: 1, stdout: "", stderr: "no [Install]" }; wants.add(unit); if (b === "--now") active.add(unit); return ok(); }
         if (a === "restart") return (active.add(unit), ok());
         if (a === "disable" && b === "--now") return (wants.delete(c!.replace(/\.service$/, "")), active.delete(c!.replace(/\.service$/, "")), ok());
         if (a === "is-enabled") return files.has(UNIT_PATH) ? (wants.has(unit) ? ok("enabled\n") : { code: 1, stdout: "disabled\n", stderr: "" }) : { code: 1, stdout: "", stderr: "" };
@@ -303,7 +303,7 @@ describe("hx host install / uninstall / status", () => {
     expect(m.wants.has("hx-host")).toBe(true);
     m.reboot();
     expect(m.active.has("hx-host")).toBe(true);
-    expect(kit.out()).toContain("hx-host.service enabled, active; starts at boot");
+    expect(kit.out()).toContain("hx-host enabled, active");
   });
 
   test("a dedicated hx user when the tailscaled socket is open to all users: created, proven able to read the config, sandboxed", async () => {
@@ -327,7 +327,7 @@ describe("hx host install / uninstall / status", () => {
     expect(closed.users.size).toBe(0);
     expect(parseUnit(closed.files.get(UNIT_PATH)!).user).toBe("root");
     expect(closed.files.get(UNIT_PATH)).toContain(`ExecStart=${BIN} host\n`);
-    expect(kit.out()).toContain("is not open to other users (mode 600); the host runs as root");
+    expect(kit.out()).toContain("The host will run as root");
     await expect(run(machine({ socket: 0o600 }), ["install", "--user", "svc"]).done).rejects.toThrow("only root can check callers");
 
     const fleet = machine({ socket: 0o666, unit: "[Unit]\nDescription=fleet\n" });
@@ -348,8 +348,8 @@ describe("hx host install / uninstall / status", () => {
     await expect(run(m, ["install"], { isRoot: false }).done).rejects.toThrow("run it as root (sudo), or add --dry-run");
     const { kit, done } = run(m, ["install", "--dry-run"], { isRoot: false });
     expect(await done).toBe(0);
-    expect(kit.out()).toContain(MARKER);
-    expect(kit.out()).toContain("  useradd --system");
+    expect(kit.out()).toContain("Would install hx-host");
+    expect(kit.out()).toContain("hx (create account)");
     expect(m.runs.map(r => r[0])).toEqual(["getent"]);
     expect(m.files.size).toBe(0);
   });
@@ -359,7 +359,7 @@ describe("hx host install / uninstall / status", () => {
     await run(m, ["install"]).done;
     const kept = run(m, ["uninstall"]);
     expect(await kept.done).toBe(0);
-    expect(kept.kit.out()).toContain("kept /var/lib/hx and user hx (--purge removes them)");
+    expect(kept.kit.out()).toContain("Keep host data and any account hx created (--purge removes them)");
     expect(m.files.has(UNIT_PATH)).toBe(false);
     m.reboot();
     expect(m.active.size).toBe(0);
@@ -373,7 +373,7 @@ describe("hx host install / uninstall / status", () => {
     expect(m.runs).toContainEqual(["userdel", "hx"]);
     const again = run(m, ["uninstall"]);
     expect(await again.done).toBe(0);
-    expect(again.kit.out()).toBe("hx-host.service is not installed\n");
+    expect(again.kit.out()).toBe("hx-host is not installed\n");
   });
 
   test("an existing --user is used and never removed by --purge", async () => {
@@ -408,11 +408,16 @@ describe("hx host install / uninstall / status", () => {
     expect(m.files.get(UPDATE_SERVICE_PATH)).not.toContain("User=");
     expect(m.files.get(UPDATE_TIMER_PATH)).toContain("\nOnCalendar=hourly\n");
     expect(m.runs).toContainEqual(["systemctl", "enable", "--now", "hx-host-update.timer"]);
-    expect(kit.out()).toContain("hx-host-update.timer checks for signed releases hourly");
+    expect(kit.out()).toContain("enable automatic signed updates (hourly)");
 
     const status = run(m, ["status", "--json"], { isRoot: false });
     await status.done;
     expect(JSON.parse(status.kit.out()).autoUpdate).toBe(true);
+    m.active.delete("hx-host-update.timer");
+    const stopped = run(m, ["status", "--json"]);
+    await stopped.done;
+    expect(JSON.parse(stopped.kit.out()).autoUpdate).toBe(false);
+    m.active.add("hx-host-update.timer");
     m.wants.delete("hx-host-update.timer");
     const disabled = run(m, ["status"], { isRoot: false });
     await disabled.done;
@@ -422,6 +427,47 @@ describe("hx host install / uninstall / status", () => {
     await run(m, ["uninstall"]).done;
     expect([...m.files.keys()]).toEqual([]);
     expect(m.runs).toContainEqual(["systemctl", "disable", "--now", "hx-host-update.timer"]);
+  });
+
+  test("Linux and macOS expose identical plans, status, JSON and uninstall results", async () => {
+    const m = machine({ socket: 0o666, users: ["me"] });
+    const args = ["install", "--user", "me", "--config", "/cfg/my host.json", "--auto-update"];
+    const files = new Map<string, string>();
+    const mac = async (argv: string[]) => {
+      const kit = kitFor({ platform: "darwin", isRoot: false, execPath: BIN, exec: cmd => {
+        const [tool, verb, target] = cmd;
+        if (tool === "id") return { code: 0, stdout: verb === "-un" ? "me" : "501", stderr: "" };
+        if (tool === "launchctl" && verb === "print") {
+          const loaded = files.has(target!.split("/").pop()!);
+          return { code: loaded ? 0 : 113, stdout: loaded ? "state = running" : "", stderr: "" };
+        }
+        if (tool === "sh") {
+          const text = target!.split("printf %s '")[1]!.split("' > ")[0]!;
+          files.set(text.includes("__auto-update") ? "hx-host-update" : "hx-host", text);
+        } else if (tool === "rm") files.delete(target!.split("/").pop()!.replace(".plist", ""));
+        else if (tool !== "launchctl") throw new Error(cmd.join(" "));
+        return { code: 0, stdout: "", stderr: "" };
+      } });
+      const code = await hostService(kit.deps, serviceOptions(argv), async () => {}, undefined,
+        { read: async path => files.get(path.split("/").pop()!.replace(".plist", "")) });
+      return [code, kit.out()];
+    };
+    for (const argv of [["status"], ["status", "--json"], [...args, "--dry-run"], args, ["status"], ["status", "--json"],
+      ["uninstall", "--dry-run"], ["uninstall"], ["uninstall"]]) {
+      const linux = run(m, argv);
+      const result = [await linux.done, linux.kit.out()];
+      expect(await mac(argv)).toEqual(result);
+      expect(result[1]).not.toMatch(/systemctl|launchctl|\.timer|\.plist/);
+    }
+  });
+
+  test("uninstall cleans up an orphaned timer and preserves foreign files", async () => {
+    const m = machine();
+    m.files.set(UPDATE_TIMER_PATH, MARKER);
+    m.files.set(UPDATE_SERVICE_PATH, "foreign");
+    expect(await run(m, ["uninstall"]).done).toBe(0);
+    expect(m.files.has(UPDATE_TIMER_PATH)).toBe(false);
+    expect(m.files.get(UPDATE_SERVICE_PATH)).toBe("foreign");
   });
 
   test("--auto-update is refused for a build that cannot replace itself, before anything is installed", async () => {

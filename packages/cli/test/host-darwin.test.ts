@@ -130,7 +130,7 @@ test("install loads a launchd agent of your login; status, kickstart and uninsta
   for (const line of ["<key>RunAtLoad</key>\n  <true/>", "<key>SuccessfulExit</key>\n    <false/>", `<string>${log}</string>`]) expect(text).toContain(line);
   expect(s.runs.filter(r => r[0] === "launchctl").map(r => r.slice(0, 2).join(" "))).toEqual(["launchctl bootstrap", "launchctl kickstart", "launchctl print"]);
   expect(s.loaded.has(s.target)).toBe(true);
-  expect(k.out()).toContain("hx-host loaded, running (pid 4242); starts at login");
+  expect(k.out()).toContain("hx-host enabled, active");
 
   const status = run(s, ["status", "--json"]);
   expect(await status.done).toBe(0);
@@ -144,7 +144,7 @@ test("install loads a launchd agent of your login; status, kickstart and uninsta
   expect(await gone.done).toBe(0);
   expect(s.files.has(plist)).toBe(false);
   expect(s.loaded.size).toBe(0);
-  expect(gone.k.out()).toContain(`removed hx-host; kept ${log}`);
+  expect(gone.k.out()).toContain("Removed hx-host and its update schedule");
   const after = run(s, ["status"]);
   expect(await after.done).toBe(3);
   expect(after.k.out()).toContain("not installed");
@@ -155,8 +155,8 @@ test("the login owns an hourly signed updater that can be idle, reinstalled and 
   const args = ["install", "--user", "me", "--auto-update"];
   const dry = run(s, [...args, "--dry-run"]);
   expect(await dry.done).toBe(0);
-  expect(dry.k.out()).toContain("already runs this agent as your login");
-  expect(dry.k.out()).toContain("StartInterval");
+  expect(dry.k.out()).toContain("me (confirmed)");
+  expect(dry.k.out()).toContain("enable automatic signed updates (hourly)");
   expect(s.files.size + s.loaded.size).toBe(0);
   const install = run(s, args, { env: { HX_CONFIG: "/cfg/client.json" } });
   expect(await install.done).toBe(0);
@@ -174,7 +174,7 @@ test("the login owns an hourly signed updater that can be idle, reinstalled and 
   s.loaded.delete(s.target + "-update");
   const idle = run(s, ["status"]);
   expect(await idle.done).toBe(0);
-  expect(idle.k.out()).toContain("not loaded");
+  expect(idle.k.out()).toContain("manual (hx update)");
   expect(await run(s, ["uninstall", "--purge"]).done).toBe(0);
   expect(s.files.size + s.loaded.size).toBe(0);
   expect(s.runs).toContainEqual(["rm", "-f", install.log.replace(".log", "-update.log")]);
@@ -197,8 +197,8 @@ test("install --dry-run changes nothing; root, another account, fleet updates an
   const dry = run(s, ["install", "--dry-run"], { env: { XDG_CONFIG_HOME: "/cfg" } });
   expect(await dry.done).toBe(0);
   expect(s.files.size + s.loaded.size).toBe(0);
-  expect(dry.k.out()).toContain("<key>XDG_CONFIG_HOME</key>\n    <string>/cfg</string>");
-  expect(dry.k.out()).toContain("launchctl bootstrap gui/501");
+  expect(dry.k.out()).toContain("/cfg/hx/host.json");
+  expect(dry.k.out()).not.toContain("launchctl");
   await expect(run(s, ["install"], { isRoot: true }).done).rejects.toThrow("without sudo");
   await expect(run(s, ["install", "--user", "hx"]).done).rejects.toThrow("--user: on macOS");
   await expect(run(s, ["install", "--auto-update"], { launcher: "/bin/hx" }).done).rejects.toThrow("fleet hx install");

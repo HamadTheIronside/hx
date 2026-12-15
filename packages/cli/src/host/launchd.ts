@@ -7,6 +7,7 @@ import { HxError } from "../discovery.ts";
 import { shQuote } from "../remote.ts";
 import type { Deps } from "../types.ts";
 import { hostConfigPath } from "./config-file.ts";
+import { displayCommand, installed, installPlan, removeHost, reportStatus, runAll } from "./service-output.ts";
 import type { ServiceOptions } from "./host-service.ts";
 
 export const AGENT_LABEL = "hx-host";
@@ -96,8 +97,6 @@ export function parsePrint(code: number, stdout: string) {
   return { loaded: code === 0, running: code === 0 && (state === "running" || (state === "xpcproxy" && !!pid)), ...(pid ? { pid: Number(pid) } : {}), ...(code === 0 && state ? { state } : {}) };
 }
 
-const show = (argv: string[]) => argv.map(shQuote).join(" ");
-
 async function uid(deps: Deps) {
   const r = await deps.exec(["id", "-u"]);
   const id = r.stdout.trim();
@@ -105,12 +104,10 @@ async function uid(deps: Deps) {
   return id;
 }
 
-async function runAll(deps: Deps, commands: string[][]) {
-  for (const argv of commands) {
-    deps.out(`+ ${show(argv)}\n`);
-    const r = await deps.exec(argv);
-    if (r.code !== 0) throw new HxError(`failed (exit ${r.code}): ${show(argv)}${r.stderr.trim() ? `\n${r.stderr.trim()}` : ""}`, 1);
-  }
+async function loginName(deps: Deps) {
+  const login = await deps.exec(["id", "-un"]);
+  if (login.code !== 0 || !login.stdout.trim()) throw new HxError("could not read your login (id -un)", 1);
+  return login.stdout.trim();
 }
 
 /** The agent this login starts: the program it runs and the config it reads. undefined when none is loaded. */
@@ -129,7 +126,7 @@ export async function restartAgent(deps: Deps, io: AgentIO = realAgentIO): Promi
   if (!agent) return true;
   const code = (await deps.exec(["launchctl", "kickstart", "-k", agent.target])).code;
   if (code === 0) deps.out(`restarted ${AGENT_LABEL}\n`);
-  else deps.err(`hx: could not restart ${AGENT_LABEL} (exit ${code}); run: launchctl kickstart -k ${agent.target}\n`);
+  else deps.err(`hx: could not restart ${AGENT_LABEL} (exit ${code}); check hx host status\n`);
   return code === 0;
 }
 
@@ -137,19 +134,14 @@ export async function agentService(deps: Deps, options: ServiceOptions, command:
   if (options.action === "status") return status(deps, options.json, io);
   if (deps.isRoot) throw new HxError(`on macOS hx host ${options.action} manages a launchd agent of your login; run it without sudo`, 2);
   if (options.action === "install") {
-    if (options.user) {
-      const login = await deps.exec(["id", "-un"]);
-      if (login.code !== 0 || !login.stdout.trim()) throw new HxError("could not read your login (id -un)", 1);
-      const name = login.stdout.trim();
-      if (options.user !== name) throw new HxError(`--user: on macOS the agent runs as your login (${name}). Sign in as ${options.user} to install it there.`, 2);
-      deps.out(`--user ${name}: launchd already runs this agent as your login. No account change needed.\n`);
-    }
     return install(deps, options, command, checkConfig, io);
   }
   return uninstall(deps, options, io);
 }
 
 async function install(deps: Deps, options: Extract<ServiceOptions, { action: "install" }>, command: () => string[], checkConfig: (config?: string) => Promise<void>, io: AgentIO) {
+  const name = await loginName(deps);
+  if (options.user && options.user !== name) throw new HxError(`--user: on macOS the agent runs as your login (${name}). Sign in as ${options.user} to install it there.`, 2);
   const path = agentPath(deps.homedir);
   const existing = await io.read(path);
   if (existing !== undefined && !parseAgent(existing).ours) {
@@ -179,18 +171,12 @@ async function install(deps: Deps, options: Extract<ServiceOptions, { action: "i
       env: deps.env.HX_CONFIG ? { ...env, HX_CONFIG: deps.env.HX_CONFIG } : env });
     if (loaded) apply.push(["launchctl", "bootout", updateTarget]);
     apply.push(write(file, updater), ["launchctl", "bootstrap", domain, file]);
-    deps.out(`${UPDATE_LABEL} checks for signed updates hourly while logged in. Log: ${agentLog(deps.homedir, UPDATE_LABEL)}\n`);
   }
-
-  deps.out(`hx host agent: ${path}, runs as you (${domain}) from login, ${options.config ? `config ${options.config}` : `config ${hostConfigPath(deps)} if present, else the read-only preset`}; log ${log}\n`);
-  if (options.dryRun) {
-    deps.out(`\n${plist}\ncommands (as you):\n${apply.map(c => `  ${show(c)}\n`).join("")}`);
-    return 0;
-  }
-  await runAll(deps, apply);
+  installPlan(deps, options, name, program, hostConfigPath(deps));
+  if (options.dryRun) return 0;
+  await runAll(deps, apply, "install hx-host");
   const state = parsePrint(...await print(deps, target));
-  deps.out(`${AGENT_LABEL} ${state.loaded ? "loaded" : "not loaded"}, ${state.running ? `running (pid ${state.pid ?? "?"})` : `not running${state.state ? ` (launchd: ${state.state})` : ""}`}; starts at login. Check with: hx host status\n`);
-  return state.loaded && state.running ? 0 : 1;
+  return installed(deps, state.loaded, state.running);
 }
 
 async function print(deps: Deps, target: string): Promise<[number, string]> {
@@ -214,11 +200,7 @@ async function uninstall(deps: Deps, options: Extract<ServiceOptions, { action: 
     commands.push(["rm", "-f", path]);
     if (options.purge) commands.push(["rm", "-f", agentLog(deps.homedir, label)]);
   }
-  if (!commands.length) { deps.out(`${AGENT_LABEL} is not installed\n`); return 0; }
-  if (options.dryRun) { deps.out(`commands (as you):\n${commands.map(c => `  ${show(c)}\n`).join("")}`); return 0; }
-  await runAll(deps, commands);
-  deps.out(`removed ${AGENT_LABEL}${options.purge ? "" : `; kept ${agentLog(deps.homedir)} (--purge removes it)`}\n`);
-  return 0;
+  return removeHost(deps, options, commands);
 }
 
 async function status(deps: Deps, json: boolean, io: AgentIO) {
@@ -229,15 +211,8 @@ async function status(deps: Deps, json: boolean, io: AgentIO) {
   const updater = await io.read(agentPath(deps.homedir, UPDATE_LABEL));
   const scheduled = updater !== undefined && parseAgent(updater).ours;
   const autoUpdate = scheduled && (await print(deps, `gui/${await uid(deps)}/${UPDATE_LABEL}`))[0] === 0;
-  const user = deps.env.USER || deps.homedir.split("/").pop() || "?";
-  const view = agent && state
-    ? { installed: true, managed: agent.ours, user, exec: agent.args.join(" "), enabled: state.loaded ? "enabled" : "disabled",
-      active: state.running ? "active" : "inactive", autoUpdate }
-    : { installed: false };
-  if (json) deps.out(JSON.stringify(view) + "\n");
-  else if (!agent || !state) deps.out(`${AGENT_LABEL} launchd agent is not installed (hx host install)\n`);
-  else {
-    deps.out(`${AGENT_LABEL} launchd agent${agent.ours ? "" : " (not written by hx host install)"}\n  plist    ${path}\n  loaded   ${state.loaded ? "yes" : "no"}\n  running  ${state.running ? `yes (pid ${state.pid ?? "?"})` : "no"}\n  user     ${user}\n  command  ${agent.args.join(" ")}\n  log      ${agentLog(deps.homedir)}\n  updates  ${autoUpdate ? `${UPDATE_LABEL} (hourly)` : scheduled ? `${UPDATE_LABEL} (not loaded)` : "manual (hx update)"}\n`);
-  }
-  return state?.loaded && state.running ? 0 : 3;
+  return reportStatus(deps, json, agent && state ? {
+    installed: true, managed: agent.ours, user: await loginName(deps), exec: displayCommand(agent.args),
+    enabled: state.loaded ? "enabled" : "disabled", active: state.running ? "active" : "inactive", autoUpdate,
+  } : { installed: false });
 }

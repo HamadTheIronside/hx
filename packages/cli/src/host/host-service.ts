@@ -8,12 +8,13 @@
 import { readFile, stat } from "node:fs/promises";
 import { resolve } from "node:path";
 import { HxError } from "../discovery.ts";
+import { SYSTEM_HOST_CONFIG } from "./config-file.ts";
 import { isRuntime } from "../init.ts";
-import { shQuote } from "../remote.ts";
+import { displayCommand, installed, installPlan, removeHost, reportStatus, runAll } from "./service-output.ts";
 import { selfUpdateBlocker } from "../update-channel/apply.ts";
 import type { Deps } from "../types.ts";
 import { TAILSCALED_SOCKET } from "./localapi.ts";
-import { HOST_SERVICE, UNIT_PATH, writeFileCommand } from "./service.ts";
+import { execWords, HOST_SERVICE, UNIT_PATH, writeFileCommand } from "./service.ts";
 import { agentService, realAgentIO, type AgentIO } from "./launchd.ts";
 
 export const SERVICE_USER = "hx";
@@ -169,16 +170,6 @@ async function passwd(deps: Deps, name: string): Promise<{ comment: string } | u
   return r.code === 0 && r.stdout.trim() ? { comment: r.stdout.trim().split(":")[4] ?? "" } : undefined;
 }
 
-const show = (argv: string[]) => argv.map(shQuote).join(" ");
-
-async function runAll(deps: Deps, commands: string[][]) {
-  for (const argv of commands) {
-    deps.out(`+ ${show(argv)}\n`);
-    const r = await deps.exec(argv);
-    if (r.code !== 0) throw new HxError(`failed (exit ${r.code}): ${show(argv)}${r.stderr.trim() ? `\n${r.stderr.trim()}` : ""}`, 1);
-  }
-}
-
 /** `checkConfig` validates the config in this process (the same check as `hx host --check-config`). */
 export async function hostService(deps: Deps, options: ServiceOptions, checkConfig: (config?: string) => Promise<void>, io: ServiceIO = realServiceIO, agentIO: AgentIO = realAgentIO): Promise<number> {
   const blocker = options.action === "install" && options.autoUpdate ? selfUpdateBlocker(deps) : undefined;
@@ -208,10 +199,9 @@ async function install(deps: Deps, options: Extract<ServiceOptions, { action: "i
   const mode = await io.socketMode();
   const socketOpen = mode !== undefined && (mode & 0o006) === 0o006;
   let user = options.user === "root" ? undefined : options.user;
-  const notes: string[] = [];
+
   if (!options.user) {
     if (socketOpen) user = SERVICE_USER;
-    else notes.push(`${TAILSCALED_SOCKET} ${mode === undefined ? "does not exist (is Tailscale installed?)" : `is not open to other users (mode ${mode.toString(8)})`}; the host runs as root`);
   } else if (user && !socketOpen) {
     throw new HxError(`--user ${user}: ${TAILSCALED_SOCKET} is not open to other users, so only root can check callers; omit --user`, 2);
   }
@@ -225,34 +215,34 @@ async function install(deps: Deps, options: Extract<ServiceOptions, { action: "i
   const probe = user ? [["runuser", "-u", user, "--", "env", ...SERVICE_ENV, ...hostArgs]] : [];
   const apply = [writeFileCommand(UNIT_PATH, unit), ["systemctl", "daemon-reload"], ["systemctl", "enable", `${HOST_SERVICE}.service`], ["systemctl", "restart", `${HOST_SERVICE}.service`]];
   const schedule = timers.length ? [...timers.map(([path, text]) => writeFileCommand(path, text)), ["systemctl", "daemon-reload"], ["systemctl", "enable", "--now", `${UPDATE_UNIT}.timer`]] : [];
-  const commands = [...prepare, ...probe, ...apply, ...schedule];
 
-  deps.out(`hx host service: ${UNIT_PATH}, runs as ${user ?? "root"}, ${options.config ? `config ${options.config}` : "read-only preset (no config)"}\n`);
-  for (const note of notes) deps.out(`note: ${note}\n`);
-  if (options.dryRun) {
-    deps.out(`\n${[unit, ...timers.map(([, text]) => text)].join("\n")}\ncommands (as root):\n${commands.map(c => `  ${show(c)}\n`).join("")}`);
-    return 0;
-  }
-  await runAll(deps, prepare);
-  try { await runAll(deps, probe); }
+  installPlan(deps, options, user ?? "root", command, SYSTEM_HOST_CONFIG, !!prepare.length);
+  if (!options.user && !socketOpen) deps.out("note: only root can check callers with the current Tailscale permissions. The host will run as root.\n");
+  if (options.dryRun) return 0;
+  await runAll(deps, prepare, "prepare the host account");
+  try { await runAll(deps, probe, "check the host configuration"); }
   catch (error) {
     if (prepare.length) await deps.exec(["userdel", user!]); // the user exists for this host only; nothing was installed
     throw new HxError(`${(error as Error).message}\n${user} cannot run this hx or read its config and plugin files; make them readable by ${user} (outside a private home), or pass --user root. Nothing was installed.`, 1);
   }
-  await runAll(deps, apply);
-  await runAll(deps, schedule);
-  if (schedule.length) deps.out(`${UPDATE_UNIT}.timer checks for signed releases hourly (channel and window: /etc/hx/config.json)\n`);
+  await runAll(deps, apply, "install hx-host");
+  await runAll(deps, schedule, "schedule signed updates");
   const enabled = (await deps.exec(["systemctl", "is-enabled", `${HOST_SERVICE}.service`])).stdout.trim();
   const active = (await deps.exec(["systemctl", "is-active", `${HOST_SERVICE}.service`])).stdout.trim();
-  deps.out(`${HOST_SERVICE}.service ${enabled || "?"}, ${active || "?"}; starts at boot. Check with: hx host status\n`);
-  return enabled === "enabled" && active === "active" ? 0 : 1;
+  return installed(deps, enabled === "enabled", active === "active");
 }
 
 async function uninstall(deps: Deps, options: Extract<ServiceOptions, { action: "uninstall" }>, io: ServiceIO) {
   const text = await io.readUnit();
-  const timer = (await io.readUnit(UPDATE_TIMER_PATH))?.startsWith(MARKER);
-  const removeTimer = timer ? [["systemctl", "disable", "--now", `${UPDATE_UNIT}.timer`], ["rm", "-f", UPDATE_TIMER_PATH], ["rm", "-f", UPDATE_SERVICE_PATH]] : [];
-  if (text === undefined) { deps.out(`${HOST_SERVICE}.service is not installed\n`); return 0; }
+  const removeTimer: string[][] = [];
+  if ((await io.readUnit(UPDATE_TIMER_PATH))?.startsWith(MARKER)) {
+    removeTimer.push(["systemctl", "disable", "--now", `${UPDATE_UNIT}.timer`], ["rm", "-f", UPDATE_TIMER_PATH]);
+  }
+  if ((await io.readUnit(UPDATE_SERVICE_PATH))?.startsWith(MARKER)) removeTimer.push(["rm", "-f", UPDATE_SERVICE_PATH]);
+  if (text === undefined) {
+    if (removeTimer.length) removeTimer.push(["systemctl", "daemon-reload"]);
+    return removeHost(deps, options, removeTimer);
+  }
   const unit = parseUnit(text);
   if (!unit.ours) throw new HxError(`${UNIT_PATH} was not written by hx host install; not removing it`, 2);
   const commands: string[][] = [...removeTimer, ["systemctl", "disable", "--now", `${HOST_SERVICE}.service`], ["rm", "-f", UNIT_PATH], ["systemctl", "daemon-reload"]];
@@ -260,26 +250,20 @@ async function uninstall(deps: Deps, options: Extract<ServiceOptions, { action: 
     commands.push(["rm", "-rf", STATE_DIR]);
     if (unit.user !== "root" && (await passwd(deps, unit.user))?.comment === USER_COMMENT) commands.push(["userdel", unit.user]);
   }
-  if (options.dryRun) { deps.out(`commands (as root):\n${commands.map(c => `  ${show(c)}\n`).join("")}`); return 0; }
-  await runAll(deps, commands);
-  const created = unit.user !== "root" && (await passwd(deps, unit.user))?.comment === USER_COMMENT;
-  deps.out(`removed ${HOST_SERVICE}.service${options.purge ? "" : `; kept ${STATE_DIR}${created ? ` and user ${unit.user}` : ""} (--purge removes them)`}\n`);
-  return 0;
+  return removeHost(deps, options, commands);
 }
 
 async function status(deps: Deps, json: boolean, io: ServiceIO) {
   const text = await io.readUnit();
   const unit = text === undefined ? undefined : parseUnit(text);
   const query = async (verb: string) => (await deps.exec(["systemctl", verb, `${HOST_SERVICE}.service`])).stdout.trim() || "unknown";
-  const autoUpdate = (await io.readUnit(UPDATE_TIMER_PATH)) !== undefined &&
-    (await deps.exec(["systemctl", "is-enabled", `${UPDATE_UNIT}.timer`])).stdout.trim() === "enabled";
-  const view = unit
-    ? { installed: true, managed: unit.ours, user: unit.user, exec: unit.exec, enabled: await query("is-enabled"), active: await query("is-active"), autoUpdate }
-    : { installed: false };
-  if (json) deps.out(JSON.stringify(view) + "\n");
-  else if (!unit) deps.out(`${HOST_SERVICE}.service is not installed (hx host install)\n`);
-  else {
-    deps.out(`${HOST_SERVICE}.service${unit.ours ? "" : " (not written by hx host install)"}\n  enabled  ${"enabled" in view ? view.enabled : ""}\n  active   ${"active" in view ? view.active : ""}\n  user     ${unit.user}\n  command  ${unit.exec}\n  updates  ${autoUpdate ? `${UPDATE_UNIT}.timer` : "manual (hx update)"}\n`);
-  }
-  return "active" in view && view.active === "active" && view.enabled === "enabled" ? 0 : 3;
+  const autoUpdate = !!(await io.readUnit(UPDATE_TIMER_PATH))?.startsWith(MARKER) &&
+    !!(await io.readUnit(UPDATE_SERVICE_PATH))?.startsWith(MARKER) &&
+    (await deps.exec(["systemctl", "is-enabled", `${UPDATE_UNIT}.timer`])).stdout.trim() === "enabled" &&
+    (await deps.exec(["systemctl", "is-active", `${UPDATE_UNIT}.timer`])).stdout.trim() === "active";
+  return reportStatus(deps, json, unit ? {
+    installed: true, managed: unit.ours, user: unit.user, exec: displayCommand(execWords(unit.exec)),
+    enabled: await query("is-enabled") === "enabled" ? "enabled" : "disabled",
+    active: await query("is-active") === "active" ? "active" : "inactive", autoUpdate,
+  } : { installed: false });
 }

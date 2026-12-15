@@ -65,11 +65,33 @@ It logs a line for each request: method, path, status, duration and peer address
 
 ### With `hx host install`
 
+**Cross-platform rule.** Every hx feature must use the same flags, meanings,
+output fields and exit codes on Linux and macOS. Native service managers stay
+behind the CLI. Document any missing platform capability explicitly.
+
+`hx host install --user <name>` runs the host as that account or fails before
+making changes. `--auto-update` opts into hourly checks for signed updates.
+Omitting it on reinstall leaves the existing schedule unchanged. `--dry-run`
+previews the account, command, config and update plan without applying it.
+`hx host status` exits 0 when enabled and active, otherwise 3. With `--json`,
+an absent host returns `{"installed":false}`. An installed host reports
+`installed`, `managed`, `user`, `exec`, `enabled`, `active` and `autoUpdate`.
+The last field means the managed schedule is enabled and loaded, even while
+the updater is idle. Uninstall removes the host and its schedule. `--purge`
+also removes host-managed data and any account hx created.
+
+**Account and session limits.** A macOS login agent cannot switch to another
+account or run before login. The Tailscale app also needs that login session.
+Sign in as the requested user and install without sudo. A Linux system service
+starts at boot and needs root to install. Its account must be able to check
+Tailscale callers. The host and updater read config for their respective
+accounts. Automatic updates need write access to the install directory.
+
 On a systemd Linux, install the binary where root and the service can read it, then:
 
 ```sh
 sudo install -m 755 ~/.local/bin/hx /usr/local/bin/hx
-sudo hx host install --dry-run       # print the unit and the commands
+sudo hx host install --dry-run       # preview the install
 sudo hx host install                 # or: --config /etc/hx/host.json
 hx host status                       # exit 0 when enabled and active
 sudo hx host uninstall [--purge]
@@ -81,7 +103,7 @@ sudo hx host uninstall [--purge]
 - As a dedicated user, the filesystem is read-only except `/var/lib/hx`, and install first proves that user can read the config and plugin files.
 - It refuses to overwrite a unit of that name it did not write.
 - `logs` needs journal access (`sudo usermod -aG systemd-journal hx`). `svc` changes and `power` need a polkit rule, or `--user root`.
-- `uninstall` keeps `/var/lib/hx` and the user; `--purge` removes them.
+- `uninstall` keeps `/var/lib/hx` and the user. `--purge` removes the state and only an account hx created.
 
 Restart it after changing the config: `sudo systemctl restart hx-host`.
 
@@ -90,9 +112,9 @@ Restart it after changing the config: `sudo systemctl restart hx-host`.
 On a Mac, `hx host install` loads a launchd agent for your login. It needs no sudo:
 
 ```sh
-hx host install --dry-run            # print the plist and the commands
+hx host install --dry-run            # preview the install
 hx host install                      # or: --config ~/.config/hx/host.json
-hx host status                       # exit 0 when loaded and running
+hx host status                       # exit 0 when enabled and active
 hx host uninstall [--purge]
 ```
 

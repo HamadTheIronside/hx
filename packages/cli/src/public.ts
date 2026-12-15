@@ -69,16 +69,11 @@ const HOST_DETAILS = (deps: Deps) => `  config   without --config: ${hostConfigP
   modules  each file is one of your plugins: it exports procedures built with @hx-exec/sdk (npm i -D @hx-exec/sdk for types; the host supplies it).
            The host checks requests against your declared schemas; its testHost runs your procedures in tests.
            Your plugins run with the host's privileges, unsandboxed: load only code you trust
-  install  Linux: runs the host at boot with systemd (needs root); --dry-run prints the unit and commands first;
-           --user picks the account it runs as; status exits 0 when enabled and active.
-           sudo may not find a per-user hx (run sudo "$(command -v hx)"), and that account must be able to read hx,
-           the config and your plugin files: keep them out of a private home, or pick --user
-  macOS    install (no sudo) uses your login. --user can confirm that account. Agent: ~/Library/LaunchAgents/hx-host.plist, log
-           ~/Library/Logs/hx-host.log; it starts at login (the Tailscale app runs there) and launchd restarts it when
-           it fails. Restart it: launchctl kickstart -k gui/$(id -u)/hx-host. svc and jobs manage your login's
-           launchd agents, logs reads unified logging, power uses pmset
+  install  --user selects the host account. It must be able to read hx, its config and plugins.
+           Linux requires root to install at boot. macOS starts at login and requires that login account (no sudo).
+           --dry-run previews changes. Status exits 0 when enabled and active, otherwise 3.
   apply    restart the host after changing its config or a plugin file
-  updates  hx update restarts the service; --auto-update checks the signed channel hourly (systemd timer or login agent)
+  updates  --auto-update schedules hourly signed update checks. Updating the running binary restarts the host.
 `;
 
 const INIT_DETAILS = () => `  installs Tailscale if missing, enables it at boot, names this device and signs in (opens a browser); uses sudo.

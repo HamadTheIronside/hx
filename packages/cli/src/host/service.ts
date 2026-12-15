@@ -36,7 +36,7 @@ export function writeFileCommand(path: string, text: string): string[] {
 export const RESTART_IF_INSTALLED = `if systemctl is-enabled --quiet ${HOST_SERVICE} 2>/dev/null; then systemctl restart ${HOST_SERVICE}; fi`;
 
 /** The words of an ExecStart line, undoing the quoting `hx host install` applies. */
-const execWords = (line: string) => [...line.matchAll(/"((?:[^"\\]|\\.)*)"|(\S+)/g)]
+export const execWords = (line: string) => [...line.matchAll(/"((?:[^"\\]|\\.)*)"|(\S+)/g)]
   .map(([, quoted, plain]) => (quoted?.replace(/\\(.)/g, "$1") ?? plain!).replace(/%%/g, "%").replace(/\$\$/g, "$"));
 
 /** The hx host this machine starts at boot, as systemd has it: the program it runs and the config it reads. */
@@ -62,6 +62,6 @@ export async function restartHostService(deps: Deps): Promise<boolean> {
   const argv = ["systemctl", "restart", HOST_SERVICE];
   const code = await deps.spawn(deps.isRoot ? argv : ["sudo", ...argv], { stdin: "inherit" });
   if (code === 0) deps.out(`restarted ${HOST_SERVICE}\n`);
-  else deps.err(`hx: could not restart ${HOST_SERVICE} (exit ${code}); run: sudo systemctl restart ${HOST_SERVICE}\n`);
+  else deps.err(`hx: could not restart ${HOST_SERVICE} (exit ${code}); check hx host status\n`);
   return code === 0;
 }
