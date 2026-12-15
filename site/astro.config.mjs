@@ -42,6 +42,7 @@ export default defineConfig({
         { label: 'Concepts', slug: 'docs/concepts' },
         { label: 'Writing a plugin', slug: 'docs/writing-a-plugin' },
         { label: 'Host setup', slug: 'docs/host-setup' },
+        { label: 'Environment setup', slug: 'docs/environment' },
         { label: 'Network and identity', slug: 'docs/network' },
         { label: 'Configuration', slug: 'docs/configuration' },
         { label: 'Plugin reference', slug: 'docs/plugin-reference' },

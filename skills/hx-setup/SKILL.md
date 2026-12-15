@@ -50,8 +50,9 @@ Add `--json` when you parse output. If a command or flag you expect is missing, 
 4. **Run a host.** `hx help host` says which config file a host reads, what the file holds and how to run the host at boot. The file a user reads and the one root or the boot service reads can differ. Check the config before serving it, dry-run the install, and check the host's status afterwards. Installing needs root: `sudo` searches its own path, and the account the service runs as must be able to read hx, the config and your plugin files.
 5. **Enable plugins.** Use `hx plugin list` to see them, `hx plugin show <name>` for each one the user wants, then enable it within the guardrails. Put any settings it needs in the config file `hx help host` names, check the config, then restart the host. Prefer an official plugin to one of your own. If an official plugin does not fit the machine, say why.
 6. **Write a plugin** only for what no official plugin does. `hx help host` names the SDK package. Read the plugin-writing guide and the examples listed in [llms.txt](https://hamadtheironside.github.io/hx/llms.txt), write the plugin, list it under `modules` in the host config, check the config, restart, then read the new action's `--help` from another device before calling it.
-7. **Verify.** From a client, `hx nodes` shows the host as ok, `hx @<node>` lists what you expect, and each thing the user asked for works. If `hx help` lists a fleet health command, run it.
-8. **Report.** Say what changed on each machine, what comes back after a reboot and what does not, and how to undo it.
+7. **Dotfiles, only if asked.** If `hx help` lists `me`, read `hx help me` and `hx help init`. Ask the user for their repository, dry-run the init, show them the steps, then run it. GitHub sign-in is the user's choice: when they decline, report the step as skipped.
+8. **Verify.** From a client, `hx nodes` shows the host as ok, `hx @<node>` lists what you expect, and each thing the user asked for works. If `hx help` lists a fleet health command, run it.
+9. **Report.** Say what changed on each machine, what comes back after a reboot and what does not, and how to undo it.
 
 ## Use
 

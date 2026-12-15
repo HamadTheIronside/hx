@@ -115,10 +115,10 @@ Plugins not listed take no settings. `hx plugin show <name>` prints one plugin's
 `~/.config/hx/config.json`, or the file in `HX_CONFIG`:
 
 ```json
-{"login": "me", "logins": {"nas": "admin"}, "update": {"auto": false}}
+{"login": "me", "logins": {"nas": "admin"}, "update": {"auto": false}, "environment": {"repo": "your-name/dotfiles"}}
 ```
 
-`login` and `logins` set the SSH user for `ssh`, `run`, `cp` and `sync`. `update` configures [Updates](/hx/docs/updates/). An unknown key is an error.
+`login` and `logins` set the SSH user for `ssh`, `run`, `cp` and `sync`. `update` configures [Updates](/hx/docs/updates/). `environment.repo` is your dotfiles repository for [Environment setup](/hx/docs/environment/). An unknown key is an error.
 
 ## Environment variables
 
@@ -126,6 +126,7 @@ Plugins not listed take no settings. `hx plugin show <name>` prints one plugin's
 | --- | --- |
 | `HX_PORT` | Host port, default 7710. Set it on the host and the client. |
 | `HX_CONFIG` | Client config file. |
+| `HX_DOTFILES_REPO` | Dotfiles repository for `hx init --environment` and `hx me`, ahead of the client config. |
 | `HX_UPDATE_URL` | Overrides the update channel base URL (`hx update --status` shows the current one). |
 | `HX_NO_UPDATE_CHECK` | `1` stops background update runs. |
 | `HX_VERSION`, `HX_INSTALL_DIR` | Read by the installer. |

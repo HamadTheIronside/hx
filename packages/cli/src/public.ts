@@ -7,7 +7,8 @@ import { realDeps } from "./deps.ts";
 import { discover } from "./discovery.ts";
 import { hostService, SERVICE_USAGE, serviceOptions } from "./host/host-service.ts";
 import { publicHostCommand, publicHostOptions } from "./host/public-host.ts";
-import { detectPlatform, normalizeName, runInit, tailscaleLogin } from "./init.ts";
+import { detectPlatform, normalizeName, runInit, tailscaleLogin, type PlanCtx } from "./init.ts";
+import { ME_ACTIONS, ME_FLAGS, parseMeArgs, runMe, setupEnvironment } from "./environment.ts";
 import { nodeReport } from "./nodes.ts";
 import { resolvePeers, runOnPeers } from "./remote.ts";
 import { sshSession, SSH_USAGE } from "./ssh.ts";
@@ -78,6 +79,20 @@ const HOST_DETAILS = (deps: Deps) => `  config   without --config: ${hostConfigP
 
 const INIT_DETAILS = () => `  installs Tailscale if missing, enables it at boot, names this device and signs in (opens a browser); uses sudo.
   --dry-run prints every step first. --plugins writes this device's host config; mutating plugins need --yes.
+  --environment then sets up your dotfiles with chezmoi (see hx help me); --dotfiles <repo> names the repository
+           and implies --environment. Without a repository configured, it asks for one and saves it.
+`;
+
+const ME_USAGE = `hx me ${ME_ACTIONS.join("|")} ${ME_FLAGS}`;
+const ME_DETAILS = (deps: Deps) => `  your chezmoi dotfiles on this device; hx init --environment clones them first.
+  apply    install the packages .chezmoidata.toml declares for this OS (dnf, apt or Homebrew), then chezmoi apply
+           --dry-run lists the tools and what would change, without changing anything
+  diff     what apply would change in your files
+  update   git pull --ff-only the dotfiles, then apply
+  status   which repository and profile are in use, the declared tools and where your login shell finds them
+  repo     --dotfiles, then $HX_DOTFILES_REPO, then environment.repo in ${configPath(deps)}
+           forms: owner/repo (GitHub), a git URL, or a local path
+  profile  base (default), dev or server, passed to your templates as $HX_DOTFILES_PROFILE
 `;
 
 const login = async (deps: Deps) => loginResolver(await readClientConfig(deps), deps);
@@ -89,7 +104,7 @@ function noExtras(top: Top, usage: string, allowed: string[] = []) {
   }
 }
 
-const INIT_USAGE = "hx init [--name <device-name>] [--plugins <a,b|read-only|none> [--yes]] [--dry-run]";
+const INIT_USAGE = "hx init [--name <device-name>] [--plugins <a,b|read-only|none> [--yes]] [--environment [--dotfiles <repo>]] [--dry-run]";
 
 /** Take `--flag value` or `--flag=value` out of `args`. `lax` leaves a missing value for the caller to report. */
 function takeOption(args: string[], flag: string, usage: string, lax = false) {
@@ -182,16 +197,30 @@ const commands: Command[] = [
     run: async (top, deps) => {
       const named = takeOption(top.rest.slice(1), "--name", INIT_USAGE, true);
       const listed = takeOption(named.rest, "--plugins", INIT_USAGE);
+      const dotfiles = takeOption(listed.rest, "--dotfiles", INIT_USAGE);
       let name: string | undefined;
       if (named.present) {
         name = named.value === undefined ? undefined : normalizeName(named.value);
         if (!name) throw new HxError(`invalid device name ${JSON.stringify(named.value ?? "")}: use 1-63 lowercase letters, digits and hyphens, not starting or ending with a hyphen`, 2);
       }
-      noExtras({ ...top, rest: ["init", ...listed.rest], globals: { ...top.globals, yes: top.globals.yes && !listed.present } }, INIT_USAGE, ["--dry-run"]);
-      const dryRun = listed.rest.includes("--dry-run");
+      noExtras({ ...top, rest: ["init", ...dotfiles.rest], globals: { ...top.globals, yes: top.globals.yes && !listed.present } }, INIT_USAGE, ["--dry-run", "--environment"]);
+      const dryRun = dotfiles.rest.includes("--dry-run");
       const platform = await detectPlatform(deps, () => readFile("/etc/os-release", "utf8"));
-      const environment = await initHostSetup(deps, listed.value, { dryRun, yes: top.globals.yes });
+      const host = await initHostSetup(deps, listed.value, { dryRun, yes: top.globals.yes });
+      const dotfilesStep = dotfiles.present || dotfiles.rest.includes("--environment") ? {
+        enabled: true,
+        plan: `Set up my environment: clone ${dotfiles.value ?? "your dotfiles repository"} with chezmoi, install its declared packages and apply`,
+        run: () => setupEnvironment(deps, platform, deps.tty.stdin && deps.tty.stderr, { repo: dotfiles.value }),
+      } : undefined;
+      const environment = followUps([host, dotfilesStep]);
       return runInit({ deps, platform, login: tailscaleLogin, name, core: true, ...(environment ? { environment } : {}) }, { dryRun });
+    } },
+  { name: "me", usage: ME_USAGE, summary: "your chezmoi dotfiles on this device: set them up, preview, update and inspect", reach: "local",
+    details: ME_DETAILS,
+    run: async (top, deps) => {
+      // chezmoi streams its own output; there is no JSON form to return.
+      if (top.passthrough || top.globals.json || top.globals.yes || top.globals.full) throw new HxError(`usage: ${ME_USAGE}`, 2);
+      return runMe(deps, parseMeArgs(top.rest.slice(1), false, `usage: ${ME_USAGE}`));
     } },
   { name: "ssh", usage: SSH_USAGE.slice("usage: ".length) + "  (default login: config file, else your user name)", summary: "interactive Tailscale SSH session or one command", reach: "node",
     run: async (top, deps) => sshSession(top, deps, await login(deps)) },
@@ -229,6 +258,21 @@ const commands: Command[] = [
       return publicMcp(deps, { ...flags, login: await login(deps) });
     } },
 ];
+
+type FollowUp = NonNullable<PlanCtx["environment"]>;
+/** The steps init runs after the device is set up, in order; the first failure stops the rest. */
+function followUps(steps: (FollowUp | undefined)[]): FollowUp | undefined {
+  const present = steps.filter((s): s is FollowUp => !!s);
+  if (present.length < 2) return present[0];
+  return {
+    enabled: present.some((s) => s.enabled),
+    plan: present.map((s) => s.plan).join("\n   "),
+    run: async () => {
+      for (const step of present) if (step.enabled) { const code = await step.run(); if (code) return code; }
+      return 0;
+    },
+  };
+}
 
 function updateCommand(top: Top, deps: Deps): Promise<number> | number {
   const args = top.rest.slice(1);

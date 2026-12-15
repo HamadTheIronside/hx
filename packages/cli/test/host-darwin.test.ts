@@ -226,7 +226,7 @@ test("a macOS host serves the read-only preset and takes every official plugin",
   const io: HostIO = {
     now: () => 1, log: () => {},
     localapi: {
-      status: async () => ({ BackendState: "Running", Self: { HostName: "kazumi", DNSName: "kazumi.t.ts.net.", UserID: 1, TailscaleIPs: ["100.64.0.7"] }, User: { 1: { LoginName: "me@x" } } }),
+      status: async () => ({ BackendState: "Running", Self: { HostName: "studio", DNSName: "studio.t.ts.net.", UserID: 1, TailscaleIPs: ["100.64.0.7"] }, User: { 1: { LoginName: "me@x" } } }),
       whois: async () => ({ status: 200, body: { Node: { Name: "pc" }, UserProfile: { LoginName: "me@x" } } }),
     },
     serve({ port, fetch }) { listening.resolve(fetch); return { port, stop: () => {} }; },

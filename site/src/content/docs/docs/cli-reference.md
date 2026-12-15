@@ -37,6 +37,8 @@ The official commands are listed in the [plugin reference](/hx/docs/plugin-refer
 | `hx [@<node>\|@all] plugin list` | Plugins in this client, or installed and enabled on nodes, with versions. |
 | `hx init [--name <n>] [--dry-run]` | Installs Tailscale, names this device and signs in. |
 | `hx init --plugins <a,b\|read-only\|none> [--yes]` | Also writes this device's host config (Linux or macOS). |
+| `hx init --environment [--dotfiles <repo>]` | Also clones your chezmoi dotfiles, installs the tools they declare and applies them. See [Environment setup](/hx/docs/environment/). |
+| `hx me apply\|diff\|update\|status [--profile <p>] [--dotfiles <repo>]` | Applies, previews, updates or inspects your dotfiles on this device. `apply --dry-run` changes nothing. |
 | `hx plugin show <name> [--json]` | One plugin from this build: risk, state here, how to enable it, its settings, and every command with its flags. Needs no host. |
 | `hx plugin enable\|disable <name> [--config <file>] [--yes]` | Edits this device's host config. Restarts nothing. |
 | `hx ssh <node> [-- <command...>]` | Interactive Tailscale SSH session, or one command. |

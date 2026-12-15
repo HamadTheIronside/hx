@@ -91,6 +91,23 @@ confirmation (or `--yes`), sends the request exactly once, and reports a lost
 response as an uncertain outcome instead of retrying. Handlers validate their
 own input and answer client mistakes with a 4xx JSON `{ "error": "..." }`.
 
+## Dotfiles
+
+[`dotfiles/`](dotfiles) is a minimal chezmoi source for `hx init --environment` and
+`hx me`: [`.chezmoidata.toml`](dotfiles/.chezmoidata.toml) declares the tools hx installs
+with dnf, apt or Homebrew, and [`profile.tmpl`](dotfiles/dot_config/hx-example/profile.tmpl)
+writes `~/.config/hx-example/profile` with the profile and OS. Try it from a local
+copy, no GitHub account needed:
+
+```sh
+cp -R examples/dotfiles ~/hx-example-dotfiles
+git -C ~/hx-example-dotfiles init -q
+git -C ~/hx-example-dotfiles add -A
+git -C ~/hx-example-dotfiles -c user.name=hx -c user.email=hx@example.invalid commit -qm "example dotfiles"
+hx init --environment --dotfiles ~/hx-example-dotfiles
+hx me status
+```
+
 ## MCP clients
 
 Put one of these in `.mcp.json` (Claude Code) or the `mcpServers` section of

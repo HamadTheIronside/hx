@@ -51,6 +51,7 @@ You can also write your own plugin in TypeScript with [`@hx-exec/sdk`](packages/
 - [Website](https://hamadtheironside.github.io/hx/), [docs](https://hamadtheironside.github.io/hx/docs/) and [plugin catalog](https://hamadtheironside.github.io/hx/plugins/)
 - [Quickstart](https://hamadtheironside.github.io/hx/docs/quickstart/), [configuration](https://hamadtheironside.github.io/hx/docs/configuration/) and [writing a plugin](https://hamadtheironside.github.io/hx/docs/writing-a-plugin/)
 - [Updates](https://hamadtheironside.github.io/hx/docs/updates/) and the [update channel design](docs/update-channel.md)
+- [Environment setup](site/src/content/docs/docs/environment.md): your chezmoi dotfiles on a new machine with `hx init --environment` (on `main`, not in a release yet)
 - [Trust model](https://hamadtheironside.github.io/hx/security/) and [reporting security issues](SECURITY.md)
 - [Contributing](CONTRIBUTING.md): issues welcome, no SLA. [Releasing](docs/releasing.md)
 

@@ -1,0 +1,21 @@
+# hx reads only the [sources] table. Every other key here is ordinary chezmoi template data.
+#
+# Each entry: name = { source = "system", package = "<package>", tier = "base" | "common" | "dev" }
+#   package  the dnf, apt or Homebrew package that provides the tool
+#   command  the executable, when it differs from the name (checked on your login shell's PATH)
+#   tier     base: every profile; common: base and dev profiles; dev: dev profile only
+# [sources.shared] applies on every OS; [sources.fedora], [sources.debian] and [sources.macos] add or override.
+
+[sources.shared]
+git = { source = "system", package = "git", tier = "base" }
+fzf = { source = "system", package = "fzf", tier = "common" }
+ripgrep = { source = "system", package = "ripgrep", command = "rg", tier = "common" }
+
+[sources.fedora]
+fd = { source = "system", package = "fd-find", tier = "dev" }
+
+[sources.debian]
+fd = { source = "system", package = "fd-find", command = "fdfind", tier = "dev" }
+
+[sources.macos]
+fd = { source = "system", package = "fd", tier = "dev" }

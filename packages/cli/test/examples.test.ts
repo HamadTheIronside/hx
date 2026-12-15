@@ -10,6 +10,8 @@ import { loadHostConfig } from "../src/host/config.ts";
 import { HOST_CONFIG_SCHEMA } from "../src/host/config-schema.ts";
 import { officialPlugins } from "../src/host/plugins.ts";
 import { parseMcpFlags } from "../src/public/mcp.ts";
+import { parseRepo } from "../src/dotfiles-repo.ts";
+import { parseMeArgs, toolRules } from "../src/environment.ts";
 
 const EXAMPLES = join(import.meta.dir, "../examples");
 const README = join(EXAMPLES, "README.md");
@@ -68,5 +70,25 @@ describe("examples gallery", () => {
         ...Object.keys((procedure!.body as { properties?: object } | undefined)?.properties ?? {}), "yes", "json", "full"]);
       for (const flag of rest.filter((w) => w.startsWith("--"))) expect(accepted.has(flag.slice(2)), `${command}: ${flag}`).toBe(true);
     }
+  });
+});
+
+describe("example dotfiles", () => {
+  const data = readFileSync(join(EXAMPLES, "dotfiles/.chezmoidata.toml"), "utf8");
+
+  test.each(["fedora", "debian", "macos"] as const)("the %s tool map parses for every profile", (family) => {
+    const os = family === "macos" ? "darwin" : "linux";
+    const names = (profile: "base" | "dev" | "server") => toolRules(data, family, profile, os, "arm64").map((r) => `${r.name}:${r.command}:${r.pkg}`);
+    expect(names("server")).toEqual(["git:git:git"]);
+    expect(names("base")).toEqual(["git:git:git", "fzf:fzf:fzf", "ripgrep:rg:ripgrep"]);
+    expect(names("dev")).toContain(`fd:${family === "debian" ? "fdfind" : "fd"}:${family === "macos" ? "fd" : "fd-find"}`);
+  });
+
+  test("the gallery's commands parse", () => {
+    const text = readFileSync(README, "utf8");
+    const lines = [...text.matchAll(/```sh\n([\s\S]*?)```/g)].flatMap((m) => m[1]!.split("\n")).filter((l) => /^hx (?:init|me)\b/.test(l));
+    expect(lines).toEqual(["hx init --environment --dotfiles ~/hx-example-dotfiles", "hx me status"]);
+    expect(parseMeArgs(["status"], false, "usage")).toMatchObject({ action: "status" });
+    expect(parseRepo("~/hx-example-dotfiles", "/home/alice").url).toBe("/home/alice/hx-example-dotfiles");
   });
 });

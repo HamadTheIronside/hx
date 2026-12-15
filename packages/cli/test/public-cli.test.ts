@@ -13,7 +13,7 @@ import { makeKit, tsStatus, type Kit } from "./helpers.ts";
 
 const NODES = { "100.64.0.1": "lab", "100.64.0.2": "shed" } as const;
 // Fleet built-ins and names that must never surface in public output (short forms of official plugins may).
-const FLEET_WORDS = /\b(deploy|secret|infra|check|me|gpu|wake|sleep|apply|jobs|gap|backup)\b|--environment|darwin-executor/;
+const FLEET_WORDS = /\b(deploy|secret|infra|check|gpu|wake|sleep|apply|jobs|gap|backup)\b|darwin-executor/;
 
 interface Fixture { kit: Kit; hits: { node: string; method: string; path: string; body: string }[]; dropWrites: boolean; refuse: boolean }
 
@@ -629,6 +629,9 @@ test("init is the Tailscale core: no hx install, host service, completion or per
   expect(plan).toContain("Install Tailscale");
   expect(plan).toContain("Sign in to Tailscale");
   for (const absent of ["Install hx", "hx host", "completion", "environment", "per-user"]) expect(plan).not.toContain(absent);
-  await expect(publicMain(["init", "--environment"], fx.kit.deps)).rejects.toThrow("usage: hx init");
+  // The personal environment is opt-in: only --environment or --dotfiles add it, as the last step.
+  expect(await publicMain(["init", "--name", "garden", "--dotfiles", "octo/dots", "--dry-run"], fx.kit.deps)).toBe(0);
+  expect(fx.kit.out()).toMatch(/\d+\. Set up my environment: clone octo\/dots with chezmoi, install its declared packages and apply\n$/);
+  await expect(publicMain(["init", "--dotfiles"], fx.kit.deps)).rejects.toThrow("usage: hx init");
   expect(fx.kit.spawned).toEqual([]);
 });
