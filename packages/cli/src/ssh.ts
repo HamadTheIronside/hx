@@ -1,8 +1,8 @@
-// CLI-only: Tailscale verifies the peer and OpenSSH owns the terminal and forwarding.
+// CLI-only: Tailscale selects the peer and OpenSSH owns the terminal and forwarding.
 import { SSH_VALUE_FLAGS } from "./global-syntax.ts";
 import type { Top } from "./args.ts";
-import { HxError, isGroup, MAC_APP_CLI, selectPeer, tailscaleState } from "./discovery.ts";
-import { sshCommandArgs, sshTarget } from "./remote.ts";
+import { HxError, isGroup, selectPeer, tailscaleState } from "./discovery.ts";
+import { hostKeyAlias, sshCommandArgs, sshHost } from "./remote.ts";
 import type { Deps } from "./types.ts";
 
 declare const SITE_HX_SSH_USERS: string;
@@ -61,11 +61,13 @@ export async function sshSession(top: Top, deps: Deps, defaultLogin: (node: stri
   if (!user) throw new HxError(`no default SSH login for @${peer.name}; use -l <user> or --root`, 2);
   if (!state.loginUser) throw new HxError("could not identify the Tailscale account for the SSH audit");
 
-  const client = deps.platform === "darwin" && (await deps.exec(["tailscale", "version"])).code === 127 ? MAC_APP_CLI : "tailscale";
-  const argv = [client, "ssh", sshTarget(peer, user),
-    !request.command.length && deps.tty.stdin ? "-t" : "-T",
-    "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", "-o", "ExitOnForwardFailure=yes",
-    "-o", "ControlPath=none", ...request.forwards, ...sshCommandArgs(request.command)];
+  const alias = hostKeyAlias(peer);
+  const argv = ["ssh", !request.command.length && deps.tty.stdin ? "-t" : "-T",
+    "-o", `HostName=${sshHost(peer)}`, "-o", `HostKeyAlias=${alias}`,
+    "-o", `StrictHostKeyChecking=${deps.tty.stdin ? "ask" : "yes"}`,
+    ...(!deps.tty.stdin ? ["-o", "BatchMode=yes"] : []),
+    "-o", "ConnectTimeout=8", "-o", "ExitOnForwardFailure=yes",
+    "-o", "ControlPath=none", ...request.forwards, `${user}@${alias}`, ...sshCommandArgs(request.command)];
   const record = { actor: state.loginUser, node: peer.name, user, session: crypto.randomUUID() };
   const audit = async (event: "start" | "end", result = {}) => {
     const args = deps.platform === "linux" ? ["--socket-errors=on"] : [];

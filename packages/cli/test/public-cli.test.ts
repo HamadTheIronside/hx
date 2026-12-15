@@ -358,10 +358,10 @@ test("run, ssh and cp log in from the config file, else as the current user, nev
   expect(fx.kit.spawned.at(-2)).toEqual(["sh", "-c", "uptime"]);
 
   expect(await publicMain(["ssh", "shed"], fx.kit.deps)).toBe(0);
-  expect(fx.kit.spawned.at(-1)).toEqual(expect.arrayContaining(["ssh", "pat@100.64.0.2"]));
+  expect(fx.kit.spawned.at(-1)).toEqual(expect.arrayContaining(["ssh", "HostName=100.64.0.2", "pat@shed.tail1234.ts.net"]));
   expect(await publicMain(["@shed", "ssh", "--root"], fx.kit.deps)).toBe(0);
-  expect(fx.kit.spawned.at(-1)).toContain("root@100.64.0.2");
-  expect(fx.kit.spawned.flat().filter((arg) => arg === "root@100.64.0.2")).toHaveLength(1);
+  expect(fx.kit.spawned.at(-1)).toContain("root@shed.tail1234.ts.net");
+  expect(fx.kit.spawned.flat().filter((arg) => arg === "root@shed.tail1234.ts.net")).toHaveLength(1);
 
   // The fake exec has no ssh, so the first path probe fails; it must already use the configured login.
   writeFileSync(config, JSON.stringify({ logins: { lab: "a", shed: "b" } }));

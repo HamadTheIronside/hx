@@ -12,10 +12,12 @@ hx runs on Tailscale. Tailscale connects your machines and tells a host who is c
 | Client inventory | `tailscale status --json` | Finds nodes, their addresses and whether they are online. |
 | Client to host | The peer's Tailscale IPv4 address (`100.64.0.0/10`), port 7710 | Sends calls only to an address the inventory lists for that node. |
 | Host identity | tailscaled's local API: `status` and `whois` | Gets this node's owner and the login or tags behind each connection. |
-| `ssh`, `run`, `cp`, `sync` | `tailscale ssh` | Opens a shell or copies files. A host isn't needed for these. |
+| `ssh`, `run`, `cp`, `sync` | OpenSSH over the tailnet | Opens a shell or copies files. A host isn't needed for these. |
 | `hx init` | The `tailscale` CLI | Installs Tailscale, signs the node in and names it. |
 
 On the host, the [identity check](/hx/docs/concepts/#identity-and-trust) gets its answers through one small interface with two calls. The first says whether the network is up and who owns this node. The second says which login or tags own the connection's address. Nothing else on the host knows which network gives the answers.
+
+`hx ssh` uses the full peer DNS name for SSH configuration and known_hosts while connecting to the tailnet IP. On first contact, verify the fingerprint at the terminal prompt. Without a terminal, the key must already be trusted and authentication must be noninteractive.
 
 ## Headscale
 
