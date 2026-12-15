@@ -61,6 +61,17 @@ function fleet(serve: Partial<Record<Node, Procedure[]>>) {
   return { kit, hits, offline, dropped, run };
 }
 
+test("an enabled plugin without advertised actions never suggests enabling it again", async () => {
+  const f = fleet({ lab: [] });
+  const fetch = f.kit.deps.fetch;
+  f.kit.deps.fetch = async (url, init) => {
+    const response = await fetch(url, init);
+    if (!url.endsWith("/.well-known/hx")) return response;
+    return Response.json({ ...await response.json() as object, plugins: [{ name: "gpu", enabled: true, version: "test", access: "read" }] });
+  };
+  await expect(f.run("@lab", "gpu", "devices")).rejects.toThrow('lists plugin "gpu" as enabled but advertises no actions');
+});
+
 test("logs, svc, disk and audit short forms reach the plugin's own routes", async () => {
   const stubs = [
     ...stub(logs, (p) => p.stream ? new Response("data: {}\n\n", { headers: { "content-type": "text/event-stream" } }) : []),

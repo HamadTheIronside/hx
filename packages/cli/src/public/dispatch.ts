@@ -2,6 +2,7 @@
 // send each request exactly once. A lost write response is reported as uncertain, never retried.
 import { buildRequest, distance, parseOpArgs, readWriteOnly, type BuiltRequest, type Top } from "../args.ts";
 import { jsonValue } from "../call-result.ts";
+import { checkEnabledWithoutActions } from "../catalog.ts";
 import { cachedCommands } from "../command-cache.ts";
 import { discover } from "../discovery.ts";
 import { eventLine, format, nodeSection, table, terminalSafe, type FormatOpts } from "../format.ts";
@@ -77,6 +78,7 @@ export function selectTargets(nodes: NodeInfo[], module: string, action: string,
   if (!serving.length && (known || !down.some((d) => !d.skipped && !d.answered))) {
     const at = selector && selector !== "all" ? (isGroup(selector) ? selector : nodes[0]!.peer.name) : undefined;
     const where = at ? ` on @${at}` : "";
+    if (!known) for (const node of ready) checkEnabledWithoutActions(node, module);
     if (!known && at && isOfficialPlugin(module)) throw new HxError(`@${at}: ${enableHint(module)}`, 2);
     if (!known && !where && isOfficialPlugin(module)) throw new HxError(`plugin "${module}" is not enabled on any reachable host; add "${module}" to "plugins" in a host config and restart hx host`, 2);
     const ops = ready.flatMap(operationsOf);

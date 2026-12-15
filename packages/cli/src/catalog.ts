@@ -28,6 +28,13 @@ export interface Target {
   op: Operation;
 }
 
+/** The catalog and the live action list can disagree on older hosts. */
+export function checkEnabledWithoutActions(node: NodeInfo, module: string) {
+  if (Array.isArray(node.host?.plugins) && node.host.plugins.some(p => p?.name === module && p.enabled === true)) {
+    throw new HxError(`@${node.peer.name} lists plugin "${module}" as enabled but advertises no actions. Check the host version.`, 2);
+  }
+}
+
 export function selectTargets(cat: Catalog, nodes: NodeInfo[], module: string, action: string, selector?: string): Target[] {
   const hosts = cat.get(module);
   const known = [...cat.keys()].sort().join(", ") || "(none discovered)";
@@ -37,6 +44,7 @@ export function selectTargets(cat: Catalog, nodes: NodeInfo[], module: string, a
     if (node.status === "offline") throw new HxError(`@${node.peer.name} is offline`);
     if (node.status !== "ok") throw new HxError(`@${node.peer.name} has no reachable hx host (${node.error ?? node.status})`);
     const h = hosts?.find((x) => x.node === node);
+    if (!h) checkEnabledWithoutActions(node, module);
     if (!h) throw new HxError(`@${node.peer.name} does not host plugin "${module}"`, 2);
     return [{ node, op: findOp(h, module, action, node.peer.name) }];
   }
