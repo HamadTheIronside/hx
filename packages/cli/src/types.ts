@@ -43,6 +43,8 @@ export interface Deps {
   platform: string; // process.platform
   arch: string; // process.arch
   homedir: string;
+  /** A client config every account on this device shares; only its `commands` and `prefer` are read. */
+  sharedConfig?: string;
   execPath: string; // the running ELF (Bun for bundled builds)
   bundlePath?: string;
   launcher?: string;

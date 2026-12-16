@@ -5,6 +5,7 @@ import { generateCompletion } from "../completion-stubs.ts";
 import { OFFICIAL_PLUGINS } from "../plugin-names.ts";
 import { selectPeers } from "../tailnet-inventory.ts";
 import type { Deps } from "../types.ts";
+import { privateNames } from "./commands.ts";
 
 export const SHELL_NAMES = ["bash", "zsh", "fish"];
 const MCP_FLAGS = ["--allow-run", "--allow-secrets-writes", "--read-only", "--plugin", "--exclude-plugin"];
@@ -44,7 +45,7 @@ export async function complete(argv: string[], deps: Deps, table: CompletionTabl
         try { selected = selectPeers(peers, top.selector, (p) => p); } catch { selected = []; }
       }
       const modules = (await cachedCommands(deps, selected).catch(() => [])).flatMap(({ data }) => data?.modules ?? []);
-      candidates = [...(top.selector ? table.selected : table.local), ...new Set(modules)];
+      candidates = [...(top.selector ? table.selected : table.local), ...new Set([...top.selector ? [] : await privateNames(deps), ...modules])];
     }
   } else if (more.length === 0 && first === "completion") candidates = SHELL_NAMES;
   else if (first === "plugin" && !top.selector && more.length === 0) candidates = ["list", "show", "enable", "disable"];

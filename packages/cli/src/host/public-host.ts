@@ -72,15 +72,25 @@ export function publicHostIO(deps: Deps): HostIO {
   };
 }
 
+export async function resolveHostConfig(deps: Deps, explicit?: string) {
+  if (explicit) return explicit;
+  const path = hostConfigPath(deps);
+  return await readHostConfigFile(path) ? path : undefined;
+}
+
+export function reportHostConfig(deps: Deps, explicit: string | undefined, config: string | undefined,
+  loaded: Pick<LoadedConfig, "plugins" | "local" | "routes" | "operator" | "allowedLogins">, preset: string) {
+  const plugins = loaded.plugins.length ? loaded.plugins.join(", ") : "none";
+  deps.out(`Host config OK (${explicit ? "" : config ? `${config}; ` : preset + "; "}plugins: ${plugins}; ${loaded.local} local procedures${loaded.routes.length ? `; ${loaded.routes.length} routes` : ""}${loaded.operator ? `; operator: ${loaded.operator.user}` : ""}${allowedSummary(loaded.allowedLogins)})\n`);
+}
+
 export async function publicHostCommand(deps: Deps, options: { config?: string; check: boolean }, io: HostIO = publicHostIO(deps)): Promise<number> {
   if (!HOST_PLATFORMS.includes(deps.platform)) throw new HxError("hx host runs on Linux and macOS", 2);
   const settings = publicSettings(deps);
-  const path = hostConfigPath(deps);
-  const config = options.config ?? (await readHostConfigFile(path) ? path : undefined);
+  const config = await resolveHostConfig(deps, options.config);
   const loaded = config ? await loadPublicConfig(config, { settings, platform: deps.platform }) : presetConfig(settings, deps.platform);
   if (options.check) {
-    const plugins = loaded.plugins.length ? loaded.plugins.join(", ") : "none";
-    deps.out(`Host config OK (${options.config ? "" : config ? `${config}; ` : "read-only preset; "}plugins: ${plugins}; ${loaded.local} local procedures${loaded.routes.length ? `; ${loaded.routes.length} routes` : ""}${loaded.operator ? `; operator: ${loaded.operator.user}` : ""}${allowedSummary(loaded.allowedLogins)})\n`);
+    reportHostConfig(deps, options.config, config, loaded, "read-only preset");
     return 0;
   }
   const port = Number(deps.env.HX_PORT) || HOST_PORT;
@@ -94,8 +104,10 @@ export async function publicHostCommand(deps: Deps, options: { config?: string; 
       operations.run(() => new Error("Operator unavailable"), signal => work({ home, now: deps.now(), signal, exec }));
     procedures = procedures.map(p => p.operatorOnly ? { ...p, handler: ctx => p.handler({ ...ctx, runOperator }) } : p);
   }
-  const disabled = disabledRoutes(loaded.plugins, undefined, deps.platform);
-  const plugins = catalogStatus(loaded.plugins, deps.version);
+  // A local plugin may serve an official name; the catalog then counts it as enabled.
+  const serving = [...new Set([...loaded.plugins, ...loaded.procedures.map(p => p.module)])];
+  const disabled = disabledRoutes(serving, undefined, deps.platform);
+  const plugins = catalogStatus(serving, deps.version);
   let node = "";
   // Procedures read `ctx.audit`; gate refusals on secret-access routes land in the same file.
   const audit = fileAuditSink(defaultAuditFile(deps.env, deps.homedir), () => node, io.now, io.log);

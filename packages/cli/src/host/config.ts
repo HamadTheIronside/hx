@@ -9,22 +9,6 @@ import { officialPlugins, pluginNames, unsupportedOn, type PluginCatalog } from 
 import { ConfigError, localPath, migrateHostConfig, type Operator } from "./config-schema.ts";
 import type { AllowedLogins } from "./gate.ts";
 
-export function hostOptions(args: string[]) {
-  let config: string | undefined;
-  let check = false;
-  const usage = () => new HxError("usage: hx host --config <file> [--check-config]", 2);
-  for (let i = 0; i < args.length; i++) {
-    if (args[i] === "--check-config" && !check) check = true;
-    else if (args[i] === "--config" && !config) {
-      config = args[++i];
-      if (!config || config.startsWith("-")) throw usage();
-    } else throw usage();
-  }
-  if (!config) throw usage();
-  return { config, check };
-}
-
-/** Optional limits: whole seconds (0: none) and a body size of at least 1 byte. */
 const validLimits = (p: { timeoutSeconds?: unknown; maxBodyBytes?: unknown }) =>
   (p.timeoutSeconds === undefined || (Number.isInteger(p.timeoutSeconds) && (p.timeoutSeconds as number) >= 0)) &&
   (p.maxBodyBytes === undefined || (Number.isInteger(p.maxBodyBytes) && (p.maxBodyBytes as number) > 0));
@@ -50,7 +34,7 @@ function validRoute(r: Route, reserved: readonly string[]) {
 // @hx/sdk is the package's old name, kept so plugins written against it still load.
 const SDK_SPECIFIERS = ["@hx-exec/sdk", "@hx/sdk"];
 let sdkRegistered = false;
-function provideSdk() {
+export function provideSdk() {
   if (sdkRegistered) return;
   Bun.plugin({ name: "hx-sdk", setup(build) {
     for (const specifier of SDK_SPECIFIERS) {

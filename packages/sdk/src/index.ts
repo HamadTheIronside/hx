@@ -100,6 +100,39 @@ export function defineModule<M extends string, P extends Omit<Procedure, "module
   return procedures.map(procedure => ({ ...procedure, module: plugin }));
 }
 
+/** What `hx <name> ...` gives your command. */
+export interface CommandContext {
+  /** Everything typed after `hx`, unchanged. */
+  argv: string[];
+  /** The words after the command name, without hx's own options (`--json`, `--yes`, ...). */
+  args: string[];
+  /** The selector without its `@`, for `hx @<node> <name>`. */
+  node?: string;
+  json: boolean;
+  yes: boolean;
+  signal: AbortSignal;
+  out(text: string): void;
+  err(text: string): void;
+}
+
+/**
+ * A command of your own for the hx client. Export a list of them as `commands` from a local file and name each one
+ * in the client config: `"commands": {"<name>": "./file.ts"}`. It runs in the client, with your privileges.
+ */
+export interface Command {
+  /** Lowercase letters, digits and hyphens. hx's built-in commands keep their names. */
+  name: string;
+  summary: string;
+  /** What `--help` prints. Without it, `--help` reaches your command in `argv`. */
+  usage?: string;
+  /** Also answer `hx @<node> <name>`. Without it, a selector always means a plugin on that node. */
+  nodes?: boolean;
+  /** The exit code; nothing means 0. */
+  run(ctx: CommandContext): number | void | Promise<number | void>;
+}
+
+export const defineCommands = (commands: Command[]): Command[] => commands;
+
 export * from "./errors.ts";
 export * from "./schema.ts";
 export * from "./request.ts";

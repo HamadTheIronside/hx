@@ -21,6 +21,7 @@ import { HOST_CONFIG_SCHEMA } from "./host/config-schema.ts";
 import type { Deps } from "./types.ts";
 
 export { publicHostCommand };
+import { privateHelp, runPrivate } from "./public/commands.ts";
 import { complete, completionScript } from "./public/completion.ts";
 import { listCommands, runPlugin } from "./public/dispatch.ts";
 import { remoteHx } from "./public/remote-manage.ts";
@@ -127,9 +128,11 @@ const commands: Command[] = [
     run: async (top, deps) => {
       if (top.selector) return listCommands({ ...top, rest: [] }, deps);
       const name = top.rest[1];
-      if (!name) { deps.out(usage()); return 0; }
+      if (!name) { deps.out(usage() + await privateHelp(deps, local)); return 0; }
       const command = commands.find((c) => c.name === name);
       if (command) { commandHelp(command, deps); return 0; }
+      const own = await runPrivate([name, "--help"], { ...top, rest: top.rest.slice(1), globals: { ...top.globals, help: true } }, deps);
+      if (own !== undefined) return own;
       return dispatchPlugin({ ...top, rest: top.rest.slice(1), globals: { ...top.globals, help: true } }, deps);
     } },
   { name: "version", usage: "hx [@<node>|@all] version [--json]", summary: "this client's version, or the hx host version a node reports", reach: "all",
@@ -410,12 +413,14 @@ export async function publicMain(argv: string[], deps: Deps): Promise<number> {
   const [first] = top.rest;
   if (first === undefined) {
     if (top.selector) return listCommands(top, deps);
-    deps.out(usage());
+    deps.out(usage() + await privateHelp(deps, local));
     return 0;
   }
-  if (top.globals.maxBytes !== undefined && first !== "run") throw new HxError("--max-bytes applies to run only", 2);
   const command = commands.find((c) => c.name === first);
   if (!command || !PASSIVE_SKIP.has(command.name)) await readClientConfig(deps).then((c) => scheduleAutoUpdate(deps, c.update), () => false);
+  const own = command ? undefined : await runPrivate(argv, top, deps);
+  if (own !== undefined) return own;
+  if (top.globals.maxBytes !== undefined && first !== "run") throw new HxError("--max-bytes applies to run only", 2);
   if (!command) return dispatchPlugin(top, deps);
   if (top.globals.help && command.name !== "help") {
     commandHelp(command, deps);

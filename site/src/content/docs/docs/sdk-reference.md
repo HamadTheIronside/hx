@@ -10,6 +10,7 @@ description: The types and helpers exported by @hx-exec/sdk.
 | Export | Does |
 | --- | --- |
 | `defineModule(plugin, procedures)` | Gives every procedure in the array the same plugin name (its `module` field) and returns the array. |
+| `defineCommands(commands)` | Returns your [client commands](#command) with their types checked. |
 | `defineProcedure(procedure)` | Returns one procedure that has its own `module` field. |
 | `ProcedureError(status, message, { hint })` | An error the caller sees, with a status from 400 to 599. |
 | `fail(status, message, hint?)` | Throws a `ProcedureError`. |
@@ -80,6 +81,20 @@ accepting only one peer address, is up to the handler.
 `export async function start(signal: AbortSignal)` runs background work for as long as the host runs. The host
 calls it at startup, not for `--check-config`. It aborts `signal` on shutdown and waits for the returned promise
 before it exits. If `start` throws, the host logs the error and keeps serving.
+
+## `Command`
+
+A command of your own for the client. A file exports a list of them as `commands`, and the client config [names each one](/hx/docs/configuration/#your-own-commands).
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `name` | `string` | Lowercase letters, digits and hyphens. |
+| `summary` | `string` | One line in `hx help`. |
+| `usage` | `string` | What `--help` prints. Without it, `--help` reaches your command in `argv`. |
+| `nodes` | `boolean` | Also answer `hx @<node> <name>`. |
+| `run` | `(ctx) => number \| void` | Runs the command, or returns a promise. The number is the exit code; nothing means `0`. |
+
+`run` gets `argv` (everything typed after `hx`), `args` (the words after the name, without hx's own options), `node`, `json`, `yes`, `signal`, `out(text)` and `err(text)`.
 
 ## `Schema`
 

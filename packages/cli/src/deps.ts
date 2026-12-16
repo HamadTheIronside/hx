@@ -67,6 +67,7 @@ export function realDeps(signal: AbortSignal): Deps {
     platform: process.platform,
     arch: process.arch,
     homedir: homedir(),
+    sharedConfig: "/etc/hx/config.json",
     execPath: process.execPath,
     ...(BUNDLED ? { bundlePath: process.argv[1], launcher: env.HX_LAUNCHER, runtimeVersion: Bun.version } : {}),
     version: VERSION,

@@ -13,6 +13,7 @@ import { HxError, isGroup, namedPeers } from "../tailnet-inventory.ts";
 import { fetchDirect } from "../tailnet-transport.ts";
 import type { Deps, NodeInfo, Operation } from "../types.ts";
 import { describeSchema } from "../validate.ts";
+import { readClientConfig } from "./login.ts";
 
 export const CALL_TIMEOUT_MS = 240_000;
 /** A stream must answer with its headers this fast; the stream itself is not capped. */
@@ -70,7 +71,7 @@ export async function unreachable(nodes: NodeInfo[], module: string, action: str
     skipped: !named.has(n) && n.status !== "error" && !served.has(n.peer.name) }));
 }
 
-export function selectTargets(nodes: NodeInfo[], module: string, action: string, selector: string | undefined, deps: Deps, preferSelf = false, down: Unreachable[] = []): Target[] {
+export function selectTargets(nodes: NodeInfo[], module: string, action: string, selector: string | undefined, deps: Deps, preferSelf = false, down: Unreachable[] = [], prefer?: string): Target[] {
   const ready = nodes.filter((n) => n.doc && n.baseUrl);
   const serving = ready.flatMap((node) => operationsOf(node).filter((op) => op.module === module && op.action === action).map((op) => ({ node, op })));
   const known = ready.some((node) => operationsOf(node).some((op) => op.module === module));
@@ -98,6 +99,13 @@ export function selectTargets(nodes: NodeInfo[], module: string, action: string,
   if (!selector && preferSelf) {
     const own = serving.find((t) => t.node.peer.self);
     if (own) return [own];
+  }
+  if (!selector && prefer) {
+    const preferred = nodes.find((n) => n.peer.name.toLowerCase() === prefer.toLowerCase());
+    // Never let another node stand in for the configured one just because that one is away.
+    if (!preferred?.doc) throw new HxError(`"${module}" is set to run on @${prefer} ("prefer" in the client config), which ${preferred ? `is ${statusText(preferred)}` : "is not on this tailnet"}; choose @node`, 2);
+    const chosen = serving.find((t) => t.node === preferred);
+    if (chosen) return [chosen];
   }
   if (!selector && serving.length > 1) {
     throw new HxError(`"${module} ${action}" runs on ${serving.map((t) => "@" + t.node.peer.name).join(", ")}; choose @node or @all`, 2);
@@ -341,9 +349,10 @@ export async function runPlugin(top: Top, deps: Deps, preferSelf = false): Promi
   if (!module) throw new HxError("usage: hx [@node|@all] <plugin> <action> [flags]", 2);
   if (top.passthrough) throw new HxError(`${module} does not take arguments after --`, 2);
   if (!action) return listCommands(top, deps);
+  const prefer = top.selector ? undefined : (await readClientConfig(deps)).prefer[module];
   const nodes = await hostsFor(deps, top.selector);
   const down = top.globals.help ? [] : await unreachable(nodes, module, action, top.selector, deps);
-  const targets = selectTargets(nodes, module, action, top.selector, deps, preferSelf, down);
+  const targets = selectTargets(nodes, module, action, top.selector, deps, preferSelf, down, prefer);
   const failed = down.filter((d) => !d.skipped);
   if (top.globals.help) {
     deps.out(operationHelp(targets[0]!.op, targets.map((t) => t.node.peer.name)));

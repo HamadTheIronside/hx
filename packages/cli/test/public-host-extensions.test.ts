@@ -232,3 +232,15 @@ test("start runs with the host and the host waits for it to stop; --check-config
     expect(host.log.some(line => line.startsWith("ERROR") && line.includes("watcher failed"))).toBe(true);
   } finally { delete g.watcher; }
 });
+
+test("the catalog counts an official name served by a local plugin as enabled", async () => {
+  const dir = tempDir();
+  file(dir, "logs.ts", `import { defineModule } from "@hx-exec/sdk";
+    export const procedures = defineModule("logs", [{ action: "mine", summary: "Mine", method: "GET", path: "/logs/mine",
+      hx: { readOnly: true, scope: "read" }, response: { type: "object" }, handler: async () => ({}) }]);`);
+  const host = startPublic(config(dir, { plugins: ["disk"], modules: ["./logs.ts"] }));
+  const { plugins } = await (await host.send("/.well-known/hx")).json() as { plugins: { name: string; enabled: boolean }[] };
+  expect(plugins.filter(p => p.enabled).map(p => p.name)).toEqual(["disk", "logs"]);
+  host.stop();
+  await host.done;
+});

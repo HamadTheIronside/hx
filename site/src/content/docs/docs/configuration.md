@@ -120,6 +120,53 @@ Plugins not listed take no settings. `hx plugin show <name>` prints one plugin's
 
 `login` and `logins` set the SSH user for `ssh`, `run`, `cp` and `sync`. `update` configures [Updates](/hx/docs/updates/). `environment.repo` is your dotfiles repository for [Environment setup](/hx/docs/environment/). An unknown key is an error.
 
+### Your own commands
+
+`commands` adds commands to the client. Each entry names a local TypeScript or JavaScript file, absolute or relative to the config, that exports a command of that name:
+
+```json
+{"commands": {"morning": "./morning.ts"}}
+```
+
+```ts
+// ~/.config/hx/morning.ts
+import { defineCommands } from "@hx-exec/sdk";
+
+export const commands = defineCommands([{
+  name: "morning",
+  summary: "Say good morning",
+  usage: "hx morning [name]",
+  run: ({ args, out }) => out(`Good morning, ${args[0] ?? "you"}\n`),
+}]);
+```
+
+```console
+$ hx morning Alice
+Good morning, Alice
+```
+
+- hx supplies `@hx-exec/sdk`. Bundle any other dependency into the file.
+- Nothing is loaded until you call the command or run `hx help`, which lists your commands.
+- A command runs with your privileges. Load only code you trust.
+- Built-in commands keep their names. Your command comes before a plugin of the same name.
+- `hx @<node> <name>` reaches your command only when it sets `nodes: true`. Otherwise it means the plugin on that node.
+
+Every field is in the [SDK reference](/hx/docs/sdk-reference/#command).
+
+### Preferred nodes
+
+When several nodes serve a plugin, a command without `@<node>` asks you to choose. `prefer` chooses for you:
+
+```json
+{"prefer": {"docker": "nas"}}
+```
+
+If the preferred node is away, the command fails instead of running somewhere else. `@<node>` and `@all` ignore `prefer`, and the short forms that read this device (`hx disk`, `hx audit`) still do.
+
+### One config for every account
+
+hx also reads `commands` and `prefer` from `/etc/hx/config.json`, so every account on a machine gets them. Entries in your own file win. Nothing else in the shared file affects your commands.
+
 ## Environment variables
 
 | Variable | Does |
