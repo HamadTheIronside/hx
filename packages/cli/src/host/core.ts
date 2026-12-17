@@ -16,6 +16,7 @@ export type RequestIP = { requestIP: (r: Request) => { address: string; port: nu
 export type HostFetch = (request: Request, server: RequestIP) => Response | Promise<Response>;
 
 export interface HostIO {
+  clientTransportConfigured?: boolean;
   localapi: LocalApi;
   serve: (opts: { hostname: string; port: number; maxComputeBody?: number; operatorPaths?: ReadonlySet<string>;
     /** Public host: the largest request body any route accepts, and the idle timeout a request's route asks for. */
@@ -88,6 +89,9 @@ export async function waitForAddress(io: HostIO, signal: AbortSignal): Promise<L
     const st = await io.localapi.status();
     const ip = tailscaleIPv4(st);
     if (ip) return where(ip, st);
+    if (!waiting && !st && io.clientTransportConfigured) {
+      io.log("HX_TAILSCALE_STATUS_FILE and HX_TAILNET_PROXY are client-only. hx host needs a local tailnet address and trusted peer whois. No listener started.");
+    }
     if (!waiting) io.log(`waiting for tailscale (${st ? st.BackendState ?? "no address yet" : "tailscaled not reachable"})`);
     waiting = true;
     await io.sleep(delay, signal);

@@ -55,6 +55,7 @@ const publicSettings = (deps: Deps): Partial<PluginSettings> => ({ gap: { file: 
 /** Plain Bun.serve with the light host's limits (small bodies, 45 s idle) unless a procedure or route sets its own. */
 export function publicHostIO(deps: Deps): HostIO {
   return {
+    clientTransportConfigured: Boolean(deps.env.HX_TAILSCALE_STATUS_FILE || deps.env.HX_TAILNET_PROXY),
     localapi: hostLocalApi(deps.platform, deps.env),
     serve: ({ hostname, port, maxBody, timeoutFor, fetch }) => {
       const server = Bun.serve({ hostname, port, idleTimeout: IDLE_TIMEOUT_SECONDS, maxRequestBodySize: maxBody ?? MAX_BODY_BYTES, fetch: (request, srv) => {
