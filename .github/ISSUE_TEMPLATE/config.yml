@@ -1,0 +1,12 @@
+# Structured reports only: a bug needs the hx version and platform to be actionable, and a vulnerability must not be public.
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/HamadTheIronside/hx/security/advisories/new
+    about: Privately, through GitHub Security Advisories. Do not open a public issue.
+  - name: A node does not answer, or a plugin is "not enabled"
+    url: https://hamadtheironside.github.io/hx/docs/troubleshooting/
+    about: Symptom, cause and fix for the common setup failures.
+  - name: Questions and comparisons
+    url: https://hamadtheironside.github.io/hx/faq/
+    about: Short answers to what hx is, what it trusts and what it does not do.

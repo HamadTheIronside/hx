@@ -1,0 +1,70 @@
+name: Bug report
+description: Something hx does is wrong, or fails in a way the docs do not explain.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. There is no response SLA. Please check the [troubleshooting page](https://hamadtheironside.github.io/hx/docs/troubleshooting/) first.
+        **Keep it generic.** Replace real hostnames, tailnet names, IP addresses, login names and tokens with placeholders such as `laptop`, `nas` and `100.64.0.2`. Report vulnerabilities [privately](https://github.com/HamadTheIronside/hx/security/advisories/new), not here.
+  - type: input
+    id: version
+    attributes:
+      label: hx version
+      description: Output of `hx version` on the machine where it goes wrong. If a host is involved, also `hx @<node> version`.
+      placeholder: "0.2.4"
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      description: Where you ran the command. If a different machine serves the host, say so below.
+      options:
+        - Linux x64
+        - Linux arm64
+        - macOS arm64 (Apple silicon)
+        - Other (say which below)
+    validations:
+      required: true
+  - type: dropdown
+    id: role
+    attributes:
+      label: What fails
+      options:
+        - Client (a command I ran)
+        - Host (hx host, a plugin, the service)
+        - Installer or hx update
+        - hx mcp
+        - Docs or website
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: The command you ran, what you expected and what you got instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The smallest set of commands and host config that shows it. Include the host's `plugins` list if a plugin is involved.
+      render: shell
+  - type: textarea
+    id: output
+    attributes:
+      label: Output
+      description: Paste the full error or output. `hx nodes` and `hx @<node>` often help. Redact private values.
+      render: console
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you submit
+      options:
+        - label: I removed real hostnames, addresses, logins and tokens from this report.
+          required: true
+        - label: I read the troubleshooting page and the issue is not listed there.
+          required: false

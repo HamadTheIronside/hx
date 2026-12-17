@@ -1,0 +1,53 @@
+name: Feature request
+description: Suggest a command, plugin or change. Pull requests are preferred over requests for implementation.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ideas are welcome. There is no response SLA, and hx stays small on purpose: a pull request is the surest way to get a feature. See [CONTRIBUTING](https://github.com/HamadTheIronside/hx/blob/main/CONTRIBUTING.md). For something only you need, you can also write [your own plugin](https://hamadtheironside.github.io/hx/docs/writing-a-plugin/).
+        Keep examples generic: `laptop`, `nas`, `100.64.0.2`.
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What are you trying to do across your machines, and what stops you today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you would like
+      description: The command, flags and output you imagine, or the behavior you would change.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What you do instead
+      description: SSH, a script, your own plugin, another tool. Why is it not enough?
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Where it would live
+      options:
+        - A new official plugin
+        - A change to an existing plugin
+        - The client or host core
+        - hx mcp
+        - Docs or website
+        - Not sure
+    validations:
+      required: true
+  - type: dropdown
+    id: pr
+    attributes:
+      label: Could you send a pull request?
+      description: Commits need a Developer Certificate of Origin sign-off (`git commit -s`).
+      options:
+        - "Yes"
+        - With guidance
+        - "No"
+    validations:
+      required: true
