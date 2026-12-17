@@ -64,7 +64,7 @@ Grouped (1)
 @nas  disk    ${version.padEnd(8)} enabled   read-only
 @vps  disk    ${version.padEnd(8)} disabled  read-only` },
       { cmd: 'hx @vps disk usage' },
-      { out: 'hx: @vps: plugin "disk" is not enabled on this host; add "disk" to "plugins" in its host config and restart hx host' },
+      { out: 'hx: @vps: plugin "disk" is not enabled on this host; run "hx plugin enable disk" there and restart hx host' },
     ],
   },
   {

@@ -52,6 +52,8 @@ install -m 755 "$binary" ~/.local/bin/hx</code></pre>
       </table>
     </div>
 
+    <p>Windows, Intel Macs and other CPUs have no binary. The installer stops before it installs anything. <a href={`${base}docs/troubleshooting/#an-unsupported-platform`}>What to do instead</a>.</p>
+
     <h2>What you need</h2>
     <div class="table">
       <table>
@@ -71,6 +73,9 @@ install -m 755 "$binary" ~/.local/bin/hx</code></pre>
 bun install --frozen-lockfile && bun run build
 mkdir -p ~/.local/bin
 install -m 755 packages/cli/dist/hx ~/.local/bin/hx`}</code></pre>
+
+    <h2>If something fails</h2>
+    <p><a href={`${base}docs/troubleshooting/`}>Troubleshooting</a> covers Tailscale that is missing or signed out, a node that shows <code>no hx host</code>, a tailnet policy that blocks port 7710, a plugin that is not enabled and unsupported platforms. Each has the symptom, the cause and the fix.</p>
 
     <h2>Updating</h2>
     <p><code>hx update</code> verifies and installs the newest signed release. See <a href={`${base}docs/updates/`}>updates</a>.</p>

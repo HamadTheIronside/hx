@@ -58,11 +58,13 @@ A command that changes state asks before it runs. In a script, pass `--yes`, or 
 
 ## If a node doesn't answer
 
-- Check that both machines are signed in as the same user. A host answers `403` to other users and tagged devices.
-- A tagged host has no owner and accepts nobody.
-- A `421` means the request named the host by something other than its Tailscale IP, node name or MagicDNS name.
-- If you changed the port with `HX_PORT` on the host, set the same value on the client.
-- `plugin "disk" is not enabled on this host` means the host's config doesn't name it.
+Run `hx health` for a verdict with a fix line for each problem. [Troubleshooting](/hx/docs/troubleshooting/) lists the common ones with the words hx prints:
+
+- Tailscale not installed or not signed in.
+- A node that shows `no hx host`: the host is not running, or your tailnet policy blocks port 7710.
+- `403` or `421` from a host: another user, a tagged device, or a request that names the host by another name.
+- `plugin "disk" is not enabled on this host`: the host's config doesn't name it.
+- An unsupported platform.
 
 ## Next
 

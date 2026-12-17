@@ -44,6 +44,7 @@ export default defineConfig({
         { label: 'Host setup', slug: 'docs/host-setup' },
         { label: 'Environment setup', slug: 'docs/environment' },
         { label: 'Network and identity', slug: 'docs/network' },
+        { label: 'Troubleshooting', slug: 'docs/troubleshooting' },
         { label: 'Configuration', slug: 'docs/configuration' },
         { label: 'Plugin reference', slug: 'docs/plugin-reference' },
         { label: 'Updates', slug: 'docs/updates' },

@@ -29,6 +29,10 @@ import { base } from '../data/nav';
     <h2>Can it change things on my machines?</h2>
     <p>Only if you give it the means. Read-only plugins change nothing, and plugins that change a machine are off until you name them. A plugin you write can change state, and the client asks before calling it. <code>ssh</code>, <code>run</code>, <code>cp</code> and <code>sync</code> can do whatever your Tailscale SSH login can.</p>
 
+    <h2>Are plugins sandboxed?</h2>
+    <p>No. Official plugins and your own run inside the host process with the host’s privileges, so an enabled plugin can do whatever the host’s user can do. A plugin file you load is arbitrary code: it runs when the host starts, and <code>hx host --check-config</code> runs it too. Enabling a plugin is the trust decision, so load only code you trust.</p>
+    <p>What hx gives you is control over what is exposed, not a boundary around what a plugin does. A host with no config serves only read-only plugins. Plugins that change a machine stay off until you name them. <code>svc</code>, <code>docker</code>, <code>jobs</code> and <code>wake</code> act only on the units, containers, timers and targets you list, and <code>allowedLogins</code> admits other logins with a read or write ceiling. Those allowlists are checks inside each plugin, not isolation from it. <code>hx host install</code> runs the host as a dedicated <code>hx</code> user when Tailscale lets any local user ask who is calling, and as root otherwise. The <a href={`${base}security/`}>trust model</a> has the details.</p>
+
     <h2>Do I rebuild the client to add a command?</h2>
     <p>No. The client reads each host’s OpenAPI document, so a new command appears once the host restarts.</p>
 
@@ -42,12 +46,12 @@ import { base } from '../data/nav';
     <p>No, hx is a command line.</p>
 
     <h2>Which platforms?</h2>
-    <p>The client and the host ship for Linux x64, Linux arm64 and macOS arm64. Every plugin runs on both. On macOS they use launchd, unified logging, <code>pmset</code> and <code>diskutil</code>; see <a href={`${base}docs/host-setup/`}>host setup</a> for what macOS does not report.</p>
+    <p>The client and the host ship for Linux x64, Linux arm64 and macOS arm64. Every plugin runs on both. On macOS they use launchd, unified logging, <code>pmset</code> and <code>diskutil</code>; see <a href={`${base}docs/host-setup/`}>host setup</a> for what macOS does not report. There is no Windows or Intel Mac build; see <a href={`${base}docs/troubleshooting/#an-unsupported-platform`}>troubleshooting</a> for what to do instead.</p>
 
     <h2>Does it update itself?</h2>
     <p>Yes: <code>hx update</code> verifies and installs signed releases, and can do so automatically if you opt in. See <a href={`${base}docs/updates/`}>updates</a>.</p>
 
     <h2>Is there support?</h2>
-    <p>Issues are welcome, with no response SLA. Pull requests are preferred over feature requests.</p>
+    <p>Issues are welcome, with no response SLA. Pull requests are preferred over feature requests. Start with <a href={`${base}docs/troubleshooting/`}>troubleshooting</a>.</p>
   </section>
 </Page>
