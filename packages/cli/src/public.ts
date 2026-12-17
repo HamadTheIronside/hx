@@ -23,7 +23,7 @@ import type { Deps } from "./types.ts";
 export { publicHostCommand };
 import { privateHelp, runPrivate } from "./public/commands.ts";
 import { complete, completionScript } from "./public/completion.ts";
-import { listCommands, runPlugin } from "./public/dispatch.ts";
+import { closest, listCommands, runPlugin } from "./public/dispatch.ts";
 import { remoteHx } from "./public/remote-manage.ts";
 import { healthRollup } from "./public/health.ts";
 import { expand, SHORTHAND_USAGE } from "./public/shorthands.ts";
@@ -135,7 +135,7 @@ const commands: Command[] = [
       if (own !== undefined) return own;
       return dispatchPlugin({ ...top, rest: top.rest.slice(1), globals: { ...top.globals, help: true } }, deps);
     } },
-  { name: "version", usage: "hx [@<node>|@all] version [--json]", summary: "this client's version, or the hx host version a node reports", reach: "all",
+  { name: "version", usage: "hx [@<node>|@all] version [--json]", summary: "this client's version (also --version, -V), or the hx host version a node reports", reach: "all",
     run: async (top, deps) => {
       noExtras(top, "hx [@<node>|@all] version [--json]");
       if (!top.selector) {
@@ -388,7 +388,8 @@ function dispatchPlugin(top: Top, deps: Deps): Promise<number> {
 const PASSIVE_SKIP = new Set(["update", "host", "mcp", "completion", "help"]);
 
 /** Returns the exit code. Usage and runtime failures throw HxError. */
-export async function publicMain(argv: string[], deps: Deps): Promise<number> {
+export async function publicMain(args: string[], deps: Deps): Promise<number> {
+  let argv = args;
   if (argv[0] === "__complete") return complete(argv.slice(1), deps, completionTable);
   if (argv[0] === "host" && argv.some((arg) => arg === "--help" || arg === "-h")) {
     commandHelp(commands.find((c) => c.name === "host")!, deps);
@@ -408,6 +409,9 @@ export async function publicMain(argv: string[], deps: Deps): Promise<number> {
     const on = { ...policy, auto: true };
     return autoDue(on, (await readChannelState(deps)).checkedAt, deps.now()) ? autoUpdate(deps, on) : 0;
   }
+  // `hx --version` and `hx -V` are `hx version` (also after @node, as the other commands take it).
+  const flagAt = argv[0]?.startsWith("@") ? 1 : 0;
+  if (argv[flagAt] === "--version" || argv[flagAt] === "-V") argv = [...argv.slice(0, flagAt), "version", ...argv.slice(flagAt + 1)];
   const top = parseTop(argv);
   if (top.error) throw new HxError(top.error, 2);
   const [first] = top.rest;
@@ -421,7 +425,18 @@ export async function publicMain(argv: string[], deps: Deps): Promise<number> {
   const own = command ? undefined : await runPrivate(argv, top, deps);
   if (own !== undefined) return own;
   if (top.globals.maxBytes !== undefined && first !== "run") throw new HxError("--max-bytes applies to run only", 2);
-  if (!command) return dispatchPlugin(top, deps);
+  if (!command) {
+    try {
+      return await dispatchPlugin(top, deps);
+    } catch (error) {
+      // A mistyped built-in command is rarely a plugin: name the likely one, whatever else went wrong first.
+      const near = closest(first, commands.map((c) => c.name));
+      if (near && error instanceof HxError && !/did you mean/.test(error.message)) {
+        error.message += `\nhx: "${first}" is not a built-in command; did you mean "hx ${near}"?`;
+      }
+      throw error;
+    }
+  }
   if (top.globals.help && command.name !== "help") {
     commandHelp(command, deps);
     return 0;

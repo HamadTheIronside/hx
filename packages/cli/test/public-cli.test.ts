@@ -102,6 +102,28 @@ test("output is readable text by default; --json is compact when piped and inden
   expect(fx.kit.out()).toBe("Degrees  21\n");
 });
 
+test("--version and -V are the version command, with or without @node", async () => {
+  const fx = fixture();
+  for (const flag of ["--version", "-V"]) expect(await publicMain([flag], fx.kit.deps)).toBe(0);
+  expect(fx.kit.out()).toBe("hx 2026.01.01-aaaaaaa (linux-x64)\nhx 2026.01.01-aaaaaaa (linux-x64)\n");
+  expect(await publicMain(["@shed", "--version"], fx.kit.deps)).toBe(0);
+  expect(fx.kit.out()).toContain("shed");
+});
+
+test("a mistyped built-in command names the likely one, and a real plugin typo keeps its own hint", async () => {
+  const fx = fixture();
+  await expect(publicMain(["nodez"], fx.kit.deps)).rejects.toThrow('"nodez" is not a built-in command; did you mean "hx nodes"?');
+  await expect(publicMain(["@shed", "greenhous", "reading"], fx.kit.deps)).rejects.toThrow(/did you mean "greenhouse"\?\)$/);
+  await expect(publicMain(["zzz"], fx.kit.deps)).rejects.toThrow(/^(?!.*built-in).*unknown plugin "zzz"/s);
+});
+
+test("plugin list on this device says its STATE is configuration, not a running host", async () => {
+  const fx = fixture();
+  expect(await publicMain(["plugin", "list"], fx.kit.deps)).toBe(0);
+  expect(fx.kit.out()).toContain("It does not mean a host is running");
+  expect(fx.kit.out()).toContain("disk");
+});
+
 test("@node version, auth and nodes probe without running anything on the node", async () => {
   const fx = fixture();
   expect(await publicMain(["version"], fx.kit.deps)).toBe(0);

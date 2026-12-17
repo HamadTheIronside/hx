@@ -17,6 +17,8 @@ const NAME = /^[a-z][a-z0-9]*$/;
 const printable = (value: unknown, max = 64) => typeof value === "string" && value.length <= max && /^[\x21-\x7e]+$/.test(value);
 
 /** Anything a host reports beyond read and write counts as the most guarded level. */
+/** STATE is configuration, not a running host: say so, or a first-time reader takes "enabled" for "serving". */
+const LOCAL_NOTE = "\nSTATE is what a host on this device serves once it runs: its config file, else the read-only default. It does not mean a host is running; `hx host` starts one.\n";
 export const riskOf = (access: string) => access === "read" ? "read-only" : access === "write" ? "mutating" : "sensitive";
 const state = (enabled: boolean, unsupported?: string) => enabled ? "enabled" : unsupported ? "Linux only" : "disabled";
 
@@ -55,7 +57,7 @@ export async function pluginCommand(args: { selector?: string; rest: string[]; j
     else if (!installed.length) deps.out("(no official plugins in this build)\n");
     else deps.out(table(["PLUGIN", "VERSION", ...(local ? ["STATE"] : []), "RISK", ...(args.changelogs ? ["CHANGELOG"] : [])],
       installed.map(p => [p.plugin, p.version, ...(local ? [state(p.enabled ?? false, p.unsupported)] : []), p.risk, ...(args.changelogs ? [p.changelog ?? "-"] : [])]),
-      { ...fit, fixed: [0, 1, 2, 3, 4] }) + "\n");
+      { ...fit, fixed: [0, 1, 2, 3, 4] }) + "\n" + (local ? LOCAL_NOTE : ""));
     return 0;
   }
   const client = new Map(installed.map(p => [p.plugin, p.version]));
