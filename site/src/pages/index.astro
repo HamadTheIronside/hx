@@ -8,6 +8,7 @@ import { base, repo } from '../data/nav';
 import { plugins } from '../data/plugins';
 import { ref, version } from '../data/release';
 import { getPosts, isoDate } from '../data/blog';
+import demo from '../../../assets/demo.gif';
 
 const tagline = 'one command line for every node on your tailnet';
 const description = 'Each machine runs a small host that advertises typed commands, and one CLI discovers and calls them over Tailscale.';
@@ -130,7 +131,10 @@ const features: { title: string; body: string; code: string }[] = [
 
   <section class="wrap" aria-labelledby="demo">
     <h2 id="demo">A session</h2>
-    <p class="sub">The public client against made-up nodes.</p>
+    <p class="sub">The public client against made-up nodes: find them, see what they serve, read from one, and restart a service after it asks.</p>
+    <img class="demo" src={demo.src} width={demo.width} height={demo.height} loading="lazy" decoding="async"
+      alt="A terminal session. hx nodes lists a laptop, a nas and a vps. hx @nas plugin list shows which plugins the nas serves. hx @nas disk usage prints its filesystems. hx @nas svc restart jellyfin asks to continue, then reports the restart as verified." />
+    <p class="sub demo-more">More commands, with their output:</p>
     <Terminal />
   </section>
 

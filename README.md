@@ -11,6 +11,8 @@
 
 When your fleet outgrows SSH aliases and hope, Kubernetes can feel like a lot just to find out which machine is running out of disk. With hx, each machine runs a small host that advertises typed commands, and one CLI discovers and calls them over Tailscale.
 
+![A terminal session: hx nodes, hx @nas plugin list, hx @nas disk usage, and hx @nas svc restart jellyfin asking before it changes anything](assets/demo.gif)
+
 ## Install
 
 Linux x64, Linux arm64 and Apple silicon Macs can run the client, host and every official plugin.
@@ -40,7 +42,22 @@ PLUGIN  ACTION  NODES  SUMMARY
 disk    usage   nas    Filesystems, pools and physical disks of this machine
 
 $ hx @nas disk usage
+Physical disks  -
+Absent disks    -
+Warnings        -
+
+Rows (2)
+  DEVICE     FSTYPE  MOUNT          SIZE      USED     AVAIL   USE
+  /dev/sda1  ext4    /           100 GiB  41.0 GiB  59.0 GiB  41 %
+  /dev/sdb1  xfs     /srv/data  3.61 TiB  1.48 TiB  2.13 TiB  41 %
+
+Grouped (2)
+  DEVICE     FSTYPE  MOUNTS         SIZE      USED     AVAIL   USE
+  /dev/sda1  ext4    /           100 GiB  41.0 GiB  59.0 GiB  41 %
+  /dev/sdb1  xfs     /srv/data  3.61 TiB  1.48 TiB  2.13 TiB  41 %
 ```
+
+A command that changes state asks first: `hx @nas svc restart jellyfin` prints `svc restart changes state on @nas. Continue? [y/N]`. In a script, pass `--yes`.
 
 ## Plugins
 
@@ -52,8 +69,8 @@ You can also write your own plugin in TypeScript with [`@hx-exec/sdk`](packages/
 
 - [Website](https://hamadtheironside.github.io/hx/), [docs](https://hamadtheironside.github.io/hx/docs/) and [plugin catalog](https://hamadtheironside.github.io/hx/plugins/)
 - [Quickstart](https://hamadtheironside.github.io/hx/docs/quickstart/), [configuration](https://hamadtheironside.github.io/hx/docs/configuration/) and [writing a plugin](https://hamadtheironside.github.io/hx/docs/writing-a-plugin/)
-- [Updates](https://hamadtheironside.github.io/hx/docs/updates/) and the [update channel design](docs/update-channel.md)
-- [Environment setup](site/src/content/docs/docs/environment.md): your chezmoi dotfiles on a new machine with `hx init --environment` (on `main`, not in a release yet)
+- [Troubleshooting](https://hamadtheironside.github.io/hx/docs/troubleshooting/), [updates](https://hamadtheironside.github.io/hx/docs/updates/) and the [update channel design](docs/update-channel.md)
+- [Environment setup](https://hamadtheironside.github.io/hx/docs/environment/): your chezmoi dotfiles on a new machine with `hx init --environment`
 - [Trust model](https://hamadtheironside.github.io/hx/security/) and [reporting security issues](SECURITY.md)
 - [Contributing](CONTRIBUTING.md): issues welcome, no SLA. [Releasing](docs/releasing.md)
 
