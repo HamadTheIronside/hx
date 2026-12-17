@@ -31,10 +31,10 @@ The official commands are listed in the [plugin reference](/hx/docs/plugin-refer
 | Command | Does |
 | --- | --- |
 | `hx help [command]` | Help, or one command's usage. |
-| `hx [@<node>\|@all] version` | The client's version, or the version of a node's host. |
+| `hx [@<node>\|@all] version` | The client's version, or the version of a node's host. `hx --version` and `hx -V` are the same command. |
 | `hx [@<node>] auth` | Who you are on the tailnet. |
 | `hx [@<node>\|@all] nodes` | Tailnet nodes with host status, version and plugins. |
-| `hx [@<node>\|@all] plugin list` | Plugins in this client, or installed and enabled on nodes, with versions. |
+| `hx [@<node>\|@all] plugin list` | Plugins in this client, or installed and enabled on nodes, with versions. Without `@node`, STATE is what a host on this device serves once it runs, not whether one is running. |
 | `hx init [--name <n>] [--dry-run]` | Installs Tailscale, names this device and signs in. |
 | `hx init --plugins <a,b\|read-only\|none> [--yes]` | Also writes this device's host config (Linux or macOS). |
 | `hx init --environment [--dotfiles <repo>]` | Also clones your chezmoi dotfiles, installs the tools they declare and applies them. See [Environment setup](/hx/docs/environment/). |

@@ -20,13 +20,13 @@ import { agentPrompt } from '../data/agent';
 
     <h2>With the installer</h2>
     <CopyCommand command={curl} />
-    <p>The <a href={`${repo}/blob/${ref}/install.sh`}>installer</a> picks the binary for your machine, checks it against the release’s <code>checksums.txt</code> and puts it in <code>~/.local/bin</code>. It never uses sudo, and installs nothing if the checksum does not match.</p>
+    <p>The <a href={`${repo}/blob/${ref}/install.sh`}>installer</a> picks the binary for your machine, checks it against the release’s <code>checksums.txt</code> and puts it in <code>~/.local/bin</code>. It never uses sudo, prints a line when the checksum matches, and installs nothing if it does not. The installer edits no shell profile. If <code>hx</code> will not resolve in a new shell, it prints the profile line for your shell and the full path to run meanwhile; see <a href={`${base}docs/troubleshooting/#hx-command-not-found`}>troubleshooting</a>.</p>
     <ul>
       <li><code>HX_VERSION=X.Y.Z</code> installs that release instead of the latest.</li>
       <li><code>HX_INSTALL_DIR=~/bin</code> installs somewhere else.</li>
     </ul>
 
-    <h2>By hand</h2>
+    <h2 id="by-hand">By hand</h2>
     <p>Download your binary and <code>checksums.txt</code> from the <a href={`${repo}/releases/latest`}>latest release</a>. Set <code>binary</code> to the filename for your platform, then run these commands in the download directory.</p>
     <pre><code>binary=hx-linux-x64
 if command -v sha256sum &gt;/dev/null; then
@@ -38,6 +38,8 @@ gh attestation verify "$binary" --repo HamadTheIronside/hx
 mkdir -p ~/.local/bin
 install -m 755 "$binary" ~/.local/bin/hx</code></pre>
     <p>The attestation shows the binary was built from this repository by its release workflow.</p>
+    <p><strong>macOS:</strong> a file saved by a browser is quarantined, and the macOS binary is ad-hoc signed, not notarized, so Gatekeeper refuses to open it. The installer and <code>curl</code> add no quarantine flag, so they are not affected. After the checksum and attestation checks above, remove the flag from the file you downloaded and install it as shown:</p>
+    <pre><code>xattr -d com.apple.quarantine hx-darwin-arm64</code></pre>
 
     <h2>Platforms</h2>
     <div class="table">

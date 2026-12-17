@@ -7,6 +7,28 @@ Start with `hx health`. It checks this device's Tailscale, host config, plugins,
 
 `hx nodes` is the second tool. A node's `STATUS` is `ok`, `offline` (Tailscale says the machine is off), `no hx host` (the machine is on but no hx host answered) or `error` (a host answered but its commands could not be read). `hx nodes --json` adds the reason in `error`.
 
+## `hx: command not found` after installing
+
+**Symptom.** The installer finished, but your shell says `hx: command not found` or `zsh: command not found: hx`.
+
+**Cause.** The installer puts hx in `~/.local/bin` and edits no shell profile. On many systems that directory is not on `PATH` yet, and a shell that was already open does not see a change anyway. It also happens when another `hx` earlier on `PATH` shadows this one (`command -v hx` shows which).
+
+**Fix.** The installer prints the profile line for your shell. For zsh, bash and similar shells it is:
+
+```sh
+echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc   # bash: ~/.bashrc (Linux) or ~/.bash_profile (macOS)
+```
+
+For fish, run `fish_add_path ~/.local/bin`. Then open a new terminal. Until then, run `~/.local/bin/hx` by its full path.
+
+## macOS will not open a downloaded binary
+
+**Symptom.** After downloading `hx-darwin-arm64` in a browser, macOS says it cannot verify the developer and will not run it.
+
+**Cause.** A browser quarantines what it saves, and the macOS binary is ad-hoc signed, not notarized by Apple. The installer and `curl` set no quarantine flag, so they are not affected.
+
+**Fix.** Check the checksum and attestation as shown on the [install page](/hx/install/#by-hand), then clear the flag before installing: `xattr -d com.apple.quarantine hx-darwin-arm64`. Or use the one-line installer.
+
 ## Tailscale is not installed or not signed in
 
 **Symptom.** Every client command stops with one of these:
