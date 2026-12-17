@@ -56,8 +56,6 @@ h3 { margin: 0 0 .4rem; font-size: 1.2rem; }
 .lede { max-width: 34rem; font-size: 1.12rem; color: #c9d1d9; }
 .kicker { font: .85rem var(--mono); color: var(--muted); }
 .sub { margin: 0 0 1.75rem; color: var(--muted); }
-.demo { display: block; width: 100%; height: auto; margin: 0 0 1.5rem; border: 1px solid var(--line); border-radius: 12px; }
-.demo-more { margin-bottom: 1rem; }
 
 .pill {
   display: inline-flex; align-items: center; gap: .55rem; margin: 0;
