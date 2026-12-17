@@ -48,6 +48,7 @@ want="$(awk -v name="$asset" '$2 == name { print $1 }' "$tmp/checksums.txt")"
 [ -n "$want" ] || fail "checksums.txt has no entry for $asset"
 got="$(sha256 "$tmp/$asset")"
 [ "$got" = "$want" ] || fail "checksum mismatch for $asset (expected $want, got $got); nothing was installed"
+printf 'Checksum verified: %s matches checksums.txt (sha256 %s)\n' "$asset" "$got"
 
 mkdir -p "$dir" || fail "could not create $dir"
 chmod 755 "$tmp/$asset"
@@ -56,10 +57,48 @@ cp "$tmp/$asset" "$dir/.hx.new" || fail "could not write to $dir"
 mv -f "$dir/.hx.new" "$dir/hx"
 
 printf 'Installed %s to %s/hx\n' "$("$dir/hx" version 2>/dev/null || echo hx)" "$dir"
-# The profile line must keep $PATH literal.
-# shellcheck disable=SC2016
-case ":$PATH:" in
-  *":$dir:"*) ;;
-  *) printf '%s is not on your PATH. Add this line to your shell profile:\n  export PATH="%s:$PATH"\n' "$dir" "$dir" ;;
+
+# Name the directory the way a profile line should: $HOME stays literal, and ~ is shown as typed.
+tilde="~"
+case "$dir" in
+  "$HOME"/*) shown="\$HOME/${dir#"$HOME"/}"; shown_tilde="$tilde/${dir#"$HOME"/}" ;;
+  *) shown="$dir"; shown_tilde="$dir" ;;
 esac
-printf 'Next: hx nodes, or hx host on a machine that should serve commands. Docs: https://hamadtheironside.github.io/hx/docs/quickstart/\n'
+
+# hx resolves in a new shell only if its directory is on PATH and no other hx comes first.
+found="$(command -v hx 2>/dev/null || true)"
+if [ "$found" = "$dir/hx" ]; then
+  cmd="hx"
+else
+  cmd="$shown_tilde/hx"
+  case "${SHELL##*/}" in
+    zsh) profile="$tilde/.zshrc"; line="export PATH=\"$shown:\$PATH\"" ;;
+    bash) if [ "$(uname -s)" = Darwin ]; then profile="$tilde/.bash_profile"; else profile="$tilde/.bashrc"; fi
+          line="export PATH=\"$shown:\$PATH\"" ;;
+    fish) profile=""; line="fish_add_path $shown_tilde" ;;
+    *) profile="$tilde/.profile"; line="export PATH=\"$shown:\$PATH\"" ;;
+  esac
+  printf '\n'
+  if [ -n "$found" ]; then
+    printf 'Another hx comes first on your PATH (%s), so typing hx will not run the one just installed.\n' "$found"
+  else
+    printf '%s is not on your PATH, so typing hx will not work yet.\n' "$dir"
+  fi
+  if [ -n "$profile" ]; then
+    printf 'To fix it, run this, then open a new terminal:\n  echo '\''%s'\'' >> %s\n' "$line" "$profile"
+  else
+    printf 'To fix it, run this, then open a new terminal:\n  %s\n' "$line"
+  fi
+  printf 'Until then, run hx by its full path, as below.\n'
+fi
+
+tailscale=""
+if command -v tailscale >/dev/null 2>&1 || [ -x /Applications/Tailscale.app/Contents/MacOS/Tailscale ]; then tailscale=1; fi
+printf '\nNext, on every machine you want to include:\n'
+if [ -n "$tailscale" ]; then
+  printf '  1. Be signed in to Tailscale as the same user. %s init checks this and signs you in (%s init --dry-run shows the steps first).\n' "$cmd" "$cmd"
+else
+  printf '  1. Install Tailscale and sign in as the same user. Tailscale is not installed here: %s init installs it and signs you in (%s init --dry-run shows the steps first).\n' "$cmd" "$cmd"
+fi
+printf '  2. %s host on a machine that should serve commands, then %s nodes on another to see it.\n' "$cmd" "$cmd"
+printf 'Docs: https://hamadtheironside.github.io/hx/docs/quickstart/\n'
