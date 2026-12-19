@@ -89,11 +89,12 @@ function filterNote(opts: PublicMcpOptions): string | undefined {
 
 const CONFIRM = { type: "boolean", const: true, description: "Set true to declare intent to change state." };
 
-interface Tool { name: string; description: string; inputSchema: Schema; annotations: { readOnlyHint: boolean; destructiveHint: boolean } }
+interface Tool { name: string; description: string; inputSchema: Schema; annotations: { readOnlyHint: boolean; destructiveHint: boolean; idempotentHint: boolean; openWorldHint: boolean } }
+/** Every tool lists all four hints (some MCP directories require them); every tool talks to nodes outside the server, so openWorldHint is always true. */
 const tool = (name: string, description: string, properties: Record<string, Schema>, required: string[], readOnly: boolean): Tool => ({
   name, description: readOnly ? description : `${description} Changes state; pass confirm=true. hx sends it once and never retries a lost response.`,
   inputSchema: { type: "object", properties: { ...properties, max_bytes: MAX_BYTES_SCHEMA }, ...(required.length ? { required } : {}), additionalProperties: false },
-  annotations: { readOnlyHint: readOnly, destructiveHint: !readOnly },
+  annotations: { readOnlyHint: readOnly, destructiveHint: !readOnly, idempotentHint: readOnly, openWorldHint: true },
 });
 
 interface Answer { value: unknown; isError: boolean }
@@ -132,7 +133,7 @@ function pluginTools(nodes: NodeInfo[], served: PluginFilter, allowSecretWrites 
     const name = toolName(op);
     const entry = tools.get(name);
     if (entry) { if (entry.targets[0]!.op.id === op.id) entry.targets.push({ node, op }); continue; }
-    tools.set(name, { tool: tool(name, "", {}, [], op.readOnly), targets: [{ node, op }] });
+    tools.set(name, { tool: tool(name, "", {}, [], !isWrite(op)), targets: [{ node, op }] });
   }
   for (const [name, entry] of tools) {
     const { op } = entry.targets[0]!;
@@ -145,8 +146,8 @@ function pluginTools(nodes: NodeInfo[], served: PluginFilter, allowSecretWrites 
       if (f.required) required.push(field);
     }
     if (op.rawBody) { properties.body = op.rawBody.schema; if (op.rawBody.required) required.push("body"); }
-    if (!op.readOnly) { properties.confirm = CONFIRM; required.push("confirm"); }
-    entry.tool = tool(name, op.summary || `${op.module} ${op.action}`, properties, required, op.readOnly);
+    if (isWrite(op)) { properties.confirm = CONFIRM; required.push("confirm"); }
+    entry.tool = tool(name, op.summary || `${op.module} ${op.action}`, properties, required, !isWrite(op));
   }
   return tools;
 }
@@ -174,7 +175,7 @@ function requestFor(op: Operation, args: Obj): BuiltRequest | string {
     errors.push(...validate(args[field], f.schema, field));
     typed.set(f, args[field]);
   }
-  return errors.length ? errors.join("; ") : assembleRequest(op, typed, args.body, !op.readOnly);
+  return errors.length ? errors.join("; ") : assembleRequest(op, typed, args.body, isWrite(op));
 }
 
 async function send(target: Target, args: Obj, deps: Deps): Promise<Outcome> {
@@ -195,7 +196,7 @@ async function callPlugin(entry: PluginTool, args: Obj, nodes: NodeInfo[], deps:
   if (args.node === "all" && fansOut(entry)) return readAll(entry, args, nodes, deps);
   const target = entry.targets.find((t) => t.node.peer.name === args.node);
   if (!target) return result(`node must be one of ${entry.targets.map((t) => t.node.peer.name).join(", ")}`, true);
-  if (!target.op.readOnly && args.confirm !== true) return result("confirm=true is required; nothing was sent", true);
+  if (isWrite(target.op) && args.confirm !== true) return result("confirm=true is required; nothing was sent", true);
   const outcome = await send(target, args, deps);
   return outcome.ok ? result(outcome.data) : result({ error: outcome.error, ...(outcome.uncertain ? { outcome: "uncertain" } : {}) }, true);
 }

@@ -454,7 +454,7 @@ test("MCP lists nodes, disk and plugin tools; run only behind --allow-run; write
   expect(fx.kit.execed.at(-1)).toContain("casey@100.64.0.2");
 });
 
-type McpReply = { id: number; result: { tools: { name: string }[]; isError?: boolean; content: { text: string }[]; structuredContent?: unknown; instructions?: string } };
+type McpReply = { id: number; result: { tools: { name: string; annotations?: Record<string, boolean> }[]; isError?: boolean; content: { text: string }[]; structuredContent?: unknown; instructions?: string } };
 async function mcpSession(fx: Fixture, opts: Partial<PublicMcpOptions> = {}) {
   const replies: McpReply[] = [];
   const s = createPublicMcpSession(fx.kit.deps, (r) => { replies.push(r as McpReply); }, { allowRun: false, login: () => "casey", ...opts });
@@ -468,6 +468,7 @@ async function mcpSession(fx: Fixture, opts: Partial<PublicMcpOptions> = {}) {
   return {
     init,
     names: async () => (await request("tools/list")).tools.map((t) => t.name),
+    tools: async () => (await request("tools/list")).tools,
     call: (name: string, args: object) => request("tools/call", { name, arguments: args }),
   };
 }
@@ -478,6 +479,24 @@ test("MCP without filters is unchanged: no instructions, every tool", async () =
   expect(mcp.init).not.toHaveProperty("instructions");
   expect(await mcp.names()).toEqual(["nodes", "disk", "greenhouse_reading", "greenhouse_water"]);
   expect(fx.kit.err()).toBe("");
+});
+
+test("MCP lists all four annotation hints on every tool: reads are read-only, writes (and run) destructive", async () => {
+  const vault = defineModule("vault", [{ action: "peek", summary: "Peek at the vault", method: "POST", path: "/peek",
+    hx: { readOnly: true, scope: "read", confirm: true }, response: { type: "object" }, handler: async () => ({ open: false }) }]);
+  const fx = fixture({ extra: vault });
+  const read = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true };
+  const write = { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true };
+  const hints = async (opts: Partial<PublicMcpOptions>) => {
+    const mcp = await mcpSession(fx, opts);
+    return Object.fromEntries((await mcp.tools()).map((t) => [t.name, t.annotations]));
+  };
+  // vault_peek is read-only but asks for confirm, so --read-only treats it as a write: its hints and its confirm argument agree.
+  expect(await hints({ allowRun: true })).toEqual({ nodes: read, disk: read, run: write, greenhouse_reading: read, greenhouse_water: write, vault_peek: write });
+  expect(await hints({ readOnly: true })).toEqual({ nodes: read, disk: read, greenhouse_reading: read });
+  const mcp = await mcpSession(fx);
+  expect((await mcp.call("vault_peek", { node: "shed" })).content[0]!.text).toBe("confirm=true is required; nothing was sent");
+  expect((await mcp.call("vault_peek", { node: "shed", confirm: true })).structuredContent).toEqual({ open: false });
 });
 
 test("MCP --read-only lists no write tool and refuses one called by name before sending", async () => {
