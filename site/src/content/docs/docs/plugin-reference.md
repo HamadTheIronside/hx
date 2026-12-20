@@ -145,9 +145,61 @@ It has no defaults, so `hx plugin enable` and `hx init` refuse it. Configure it 
 - The client never sends it to `@all`, and `hx mcp` exposes `set` and `rm` only with `--allow-secrets-writes`.
 - Anything running on one of your signed-in devices has this access. Read the [trust model](/hx/security/).
 
+## inbox
+
+One place on a host for texts and files, reachable from every device and by agents: `hx @node inbox add`, then `list`, `show`, `get`, `rm` and `clear`.
+
+```sh
+hx @node inbox add "call the landlord" --yes     # or: cat notes | hx @node inbox add - --yes
+hx @node inbox add --file ./scan.pdf --yes       # resumes with --id after an interruption
+hx @node inbox list                              # newest first; --kind text|file, --limit, --before <cursor>
+hx @node inbox show --id 3f9a                    # UUID or a unique prefix (4+ characters)
+hx @node inbox get --id 3f9a --out ./scan.pdf    # never overwrites
+hx @node inbox rm --id 3f9a --yes
+hx @node inbox clear --older-than 30d --yes      # or --all
+```
+
+- **No size limit and no expiry.** hx sets no file, total, item or age limit, and nothing is removed until you remove it. A full disk fails new items with `storage_full` and deletes nothing. Unfinished uploads stay until `rm` of their full ID or `clear --all`.
+- **Text over 256 KiB** from stdin is sent as a `.txt` file, so nothing is refused.
+- **Sending twice adds nothing.** The sender makes the item ID, so repeating a call with the same `--id` is harmless. Uploads resume from where they stopped, and `get` accepts `Range`.
+- **Errors** carry a `code`: `not_found`, `conflict`, `bad_request`, `too_large`, `busy` (at most four uploads at once; the client retries), `storage_full`, `store_unavailable` or `index_invalid`.
+- `hx mcp` serves `add`, `list`, `show`, `rm` and `clear`; moving files needs `--allow-files`.
+- It writes, so it is off until `hx plugin enable inbox`, and it asks before every write. Anyone you admit with `read` can read the **whole** inbox, and anyone with `write` can fill the disk. Items are not encrypted by hx: keep secrets in [`secrets`](#secrets).
+
+### Backends
+
+The default store is a folder on the host, `$XDG_STATE_HOME/hx/inbox`. Every item is a real file under `items/` and `inbox.json` holds only metadata. An invalid or missing index is refused (`index_invalid`) and nothing is changed. `inbox.previous.json` is the version before the last change.
+
+```json
+{"schemaVersion": 2, "plugins": ["inbox"], "settings": {"inbox": {"store": {"type": "folder", "path": "/srv/inbox"}}}}
+```
+
+To keep the inbox in Nextcloud, or on another WebDAV server that gives ETags:
+
+```json
+{
+  "schemaVersion": 2,
+  "plugins": ["inbox"],
+  "settings": {"inbox": {"store": {
+    "type": "webdav",
+    "url": "https://cloud.example.com/remote.php/dav/files/hx-inbox/HX%20Share/",
+    "username": "hx-inbox",
+    "passwordFile": "/etc/hx/inbox-password"
+  }}}
+}
+```
+
+- Give the host its own account, with an app password and no quota. To read the folder from your own account without breaking it, share it to that account read-only.
+- The password is read from its file for each request, never from the config. The file must not be readable by every user (`chmod 600`). A plain `http` URL also needs `"allowHttp": true`, because the password crosses the network unencrypted. Redirects and `HTTP_PROXY` are not followed.
+- The index is replaced only if nobody changed it (`If-Match`). A lost or locked write is read again and retried, then answered with `conflict`. A write the server never confirmed is reported as uncertain: run `hx inbox list` before repeating it.
+- On Nextcloud, files over 10 MiB use chunked upload, held one chunk at a time on the host's disk under `$XDG_STATE_HOME/hx/inbox-webdav`. Nextcloud drops an unfinished upload after 24 hours without activity; it then starts again from zero. Other WebDAV servers get one PUT per file, so the host first needs disk space for the whole file and the server must accept it in one request.
+- Removed items go to the server's trash when it has one, and keep using disk space until it is emptied. The folder backend deletes permanently. To recover the index, restore an earlier version of `inbox.json` on the server.
+
+Every `add`, `upload`, `rm` and `clear` leaves an [audit](#audit) row with caller, item ID and outcome (`attempted`, `published`, `failed` or `refused`), never text, titles or filenames.
+
 ## audit
 
-`hx @node audit list --since 24h`, or the short form `hx @node audit`: the host's audit log (`$XDG_STATE_HOME/hx/audit.jsonl`), newest first. It holds the rows `secrets` writes and refused secret-access calls. Filters: `--since` (duration or ISO 8601), `--actor`, `--procedure`, `--outcome` and `--limit` (default 100, at most 500).
+`hx @node audit list --since 24h`, or the short form `hx @node audit`: the host's audit log (`$XDG_STATE_HOME/hx/audit.jsonl`), newest first. It holds the rows `secrets` and `inbox` write and refused secret-access calls. Filters: `--since` (duration or ISO 8601), `--actor`, `--procedure`, `--outcome` and `--limit` (default 100, at most 500).
 
 - Node owner only, like `secrets`: a fresh whois per call, tagged nodes and `allowedLogins` refused, never sent to `@all`.
 - It is sensitive, so it isn't in the read-only preset and `hx plugin enable audit` asks first.

@@ -67,6 +67,7 @@ import { ref } from '../data/release';
       <li>Plugins that change a machine are off until named. <code>svc</code>, <code>docker</code>, <code>jobs</code> and <code>wake</code> act only on the units, containers, timers and machines you list. Their reads are not limited: once enabled, any admitted caller can list every container, its redacted logs and every timer.</li>
       <li><code>logs</code> reads no unit until you list it. Its redaction is pattern matching and can miss a secret.</li>
       <li><code>secrets</code> has no defaults, never returns a value, re-checks the caller with a fresh whois on every call and writes an audit row. <code>hx mcp</code> leaves its writes out unless started with <code>--allow-secrets-writes</code>.</li>
+      <li><code>inbox</code> is off until enabled and has no size, count or age limit: <code>write</code> callers can fill the disk, <code>read</code> callers can read the whole inbox, and nothing is encrypted by hx. Adds and removals are audited without text, titles or filenames.</li>
       <li><code>audit</code> reads those audit rows back, for the node’s own user only (fresh whois, never <code>@all</code>), and is off until enabled.</li>
       <li><code>hx mcp --read-only</code> serves no write tool; <code>--plugin</code> and <code>--exclude-plugin</code> narrow what it serves.</li>
     </ul>

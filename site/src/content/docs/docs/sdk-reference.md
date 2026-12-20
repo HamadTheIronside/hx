@@ -33,9 +33,11 @@ A plugin file exports the result as `procedures`. It may also export [`routes`](
 | `body` | `Schema` | Body of a `POST`. |
 | `response` | `Schema` | Body of a `200` response. |
 | `stream` | `boolean` | The response is server-sent events. |
+| `download` | `true` | A `GET` returns a file. See [Files](#files). |
+| `upload` | `{ status? }` | A `POST` receives a file, optionally resumable. See [Files](#files). |
 | `operatorOnly` | `boolean` | Runs as the host config's [`operator`](/hx/docs/configuration/#operator) account through `runOperator`. Node owner only. |
 | `timeoutSeconds` | `number` | How long the connection may sit idle during the call. `0` means no limit. Default: 45. |
-| `maxBodyBytes` | `number` | The largest request body accepted. Default: 32 KiB. |
+| `maxBodyBytes` | `number \| "none"` | The largest request body accepted. Default: 32 KiB. Set it, or `"none"`, on an upload. |
 | `handler` | `(ctx) => Promise<unknown>` | Returns a JSON value or a `Response`. |
 
 ## `HxExtension`
@@ -56,10 +58,39 @@ A plugin file exports the result as `procedures`. It may also export [`routes`](
 | `request` | The request. |
 | `node` | This host's node name. |
 | `peer` | The caller's address. |
+| `client` | The caller's `login` (none for a tagged node) and machine `node`. |
 | `caller` | The verified owner login, only for `access: "secret"`. |
 | `audit(row)` | The host's audit log, when it has one. Never put a secret in a row. |
 | `otherWrites()` | Number of other writes in progress. |
 | `runOperator` | Only for operator-only procedures. Uses `OperatorContext`. |
+
+## Files
+
+A procedure moves raw bytes instead of JSON when it declares one of these. The client refuses to send either to
+several nodes at once, and `hx mcp` offers them only with `--allow-files`.
+
+- `download: true` (GET): return `fileResponse(body, { size, sha256, name })`. The client writes a new `--out` file
+  (default: `name`, reduced to a safe base name, in the current folder), never overwrites, and keeps nothing unless
+  size and SHA-256 match.
+- `upload: {}` (POST, no `body`): the request body is the file from `--file`. Declare `size` or `sha256` query
+  parameters and the client fills them in. One attempt: a lost response is reported as uncertain.
+- `upload: { status: "uploadStatus" }`: resumable. Declare `id`, `offset` and `size` (and `sha256` if wanted) in the
+  query and return `UploadProgress` with `UPLOAD_PROGRESS_SCHEMA` from both actions.
+
+A resumable upload follows these rules:
+
+- A request carries the file's bytes from `offset` and may end early. Store what arrives, and answer
+  `{ state: "receiving", offset }` until you hold `size` bytes.
+- An `offset` other than what you hold is a 409. So is an `id` that holds different content. The same `id` and
+  content again answers its current state, so a repeated request is harmless.
+- The status action takes `id` and answers the same shape, or 404 when it holds nothing.
+- While you check the whole file, answer `checking`; the client asks again until `done` (print `result`) or
+  `failed` (print `error`).
+- To limit concurrent uploads, answer 429; the client waits and retries.
+
+Set `maxBodyBytes` to the largest file you accept, or `"none"`. The host passes upload bodies on as they arrive;
+read `request.body` chunk by chunk instead of `request.arrayBuffer()`. The client gives up after four minutes without
+progress, never after a total time, and `timeoutSeconds` defaults to 255 idle seconds for a transfer.
 
 ## `Route`
 
@@ -98,7 +129,7 @@ A command of your own for the client. A file exports a list of them as `commands
 
 ## `Schema`
 
-Plain JSON Schema. The host publishes it but does not validate against it.
+Plain JSON Schema. The host publishes it and checks every request's `query`, `requiredQuery` and `body` against it before the handler runs, answering 400 with the field and never its value. Checked keywords: `type`, `enum`, `const`, `anyOf`, `oneOf`, `allOf`, `pattern`, `minLength`, `maxLength`, `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf`, `minItems`, `maxItems`, `items`, `properties`, `required` and `additionalProperties`.
 
 The client uses two optional hints when it prints results:
 

@@ -48,7 +48,7 @@ export const procedures = defineModule("rootfs", [{
 | `response` | JSON Schema for the result. `x-hx-format` is a display hint for the client. |
 | `handler` | An async function. It returns a JSON value or a `Response`. |
 
-The handler receives `url`, `request`, `node`, `peer` and `otherWrites()`. The host does not validate inputs against your schemas, so validate them in the handler.
+The handler receives `url`, `request`, `node`, `peer`, `client` (the caller's `login` and machine `node`) and `otherWrites()`. The host checks each request against your `query`, `requiredQuery` and `body` schemas before the handler runs and answers 400 with what is wrong, so keep to the [checked keywords](/hx/docs/sdk-reference/#schema). Rules a schema cannot say, such as an allowlist, stay in the handler.
 
 ## Load it
 
@@ -128,7 +128,11 @@ greenhouse water changes state on @nas. Continue? [y/N] y
 Watered  3
 ```
 
-The client checks flags against your schema, but the host does not, so check again in the handler. With `confirm: true` in `hx`, the client also sends `confirm: true` in the body, which the handler can require. Declare `confirm` in the `body` schema when you do.
+The client checks flags against your schema and so does the host. With `confirm: true` in `hx`, the client also sends `confirm: true` in the body, which the handler can require. Declare `confirm` in the `body` schema when you do.
+
+## Moving files
+
+A procedure can move raw bytes instead of JSON: `download: true` returns a file, `upload: {}` receives one, and `upload: { status: "uploadStatus" }` makes the upload resumable. The client verifies size and SHA-256 and never overwrites a local file. See [Files](/hx/docs/sdk-reference/#files). The [`inbox`](/hx/docs/plugin-reference/#inbox) plugin is a full example.
 
 ## Keep it testable
 
