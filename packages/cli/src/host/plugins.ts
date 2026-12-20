@@ -40,6 +40,8 @@ import { jobsPlugin, type JobsSettings } from "../../plugins/jobs/index.ts";
 import { realJobsDeps } from "../../plugins/jobs/io.ts";
 import { auditPlugin } from "../../plugins/audit/index.ts";
 import { realAuditDeps, type RealAuditOptions } from "../../plugins/audit/io.ts";
+import { inboxPlugin } from "../../plugins/inbox/index.ts";
+import { realInboxDeps } from "../../plugins/inbox/io.ts";
 import { enableHint, OFFICIAL_PLUGINS, type OfficialPluginName } from "../plugin-names.ts";
 import { specsDarwinPlugin } from "../../plugins/specs/darwin.ts";
 import { realDarwinSpecsDeps } from "../../plugins/specs/darwin-io.ts";
@@ -114,6 +116,8 @@ export interface PluginSettings {
   jobs: JobsSettings;
   /** `file`: the audit log to read; the public host supplies the file its own sink writes. */
   audit: RealAuditOptions;
+  /** `store`: {type: "folder", path} (default the host's state directory) or {type: "webdav", url, username, passwordFile}; validated. */
+  inbox: unknown;
 }
 
 export type OfficialCatalog = { readonly [N in OfficialPluginName]: OfficialPlugin<PluginSettings[N]> };
@@ -184,6 +188,11 @@ export const officialPlugins: OfficialCatalog = {
     changelog: "apps/hx/cli/plugins/jobs/CHANGELOG.md", procedures: settings => mac() ? jobsDarwinPlugin(realDarwinJobsDeps(), settings) : jobsPlugin(realJobsDeps(), settings) },
   audit: { summary: "This host's audit log: secret calls and refusals, newest first; node owner only", access: "secret",
     changelog: "apps/hx/cli/plugins/audit/CHANGELOG.md", procedures: settings => auditPlugin(realAuditDeps(settings)) },
+  inbox: { summary: "A shared inbox for texts and files on this host, reachable from every device and by agents", access: "write",
+    settings: {
+      store: "where items are kept: {type: \"folder\", path: \"/absolute/folder\"} (default: hx/inbox in the host's state directory) " +
+        "or {type: \"webdav\", url, username, passwordFile, allowHttp} for Nextcloud or another WebDAV server with ETags" },
+    changelog: "apps/hx/cli/plugins/inbox/CHANGELOG.md", procedures: settings => inboxPlugin(realInboxDeps(settings)) },
 };
 
 /** Every plugin's procedures with default settings: the schemas clients embed to recognise official plugins. */

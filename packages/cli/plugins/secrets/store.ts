@@ -180,8 +180,11 @@ export function gitSopsStore(settings: SecretsSettings, io: StoreIO, now: () => 
     },
 
     async mutate(action, target, value) {
-      const file = fileOf(target.alias);
-      const { keys } = target;
+      if (Object.hasOwn(settings.files, target.target)) throw new SecretsProblem(400, "Expected a key after the file alias");
+      const child = `${target.alias}/${target.keys[0]}`;
+      const nested = target.keys.length > 1 && Object.hasOwn(settings.files, child);
+      const file = fileOf(nested ? child : target.alias);
+      const keys = nested ? target.keys.slice(1) : target.keys;
       const key = keys.join("/");
       const base = await revision();
       return io.temp(async tree => {
@@ -225,7 +228,7 @@ export function gitSopsStore(settings: SecretsSettings, io: StoreIO, now: () => 
             throw new SecretsProblem(503, "Secret state did not match the requested change; nothing published");
           }
           await git(["add", "--", file], tree);
-          await git([...NO_HOOKS, "-c", "commit.gpgsign=false", "commit", "--quiet", "-m", `secrets: ${action} ${target.alias}/${key}`, "--", file], tree);
+          await git([...NO_HOOKS, "-c", "commit.gpgsign=false", "commit", "--quiet", "-m", `secrets: ${action} ${target.target}`, "--", file], tree);
           const commit = (await git(["rev-parse", "HEAD"], tree)).trim();
           if (!SHA.test(commit)) throw new SecretsProblem(503, "Invalid commit");
           const push = await io.git([...NO_HOOKS, "push", "--quiet", settings.remote, `HEAD:refs/heads/${settings.branch}`], tree);

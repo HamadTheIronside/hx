@@ -17,7 +17,27 @@ export const SHORTHAND_USAGE = [
   "hx [@<node>] audit [--since 24h]",
   "hx [@<node>|@all] specs --diff [--section <name>]",
   "hx [@all] health [--json]",
+  "hx [@<node>] inbox add <text> | - | --file <path> [--title <title>]",
 ];
+
+/** `add "text"`, `add -` and `add --file <path>` as the plugin's `add --text` and `upload --file`. */
+function inboxAdd(args: string[]): string[] {
+  const flags: string[] = [];
+  const words: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]!;
+    if (!arg.startsWith("--")) words.push(arg);
+    else {
+      flags.push(arg);
+      if (["--text", "--title", "--id", "--file", "--name"].includes(arg) && args[i + 1] !== undefined) flags.push(args[++i]!);
+    }
+  }
+  const has = (name: string) => flags.some((f) => f === name || f.startsWith(`${name}=`));
+  if (words.length > 1 || words.length && (has("--text") || has("--file"))) {
+    throw new HxError('inbox add takes one text (quote it), "-" for stdin, or --file <path>', 2);
+  }
+  return [has("--file") ? "upload" : "add", ...words.map((word) => `--text=${word}`), ...flags];
+}
 
 export function expand(top: Top): Shorthand {
   const [word] = top.rest;
@@ -32,6 +52,8 @@ export function expand(top: Top): Shorthand {
       return flagsOnly && !(top.globals.help && !args.length) ? { top: to(["audit", "list", ...args]), preferSelf: true } : { top };
     case "specs":
       return args[0]?.startsWith("-") ? { top: to(["specs", "collect", ...args]), preferSelf: true } : { top };
+    case "inbox":
+      return args[0] === "add" && !top.globals.help ? { top: to(["inbox", ...inboxAdd(args.slice(1))]) } : { top };
     case "logs":
     case "svc": {
       const inline = args[0]?.startsWith("@") && args[0].length > 1 ? args[0].slice(1) : undefined;

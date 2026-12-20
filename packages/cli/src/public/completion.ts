@@ -8,7 +8,7 @@ import type { Deps } from "../types.ts";
 import { privateNames } from "./commands.ts";
 
 export const SHELL_NAMES = ["bash", "zsh", "fish"];
-const MCP_FLAGS = ["--allow-run", "--allow-secrets-writes", "--read-only", "--plugin", "--exclude-plugin"];
+const MCP_FLAGS = ["--allow-run", "--allow-secrets-writes", "--allow-files", "--read-only", "--plugin", "--exclude-plugin"];
 export const completionScript = generateCompletion;
 
 export interface CompletionTable {
@@ -60,7 +60,7 @@ export async function complete(argv: string[], deps: Deps, table: CompletionTabl
       candidates = [...new Set([...OFFICIAL_PLUGINS, ...modules])].sort().map((name) => typed + name);
     } else {
       // --read-only excludes the flags that serve writes, and the other way round.
-      const writes = ["--allow-run", "--allow-secrets-writes"];
+      const writes = ["--allow-run", "--allow-secrets-writes", "--allow-files"];
       const excluded = more.includes("--read-only") ? writes : writes.some((f) => more.includes(f)) ? ["--read-only"] : [];
       candidates = MCP_FLAGS.filter((f) => !more.includes(f) && !excluded.includes(f));
     }

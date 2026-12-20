@@ -29,7 +29,7 @@ interface Cell {
   /** A quantity (count, size, percent, duration): right-aligned in tables. */
   num?: boolean;
 }
-type Fmt = "kib-per-sec" | "bytes" | "bytes-per-sec" | "bytes-per-day" | "percent" | "epoch-ms" | "epoch-s" | "duration-ms" | "duration-s" | "celsius" | "iso" | "hidden";
+type Fmt = "kib-per-sec" | "bytes" | "bytes-per-sec" | "bytes-per-day" | "percent" | "epoch-ms" | "epoch-s" | "duration-ms" | "duration-s" | "celsius" | "iso" | "text" | "hidden";
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const isScalar = (v: unknown): boolean => v === null || v === undefined || typeof v !== "object";
@@ -234,7 +234,8 @@ function scalarText(v: unknown, key: string, schema: Schema, opts: FormatOpts, d
       const ms = Date.parse(v);
       if (!Number.isNaN(ms)) return { t: epoch(ms, opts, detail) };
     }
-    const t = v.replace(/\s+/g, " ").trim();
+    // One line, and nothing a terminal would act on: the host's strings are whatever someone put there.
+    const t = terminalSafe(v.replace(/\s+/g, " ").trim());
     if (!t) return { t: "-" };
     const levelField = key === "level" || key === "verdict" || key === "severity" || (Array.isArray(schema.enum) && schema.enum.some((e: unknown) => e === "ok" || e === "crit"));
     return { t, style: levelField ? LEVEL_STYLE[t.toLowerCase()] : undefined };
@@ -420,7 +421,10 @@ class Renderer {
       const v = obj[k];
       const { schema: ps } = propSchema(schema, k);
       const label = labels.get(k) ?? k;
-      if (isScalar(v)) {
+      if (typeof v === "string" && hintOf(ps) === "text") {
+        // A document: its own lines, uncut and unwrapped so it can be copied.
+        sections.push({ title: label, body: v.replace(/\r\n?/g, "\n").replace(/\n$/, "").split("\n").map((l) => `${pad}  ${terminalSafe(l.replace(/\t/g, "    "))}`.trimEnd()) });
+      } else if (isScalar(v)) {
         const c = scalarCell(v, k, ps, this.opts, true);
         inline.push([label, c.t, c.style]);
       } else if (Array.isArray(v)) {

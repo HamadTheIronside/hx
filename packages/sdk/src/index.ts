@@ -27,6 +27,14 @@ export interface OperatorContext {
   exec(argv: string[], options?: { env?: Record<string, string>; signal?: AbortSignal; stdin?: string }): Promise<{ code: number; stdout: string; stderr: string }>;
 }
 
+/** Who is calling, as tailscaled identified the connection. */
+export interface Client {
+  /** The caller's Tailscale login; absent for a tagged node, which has no user. */
+  login?: string;
+  /** The caller's machine name on the tailnet. */
+  node: string;
+}
+
 export interface ProcedureContext {
   /** Available only to configured operator-only procedures on the operator node. */
   runOperator?: <T>(work: (operator: OperatorContext) => Promise<T>) => Promise<T>;
@@ -34,6 +42,8 @@ export interface ProcedureContext {
   request: Request;
   node: string;
   peer: string;
+  /** Set by the host for every admitted caller. */
+  client?: Client;
   /** The owner login the host verified with a fresh whois for this call; set only for `access: "secret"` procedures. */
   caller?: string;
   /** The host's durable audit sink; resolves once the row is recorded, rejects when it could not be. */
@@ -46,8 +56,18 @@ export interface Procedure {
   operatorOnly?: boolean;
   /** Seconds the connection may sit idle while this procedure runs; 0 means no limit. Default: the host's (45). */
   timeoutSeconds?: number;
-  /** Largest request body this procedure accepts. Default: the host's (32 KiB). */
-  maxBodyBytes?: number;
+  /** Largest request body this procedure accepts; `"none"`: no limit. Default: the host's (32 KiB). */
+  maxBodyBytes?: number | "none";
+  /**
+   * The request body is a file's raw bytes, which the client streams from `--file` (POST, no `body`). The handler
+   * reads `request.body`. With `status`, the upload resumes: see {@link UploadProgress}. `status` names a read-only
+   * GET action of the same plugin that takes `id`. The upload then declares the `id`, `offset` and `size` query
+   * parameters (and `sha256` to receive the file's hash); the client fills them in. A request carries the bytes
+   * from `offset`, and may end early.
+   */
+  upload?: { status?: string };
+  /** The answer is a file's raw bytes (GET): return {@link fileResponse}. The client writes it to `--out`. */
+  download?: boolean;
   module: string;
   action: string;
   summary: string;
@@ -72,6 +92,7 @@ export interface RouteContext {
   node: string;
   /** The peer's Tailscale address, as the gate saw it. */
   peer: string;
+  client?: Client;
 }
 
 /**
@@ -86,7 +107,7 @@ export interface Route {
   handler: (request: Request, ctx: RouteContext) => Promise<Response>;
   /** As on {@link Procedure}. */
   timeoutSeconds?: number;
-  maxBodyBytes?: number;
+  maxBodyBytes?: number | "none";
 }
 
 /**
@@ -135,5 +156,6 @@ export const defineCommands = (commands: Command[]): Command[] => commands;
 
 export * from "./errors.ts";
 export * from "./schema.ts";
+export * from "./transfer.ts";
 export * from "./request.ts";
 export * from "./testing.ts";

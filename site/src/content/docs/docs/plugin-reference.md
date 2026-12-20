@@ -21,6 +21,7 @@ Official plugins are compiled into hx. This table is generated from the catalog 
 | [`docker`](#docker) | mutating | `docker containers\|topology\|logs\|action` | Linux, macOS | `hx plugin enable docker` |
 | [`jobs`](#jobs) | mutating | `jobs list\|status\|run` | Linux, macOS | `hx plugin enable jobs` |
 | [`audit`](#audit) | sensitive | `audit list` | Linux, macOS | `hx plugin enable audit` |
+| [`inbox`](#inbox) | mutating | `inbox add\|upload\|uploadStatus\|list\|show\|get\|rm\|clear` | Linux, macOS | `hx plugin enable inbox` |
 <!-- /generated:plugins -->
 
 Enable a plugin on the host it should run on, then restart that host:

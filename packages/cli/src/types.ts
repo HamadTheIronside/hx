@@ -81,6 +81,12 @@ export interface Deps {
   hostUrl: (peer: Peer) => string;
   probeTimeoutMs: number;
   timeoutSignal: (ms: number) => AbortSignal;
+  /** File transfers: a signal that aborts after `ms` without `touch()`. Default: a real timer. */
+  idleSignal?: (ms: number) => { signal: AbortSignal; touch: () => void; stop: () => void };
+  /** File transfers: wait between attempts and status polls. Default: a real timer. */
+  sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
+  /** All of stdin as text, refusing more than `max` bytes; for a field given as `-`. */
+  readStdin?: (max: number) => Promise<string>;
 }
 
 export interface WellKnown {
@@ -127,6 +133,14 @@ export interface Flag {
   schema: Schema;
   required: boolean;
   description: string;
+  /** `x-hx-stdin`: the value `-` means "read it from stdin". */
+  stdin?: true;
+  /** `x-hx-uuid`: the client makes one when the flag is absent, so a repeat can name the same thing. */
+  uuid?: true;
+  /** `x-hx-filename` on an upload's query: the client fills in the name of `--file`. */
+  filename?: true;
+  /** `x-hx-upload-over`: a longer value is sent as a file through the plugin's upload `action` instead. */
+  uploadOver?: { bytes: number; action: string; name: string };
   /** A write-only body field (`writeOnly: true`): read from a hidden prompt or stdin, never a command-line option. */
   secret?: true;
 }
@@ -151,6 +165,10 @@ export interface Operation {
   response?: Schema;
   /** Images declared by the success response, if any. */
   responseImages?: string[];
+  /** Sends the file in `--file` as the request body. `managed`: the query parameters the client fills in. */
+  upload?: { status?: string; maxBytes?: number; managed: string[] };
+  /** Writes the response to a new file (`--out`). */
+  download?: true;
   /** `secret`: one host at a time, a fresh whois per call on the host; MCP leaves its writes out unless allowed. */
   access?: "secret";
 }

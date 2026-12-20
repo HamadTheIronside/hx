@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 3,
+  "plugins": ["health", "inbox"],
+  "settings": {
+    "inbox": {
+      "store": {
+        "type": "webdav",
+        "url": "https://cloud.example.com/remote.php/dav/files/hx-inbox/HX%20Share/",
+        "username": "hx-inbox",
+        "passwordFile": "/etc/hx/inbox-password"
+      }
+    }
+  }
+}

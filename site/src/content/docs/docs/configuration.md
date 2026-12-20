@@ -106,6 +106,7 @@ that account's home. The host refuses such a plugin unless the config names the 
 | `docker` | `socket` | Docker Engine socket, absolute path (default /var/run/docker.sock) |
 | `docker` | `redact` | extra regular expressions redacted from log lines |
 | `jobs` | `timers` | timers run may trigger, exact names; a bare name is a .timer (default none). Reads cover every timer |
+| `inbox` | `store` | where items are kept: {type: "folder", path: "/absolute/folder"} (default: hx/inbox in the host's state directory) or {type: "webdav", url, username, passwordFile, allowHttp} for Nextcloud or another WebDAV server with ETags |
 <!-- /generated:plugins -->
 
 Plugins not listed take no settings. `hx plugin show <name>` prints one plugin's settings, commands and flags.

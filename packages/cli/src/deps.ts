@@ -6,6 +6,20 @@ import type { Deps, ExecResult, Peer, SpawnOpts } from "./types.ts";
 import { BUNDLED, VERSION } from "./version.ts";
 import { MAX_SECRET_BYTES } from "./secret-limit.ts";
 
+async function readStdin(signal: AbortSignal, max: number): Promise<string> {
+  signal.throwIfAborted();
+  const chunks: Buffer[] = [];
+  let total = 0;
+  for await (const chunk of addAbortSignal(signal, process.stdin)) {
+    const bytes = Buffer.from(chunk);
+    total += bytes.length;
+    if (total > max) throw new Error("stdin is larger than this field accepts");
+    chunks.push(bytes);
+  }
+  try { return new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks)); }
+  catch { throw new Error("stdin is not UTF-8 text"); }
+}
+
 async function readSecret(signal: AbortSignal): Promise<string> {
   signal.throwIfAborted();
   if (!process.stdin.isTTY) {
@@ -120,6 +134,7 @@ export function realDeps(signal: AbortSignal): Deps {
     flushOutput: () => new Promise((resolve, reject) => process.stdout.write("", (error) => error ? reject(error) : resolve())),
     err: (s) => void process.stderr.write(s),
     readSecret: () => readSecret(signal),
+    readStdin: (max) => readStdin(signal, max),
     async prompt(q) {
       const rl = createInterface({ input: process.stdin, output: process.stderr });
       try {

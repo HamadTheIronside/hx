@@ -1,10 +1,16 @@
 // Public plugin dispatch: discover the selected hosts, validate everywhere, confirm writes once,
 // send each request exactly once. A lost write response is reported as uncertain, never retried.
-import { buildRequest, distance, parseOpArgs, readWriteOnly, type BuiltRequest, type Top } from "../args.ts";
+import { NOT_APPLIED_HEADER } from "@hx-exec/sdk";
+import { randomUUID } from "node:crypto";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { buildRequest, distance, parseOpArgs, readStdinValues, readWriteOnly, type BuiltRequest, type ParsedOp, type Top } from "../args.ts";
 import { jsonValue } from "../call-result.ts";
 import { checkEnabledWithoutActions } from "../catalog.ts";
 import { cachedCommands } from "../command-cache.ts";
 import { discover } from "../discovery.ts";
+import { transferFile } from "../file-transfer.ts";
 import { eventLine, format, nodeSection, table, terminalSafe, type FormatOpts } from "../format.ts";
 import { enableHint, isOfficialPlugin } from "../plugin-names.ts";
 import { parseOperations } from "../spec.ts";
@@ -215,6 +221,7 @@ const refused = (status: number) => status >= 400 && status < 500 && status !== 
 
 /** One request, one attempt. Writes never follow redirects and are never resent. */
 export async function callOnce({ node, op }: Target, req: BuiltRequest, deps: Deps): Promise<Outcome> {
+  if (op.upload || op.download) return transferFile({ node, op }, req, deps);
   const write = !op.readOnly;
   const label = `@${node.peer.name}: ${op.module} ${op.action}`;
   if (write && deps.signal.aborted) return { ok: false, status: 0, error: `${label}: stopped before sending; nothing was sent` };
@@ -224,8 +231,11 @@ export async function callOnce({ node, op }: Target, req: BuiltRequest, deps: De
     headers["content-type"] = "application/json";
     body = JSON.stringify(req.body);
   }
+  const made = op.flags.find((f) => f.uuid);
+  const id = made && (req.body as Record<string, unknown> | undefined)?.[made.prop];
   const uncertain = (detail: string): Outcome => ({ ok: false, status: 0, uncertain: true,
-    error: `${label}: outcome uncertain (${detail}). Inspect the target before retrying; hx did not repeat the write.` });
+    error: `${label}: outcome uncertain (${detail}). Inspect the target before retrying; hx did not repeat the write.`
+      + (made && typeof id === "string" ? ` Repeating it with --${made.name} ${id} cannot add it twice.` : "") });
   let pending: Promise<Response>;
   try {
     // fetchDirect validates the route and proxy synchronously, before anything leaves this device.
@@ -244,7 +254,7 @@ export async function callOnce({ node, op }: Target, req: BuiltRequest, deps: De
   }
   if (!res.ok) {
     const [error, ...hint] = (await errorText(res)).split("\n");
-    if (write && !refused(res.status)) {
+    if (write && !refused(res.status) && res.headers.get(NOT_APPLIED_HEADER) !== "no") {
       const lost = uncertain(error!);
       return { ...lost, status: res.status, error: [lost.error, ...hint].join("\n") };
     }
@@ -336,11 +346,37 @@ async function streamAll(built: { target: Target; req: BuiltRequest }[], fan: bo
   return results.some((r) => r.ended === "stopped") ? 130 : 0;
 }
 
+/** What a successful call prints: a resumable upload answers with the result inside its progress. */
+const resultSchema = (op: Operation) => op.upload?.status ? op.response?.properties?.result ?? op.response : op.response;
+
 async function confirmWrites(targets: Target[], module: string, action: string, top: Top, deps: Deps): Promise<boolean> {
   if (top.globals.yes || targets.every((t) => t.op.readOnly)) return true;
   const names = targets.filter((t) => !t.op.readOnly).map((t) => "@" + t.node.peer.name).join(", ");
   if (!(deps.tty.stdin && deps.tty.stderr)) throw new HxError(`"${module} ${action}" changes state on ${names}; pass --yes to confirm`, 2);
   return deps.prompt(`${module} ${action} changes state on ${names}. Continue? [y/N] `);
+}
+
+/** Fill in the ids the client makes, and turn a value too long for its request into an upload of a temporary file. */
+async function prepare(targets: Target[], parsed: ParsedOp[]): Promise<() => Promise<void>> {
+  const folders: string[] = [];
+  const cleanup = async () => { for (const folder of folders) await rm(folder, { recursive: true, force: true }); };
+  for (const [i, { node, op }] of targets.entries()) {
+    const values = parsed[i]!.values;
+    for (const f of op.flags) if (f.uuid && !values.has(f.name)) values.set(f.name, [randomUUID()]);
+    const long = op.flags.find((f) => f.uploadOver && Buffer.byteLength(values.get(f.name)?.[0] ?? "") > f.uploadOver.bytes);
+    if (!long || parsed[i]!.errors.length) continue;
+    const { action, name } = long.uploadOver!;
+    const upload = operationsOf(node).find((o) => o.module === op.module && o.action === action && o.upload);
+    if (!upload) continue;
+    const folder = await mkdtemp(join(tmpdir(), "hx-value-"));
+    folders.push(folder);
+    const file = join(folder, name);
+    await writeFile(file, values.get(long.name)![0]!, { mode: 0o600 });
+    const kept = [...values].filter(([flag]) => flag !== long.name && upload.flags.some((f) => f.name === flag));
+    targets[i] = { node, op: upload };
+    parsed[i] = { values: new Map([...kept, ["file", [file]]]), errors: [] };
+  }
+  return cleanup;
 }
 
 /** `hx [@node|@all] <plugin> <action> [flags]`. */
@@ -358,10 +394,19 @@ export async function runPlugin(top: Top, deps: Deps, preferSelf = false): Promi
     deps.out(operationHelp(targets[0]!.op, targets.map((t) => t.node.peer.name)));
     return 0;
   }
+  const parsed = targets.map((target) => parseOpArgs(target.op, flags));
+  await readStdinValues(targets.map((t) => t.op), parsed, deps);
+  await readWriteOnly(targets.map((t) => t.op), parsed, deps);
+  const cleanup = await prepare(targets, parsed);
+  try { return await send(top, targets, parsed, down, deps); }
+  finally { await cleanup(); }
+}
+
+async function send(top: Top, targets: Target[], parsed: ParsedOp[], down: Unreachable[], deps: Deps): Promise<number> {
+  const [module, action] = top.rest as [string, string];
+  const failed = down.filter((d) => !d.skipped);
   const built: { target: Target; req: BuiltRequest }[] = [];
   const problems = new Set<string>();
-  const parsed = targets.map((target) => parseOpArgs(target.op, flags));
-  await readWriteOnly(targets.map((t) => t.op), parsed, deps);
   for (const [i, target] of targets.entries()) {
     const { req, errors } = buildRequest(target.op, parsed[i]!, !target.op.readOnly);
     if (req) built.push({ target, req });
@@ -371,6 +416,9 @@ export async function runPlugin(top: Top, deps: Deps, preferSelf = false): Promi
   const missed = down.filter((d) => d.named);
   if (missed.length && targets.some((t) => !t.op.readOnly)) {
     throw new HxError(`${missed.map((d) => `@${d.name}: ${d.error}`).join("; ")}; nothing was sent`);
+  }
+  if (targets.some((t) => t.op.upload || t.op.download) && (targets.length > 1 || isGroup(top.selector))) {
+    throw new HxError(`"${module} ${action}" moves one file; choose one @node`, 2);
   }
   if (!await confirmWrites(targets, module, action, top, deps)) {
     deps.err("aborted\n");
@@ -390,7 +438,7 @@ export async function runPlugin(top: Top, deps: Deps, preferSelf = false): Promi
   if (!fan) {
     const r = results[0]!;
     if (!r.ok) throw new HxError(r.error!, 1);
-    deps.out(top.globals.json ? jsonValue(r.data, deps) + "\n" : format(r.data, built[0]!.target.op.response, opts) + "\n");
+    deps.out(top.globals.json ? jsonValue(r.data, deps) + "\n" : format(r.data, resultSchema(built[0]!.target.op), opts) + "\n");
     return 0;
   }
   const rows: { name: string; op?: Operation; r: Outcome }[] = [
@@ -406,7 +454,7 @@ export async function runPlugin(top: Top, deps: Deps, preferSelf = false): Promi
     deps.out(rows.filter(({ r }) => !r.skipped).map(({ name, op, r }) => {
       // The section names the node; the error need not repeat `@node: plugin action:`.
       const label = `@${name}: ${op?.module} ${op?.action}: `;
-      return nodeSection(name, r.ok ? { ok: true, body: format(r.data, op!.response, inner) }
+      return nodeSection(name, r.ok ? { ok: true, body: format(r.data, resultSchema(op!), inner) }
         : { ok: false, error: r.error!.startsWith(label) ? r.error!.slice(label.length) : r.error! }, opts);
     }).join("\n\n") + "\n");
   }

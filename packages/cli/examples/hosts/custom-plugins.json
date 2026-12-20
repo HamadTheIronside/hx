@@ -5,6 +5,6 @@
   ],
   "modules": [
     "../plugins/uptime.ts",
-    "../plugins/motd.ts"
+    "../plugins/motd.ts", "../plugins/files.ts"
   ]
 }

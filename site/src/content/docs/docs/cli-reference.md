@@ -44,7 +44,7 @@ The official commands are listed in the [plugin reference](/hx/docs/plugin-refer
 | `hx ssh <node> [-- <command...>]` | Interactive Tailscale SSH session, or one command. |
 | `hx @<node>\|@all run -- <command...>` | Runs a command over Tailscale SSH. |
 | `hx cp <src> <dst>` | Copies a file or directory. Remote paths are `@node:/path`. |
-| `hx sync <src> <dst>` | Syncs a directory. Takes `--dry-run`, `--delete --yes` and `--watch`. |
+| `hx sync <src> <dst>` | Syncs a directory. Takes `--exclude <pattern>`, `--dry-run`, `--delete --yes [--force] [--no-trash]` and `--watch`. See [Syncing safely](#syncing-safely). |
 | `hx completion bash\|zsh\|fish` | Prints a shell completion script. |
 | `hx host [--config <file>] [--check-config]` | Serves this machine. Linux and macOS. See [Host setup](/hx/docs/host-setup/). |
 | `hx host install\|uninstall\|status` | Manages a systemd service that starts at boot on Linux or a launchd agent that starts at login on macOS. |
@@ -78,6 +78,14 @@ Output is readable text by default.
 | `--max-bytes <n>` | Bounds the output of `run`. |
 
 Failures print `hx: <reason>` to standard error and exit with a nonzero status.
+
+## Syncing safely
+
+`hx sync ./profile @node:profile --exclude site.json --exclude '*.xcodeproj' --delete --yes`
+
+- `--exclude <pattern>` (repeatable, rsync filter syntax; a leading `/` anchors at the source root) keeps matching names out of the copy and protects them on the destination from `--delete`. It needs rsync on both ends; the tar fallback refuses it rather than copy what you meant to leave out.
+- The destination root keeps two things that are never copied or deleted. `.hx-sync-manifest.json` is written after each successful pass: the source (`node:/path`), the time, the excludes, and each managed file's size and modification time (no hashes). `.hx-sync-trash/<UTC time>/` receives what a `--delete` pass removes, under the same relative paths, plus the previous copy of each file an rsync pass overwrites. Trash older than 14 days is purged on every pass. `--no-trash` deletes outright.
+- Before a `--delete` pass, `sync` refuses (exit 1) when the source is empty, when it has less than half the files or bytes the destination's manifest records (trees under 10 files skip this ratio), or when the destination changed since its manifest was written. The message lists both sides' counts and the changed paths. Check both sides, then add `--force` to delete anyway. With `--dry-run` the same checks print a warning and the preview still runs.
 
 ## SSH logins
 

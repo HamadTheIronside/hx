@@ -32,7 +32,7 @@ describe("examples gallery", () => {
   test("local plugins load with their read and write procedures", async () => {
     const loaded = await loadHostConfig(join(EXAMPLES, "hosts/custom-plugins.json"), [], { settings });
     const local = loaded.procedures.filter((p) => loaded.origins.get(p.module) === "module");
-    expect(local.map((p) => `${p.module}.${p.action}:${p.hx.readOnly}`).sort()).toEqual(["motd.set:false", "motd.show:true", "uptime.show:true"]);
+    expect(local.map((p) => `${p.module}.${p.action}:${p.hx.readOnly}`).sort()).toEqual(["files.get:true", "files.put:false", "motd.set:false", "motd.show:true", "uptime.show:true"]);
   });
 
   test.each(files("mcp").map((f) => [f.slice(EXAMPLES.length + 1), f]))("%s is a valid hx mcp entry", (_, file) => {
@@ -67,7 +67,8 @@ describe("examples gallery", () => {
       const procedure = procedures.find((p) => p.module === module && p.action === action);
       expect(procedure, command).toBeDefined();
       const accepted = new Set([...Object.keys(procedure!.query ?? {}),
-        ...Object.keys((procedure!.body as { properties?: object } | undefined)?.properties ?? {}), "yes", "json", "full"]);
+        ...Object.keys((procedure!.body as { properties?: object } | undefined)?.properties ?? {}), "yes", "json", "full",
+        ...(procedure!.upload ? ["file"] : []), ...(procedure!.download ? ["out"] : [])]);
       for (const flag of rest.filter((w) => w.startsWith("--"))) expect(accepted.has(flag.slice(2)), `${command}: ${flag}`).toBe(true);
     }
   });

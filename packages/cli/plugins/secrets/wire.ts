@@ -3,7 +3,7 @@
 /** Largest secret value the plugin stores (UTF-8 bytes). */
 export const MAX_VALUE_BYTES = 4096;
 /** A file alias as the host config names it. */
-export const ALIAS = /^[a-z][a-z0-9-]{0,31}$/;
+export const ALIAS = /^[a-z][a-z0-9-]{0,31}(?:\/[a-z][a-z0-9-]{0,31})?$/;
 const SEGMENT = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,95}$/;
 // `sops` holds the file's metadata; SOPS leaves any key ending in `_unencrypted` in plain text; the rest would
 // reach an object prototype.

@@ -4,7 +4,8 @@
 // read-only procedures only, `write` reaches everything. The owner is always `write`. A tagged host has no
 // owner, so only `allowedLogins` gets in. Everyone else is 403; an unreachable or logged-out tailscaled is 503.
 // Which paths need the site owner is the build's choice (`ownerOnly`).
-import { callerIdentity, selfIdentity, type LocalApi } from "./localapi.ts";
+import type { Client } from "@hx-exec/sdk";
+import { callerIdentity, selfIdentity, type LocalApi, type Whois } from "./localapi.ts";
 
 /** The most a caller may do: `read` reaches read-only procedures only. */
 export type Ceiling = "read" | "write";
@@ -16,7 +17,7 @@ export interface GateOptions {
   localapi: LocalApi;
   /** The app behind the gate; `ceiling` is the most this caller may do. `login` is the node owner's login, set
    * only when this call was checked with a fresh whois (secret-access routes). */
-  handle: (request: Request, peer: string, ceiling: Ceiling, login?: string) => Response | Promise<Response>;
+  handle: (request: Request, peer: string, ceiling: Ceiling, login?: string, client?: Client) => Response | Promise<Response>;
   now: () => number;
   /** How long an accepted peer IP is reused. */
   cacheMs?: number;
@@ -33,7 +34,11 @@ export interface GateOptions {
   onRefused?: (url: URL, peer: string, status: number, error: string) => void | Promise<void>;
 }
 
-type Verdict = { ok: true; ceiling: Ceiling; login?: string } | { ok: false; status: 403 | 503; error: string };
+/** Who the connection belongs to: the machine name without the tailnet suffix, and the login unless it is tagged. */
+const clientOf = (who: Whois, login: string | undefined): Client =>
+  ({ node: who.Node?.Name?.split(".")[0] ?? "", ...(login ? { login } : {}) });
+
+type Verdict = { ok: true; ceiling: Ceiling; login?: string; client?: Client } | { ok: false; status: 403 | 503; error: string };
 
 const refuse = (status: 403 | 503, error: string): Verdict => ({ ok: false, status, error });
 const higher = (a: Ceiling | undefined, b: Ceiling | undefined): Ceiling | undefined => a === "write" || b === "write" ? "write" : a ?? b;
@@ -41,7 +46,7 @@ const higher = (a: Ceiling | undefined, b: Ceiling | undefined): Ceiling | undef
 export function createGate(options: GateOptions) {
   const { localapi, handle, now } = options;
   const cacheMs = options.cacheMs ?? 10_000;
-  const accepted = new Map<string, { until: number; ceiling: Ceiling }>();
+  const accepted = new Map<string, { until: number; ceiling: Ceiling; client: Client }>();
   const logins = new Map<string, Ceiling>();
   const tags = new Map<string, Ceiling>();
   for (const [name, ceiling] of Object.entries(options.allowedLogins ?? {})) {
@@ -51,7 +56,7 @@ export function createGate(options: GateOptions) {
 
   async function decide(ip: string, port: number, secret: boolean, fresh: boolean): Promise<Verdict> {
     const cached = accepted.get(ip);
-    if (!secret && !fresh && cached && cached.until > now()) return { ok: true, ceiling: cached.ceiling };
+    if (!secret && !fresh && cached && cached.until > now()) return { ok: true, ceiling: cached.ceiling, client: cached.client };
     const { running, owner } = selfIdentity(await localapi.status());
     if (!running) return refuse(503, "tailscale unavailable");
     if (!owner && (secret || fresh || (!logins.size && !tags.size))) return refuse(403, "this node has no owner login; allow callers with allowedLogins in the host config");
@@ -69,15 +74,16 @@ export function createGate(options: GateOptions) {
       if (!login) return refuse(403, "forbidden");
       if (secret) {
         if (login !== owner || login !== options.operatorLogin?.toLowerCase()) return refuse(403, "forbidden");
-        return { ok: true, ceiling: "write" };
+        return { ok: true, ceiling: "write", client: clientOf(who.body, login) };
       }
       // Secret-access routes: the node owner only, whatever allowedLogins admits elsewhere.
-      if (fresh) return login === owner ? { ok: true, ceiling: "write", login } : refuse(403, "forbidden");
+      if (fresh) return login === owner ? { ok: true, ceiling: "write", login, client: clientOf(who.body, login) } : refuse(403, "forbidden");
       ceiling = login === owner ? "write" : logins.get(login);
       if (!ceiling) return refuse(403, "forbidden");
     }
-    accepted.set(ip, { until: now() + cacheMs, ceiling });
-    return { ok: true, ceiling };
+    const client = clientOf(who.body, peerTags.length ? undefined : login);
+    accepted.set(ip, { until: now() + cacheMs, ceiling, client });
+    return { ok: true, ceiling, client };
   }
 
   return async (request: Request, server: { requestIP: (r: Request) => { address: string; port: number } | null }): Promise<Response> => {
@@ -93,6 +99,6 @@ export function createGate(options: GateOptions) {
     if (!peer) return refused(403, "unknown peer");
     const verdict = await decide(peer.address, peer.port, secret, fresh);
     if (!verdict.ok) return refused(verdict.status, verdict.error);
-    return verdict.login === undefined ? handle(request, peer.address, verdict.ceiling) : handle(request, peer.address, verdict.ceiling, verdict.login);
+    return handle(request, peer.address, verdict.ceiling, verdict.login, verdict.client);
   };
 }

@@ -27,7 +27,8 @@ a change.
 | [`wake-relay.json`](hosts/wake-relay.json) | health, wake | An always-on box that wakes one named machine on its LAN. |
 | [`protected-server.json`](hosts/protected-server.json) | disk, health, power | `power` enabled only so callers get a clear refusal: `protected` refuses every action. |
 | [`notebook.json`](hosts/notebook.json) | health, gap | Keep a local list of what hx is missing. |
-| [`custom-plugins.json`](hosts/custom-plugins.json) | disk + two plugins of your own | Your own procedures next to official plugins. |
+| [`inbox-nextcloud.json`](hosts/inbox-nextcloud.json) | health, inbox | One place for texts and files, kept in a Nextcloud folder. Give hx its own account and put its app password in the file `passwordFile` names. |
+| [`custom-plugins.json`](hosts/custom-plugins.json) | disk + three plugins of your own | Your own procedures next to official plugins. |
 
 ### Read-only machine
 
@@ -85,11 +86,25 @@ Write a plugin with [`@hx-exec/sdk`](../../sdk/README.md) and list it in
 | --- | --- | --- |
 | [`uptime.ts`](plugins/uptime.ts) | read | `hx @lab uptime show` |
 | [`motd.ts`](plugins/motd.ts) | write | `hx @lab motd show`, `hx @lab motd set --text "..." --yes` |
+| [`files.ts`](plugins/files.ts) | file transfer | `hx @lab files put --file ./a.pdf --name a.pdf --yes`, `hx @lab files get --name a.pdf --out ./copy.pdf` |
 
 A write procedure sets `hx.readOnly: false`. The client then asks for
 confirmation (or `--yes`), sends the request exactly once, and reports a lost
 response as an uncertain outcome instead of retrying. Handlers validate their
 own input and answer client mistakes with a 4xx JSON `{ "error": "..." }`.
+
+### Files
+
+```sh
+hx @lab files put --file ./report.pdf --name report.pdf --yes
+hx @lab files get --name report.pdf --out ./copy.pdf
+```
+
+`upload` and `download` on a procedure make the request or response body the file
+itself. The client streams it, gives up only when nothing moves for four minutes,
+and keeps a download only when its size and SHA-256 match. It never overwrites a
+local file. A plugin that should resume an interrupted upload also names a status
+action: see [the SDK](../../sdk/README.md#files).
 
 ## Dotfiles
 

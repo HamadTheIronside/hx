@@ -1,5 +1,5 @@
 // Run a plugin's procedures as a host would, without a host, a network or a tailnet.
-import type { AuditRow, OperatorContext, Procedure, ProcedureContext } from "./index.ts";
+import type { AuditRow, Client, OperatorContext, Procedure, ProcedureContext } from "./index.ts";
 import { checkRequest, errorResponse } from "./request.ts";
 
 export interface TestHostOptions {
@@ -7,6 +7,8 @@ export interface TestHostOptions {
   node?: string;
   /** The caller's Tailscale address (default `100.64.0.1`). */
   peer?: string;
+  /** Who procedures see as `ctx.client` (default `owner@example.com` on `laptop`). */
+  client?: Client;
   /** The owner login `access: "secret"` procedures receive (default `owner@example.com`). */
   caller?: string;
   /** Fake operator account; without it, procedures get no `runOperator`, as on a host with no `operator` config. */
@@ -38,7 +40,8 @@ export interface TestHost {
  *     expect(await host.get("/temperature")).toEqual({ status: 200, body: { degrees: 21 } });
  */
 export function testHost(procedures: Procedure[], options: TestHostOptions = {}): TestHost {
-  const { node = "test", peer = "100.64.0.1", caller = "owner@example.com", operator, otherWrites = () => 0 } = options;
+  const { node = "test", peer = "100.64.0.1", caller = "owner@example.com", operator, otherWrites = () => 0,
+    client = { login: caller, node: "laptop" } } = options;
   const audit: AuditRow[] = [];
   const sink = options.audit ?? (async (row: AuditRow) => void audit.push(row));
 
@@ -46,7 +49,7 @@ export function testHost(procedures: Procedure[], options: TestHostOptions = {})
     const url = new URL(request.url);
     const procedure = procedures.find(p => p.method === request.method && p.path === url.pathname);
     if (!procedure) return Response.json({ error: "Not Found" }, { status: 404 });
-    const ctx: ProcedureContext = { url, request, node, peer, otherWrites, ...(sink ? { audit: sink } : {}),
+    const ctx: ProcedureContext = { url, request, node, peer, client, otherWrites, ...(sink ? { audit: sink } : {}),
       ...(procedure.hx.access === "secret" ? { caller } : {}),
       ...(procedure.operatorOnly && operator ? { runOperator: work => work(operator) } : {}) };
     try {

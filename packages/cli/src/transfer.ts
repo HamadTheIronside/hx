@@ -41,7 +41,8 @@ async function kind(end: End, user: string, deps: Deps): Promise<Kind> {
   throw new HxError(`unexpected path check response from ${label(end)}`);
 }
 
-const FILE_DIGEST = 'test ! -L "$1" && test -f "$1" && stat -c %s -- "$1" && sha256sum < "$1"';
+// wc -c, not stat -c: BSD stat on macOS has no -c. BSD wc pads the count with spaces.
+const FILE_DIGEST = 'test ! -L "$1" && test -f "$1" && wc -c < "$1" | tr -d " \t" && sha256sum < "$1"';
 async function fingerprint(end: End, user: string, deps: Deps): Promise<{ size: string; hash: string }> {
   const result = await checked(deps, end, user, ["sh", "-c", FILE_DIGEST, "hx", end.path], "file verification");
   const match = /^(\d+)\n([a-f0-9]{64})  -\n$/.exec(result);
@@ -88,15 +89,21 @@ async function rsyncPlan(src: End, dst: End, user: string, deps: Deps): Promise<
   return (options) => runAt(initiator, user, ["rsync", "--archive", ...opts, ...options, "--", ...paths]);
 }
 
+export const SYNC_USAGE = "hx sync <src> <dst> [--as <user>] [--checksum] [--exclude <pattern>]... [--dry-run] [--delete --yes [--force] [--no-trash]] [--watch]";
+const usageFor = (mode: Mode) => mode === "sync" ? `usage: ${SYNC_USAGE}\nPaths may be local or @node:/path.\n` : `usage: hx cp <src> <dst> [--as <user>] [--checksum]\nPaths may be local or @node:/path.\n`;
+
 /** `login` picks the account for the remote endpoints when --as is absent (default root). */
 export async function transferCommand(mode: Mode, top: Top, deps: Deps, login: (remotes: Peer[]) => string = () => "root"): Promise<number> {
-  const usage = `usage: hx ${mode} <src> <dst> [--as <user>] [--checksum]${mode === "sync" ? " [--dry-run] [--delete --yes] [--watch]" : ""}\nPaths may be local or @node:/path.\n`;
+  const usage = usageFor(mode);
   if (top.globals.help) { deps.out(usage); return 0; }
   let explicit: string | undefined;
   let checksum = false;
   let dry = false;
   let deleting = false;
   let watch = false;
+  let force = false;
+  let trash = true;
+  const excludes: string[] = [];
   const paths: string[] = [];
   for (let i = 1; i < top.rest.length; i++) {
     const arg = top.rest[i]!;
@@ -105,6 +112,13 @@ export async function transferCommand(mode: Mode, top: Top, deps: Deps, login: (
     else if (mode === "sync" && arg === "--delete") deleting = true;
     else if (mode === "sync" && arg === "--dry-run") dry = true;
     else if (mode === "sync" && arg === "--watch") watch = true;
+    else if (mode === "sync" && arg === "--force") force = true;
+    else if (mode === "sync" && arg === "--no-trash") trash = false;
+    else if (mode === "sync" && arg === "--exclude") {
+      const pattern = top.rest[++i] ?? "";
+      if (!pattern || /[\0\n\r]/.test(pattern)) throw new HxError(`invalid --exclude pattern ${JSON.stringify(pattern)}`, 2);
+      excludes.push(pattern);
+    }
     else if (arg.startsWith("-")) throw new HxError(`unexpected option ${arg}\n${usage.trimEnd()}`, 2);
     else paths.push(arg);
   }
@@ -112,6 +126,7 @@ export async function transferCommand(mode: Mode, top: Top, deps: Deps, login: (
   const validUser = (name: string) => /^[a-zA-Z_][a-zA-Z0-9_.-]*[$]?$/.test(name);
   if (top.selector || top.globals.json || top.globals.full || paths.length !== 2 || (explicit !== undefined && !validUser(explicit))) throw new HxError(usage.trimEnd(), 2);
   if (deleting && !top.globals.yes) throw new HxError("--delete requires --yes", 2);
+  if (!deleting && (force || !trash)) throw new HxError(`${force ? "--force" : "--no-trash"} only applies to --delete`, 2);
   const [from, to] = paths.map(operand) as [Operand, Operand];
   const peers = from.node || to.node ? (await tailscaleState(deps)).peers : [];
   const selections: { peer: Peer; selector: string; address: string }[] = [];
@@ -147,8 +162,11 @@ export async function transferCommand(mode: Mode, top: Top, deps: Deps, login: (
   const plan = available.every(Boolean) && literalPull
     ? await rsyncPlan(single ? src : { ...src, path: dirPath(src.path) }, single ? dst : { ...dst, path: dirPath(dst.path) }, user, deps)
     : undefined;
+  if (!plan && excludes.length) throw new HxError(`--exclude needs rsync on both endpoints (${literalPull ? "rsync not available on both endpoints" : "literal backslash in remote source"}); the tar fallback copies the whole tree`, 2);
   if (!plan) deps.err(`hx: ${literalPull ? "rsync not available on both endpoints" : "literal backslash in remote source"}; using tar with SHA-256 verification (no resume)\n`);
-  const options = ["--partial", "--partial-dir=.hx-rsync-partial", "--no-whole-file", ...(checksum ? ["--checksum"] : single ? ["--ignore-times"] : []), ...(deleting ? ["--delete"] : [])];
+  const filters = mode === "sync" ? [...INTERNAL.map((name) => `--exclude=/${name}`), ...excludes.map((pattern) => `--exclude=${pattern}`)] : [];
+  const options = ["--partial", "--partial-dir=.hx-rsync-partial", "--no-whole-file", ...(checksum ? ["--checksum"] : single ? ["--ignore-times"] : []), ...(deleting ? ["--delete"] : []), ...filters];
+  const tree: Tree | undefined = mode === "sync" ? { src, dst, user, deps, excludes, rsync: available as [boolean, boolean] } : undefined;
   async function run(argv: string[], tool: string) {
     if (selections.length) {
       try { await verifySelectedPeers(deps, deps.signal, selections); }
@@ -161,21 +179,26 @@ export async function transferCommand(mode: Mode, top: Top, deps: Deps, login: (
   do {
     if (deps.signal.aborted) return 130;
     const before = single ? await fingerprint(src, user, deps) : undefined;
+    const started = deps.now();
+    const trashDir = deleting && trash ? `${TRASH}/${trashStamp(started)}` : "";
+    const backup = trashDir ? ["--backup", `--backup-dir=${trashDir}`] : [];
+    if (tree && deleting) await guardDelete(tree, { force, dry });
     if (deleting || dry) {
-      deps.out(`Dry run: ${label(src)} → ${label(dst)}${deleting ? " (including deletions)" : ""}\n`);
-      if (plan) await run(plan([...options, "--dry-run", "--itemize-changes", "--stats"]), "rsync");
+      deps.out(`Dry run: ${label(src)} → ${label(dst)}${deleting ? ` (including deletions${trashDir ? `, moved to ${trashDir}` : ""})` : ""}\n`);
+      if (plan) await run(plan([...options, ...backup, "--dry-run", "--itemize-changes", "--stats"]), "rsync");
       else await run(tarPreview(src, dst, user, deleting), "tar preview");
       await deps.flushOutput?.();
     }
     if (!dry && !deps.signal.aborted) {
-      if (plan) await run(plan([...options, "--info=progress2"]), "rsync");
+      if (plan) await run(plan([...options, ...backup, "--info=progress2"]), "rsync");
       else if (before) {
         await run(tarPipe(src, dst, user, ["bash", "-c", RECEIVE_FILE, "hx", dst.path, transferTemp(dst), basename(src.path), before.size, before.hash], true), "verified tar copy");
       } else {
         const digest = await treeDigest(src, user, deps);
-        await run(tarPipe(src, dst, user, ["bash", "-c", RECEIVE_TREE, "hx", withoutTrailingSlash(dst.path), transferTemp(dst), digest, deleting ? "yes" : "no"]), "verified tar copy");
+        await run(tarPipe(src, dst, user, ["bash", "-c", RECEIVE_TREE, "hx", withoutTrailingSlash(dst.path), transferTemp(dst), digest, deleting ? "yes" : "no", trashDir]), "verified tar copy");
         if (!deps.signal.aborted) deps.out(`Verified file SHA-256 manifest ${digest}\n`);
       }
+      if (tree && !deps.signal.aborted) await afterSync(tree, isoSeconds(started));
     }
     if (deps.signal.aborted) return 130;
     if (before) {
@@ -216,6 +239,11 @@ function tarPipe(src: End, dst: End, user: string, receiver: string[], single = 
 }
 
 const PATHS = "find . -mindepth 1 -print0 | LC_ALL=C sort -z";
+const TRASH = ".hx-sync-trash";
+const MANIFEST_FILE = ".hx-sync-manifest.json";
+/** Names at the destination root that hx sync owns: never copied, listed or deleted. */
+const INTERNAL = [`${TRASH}/`, MANIFEST_FILE];
+const INTERNAL_CASE = `./${TRASH}|./${TRASH}/*|./${MANIFEST_FILE}`;
 const PREVIEW_TREE = String.raw`
 set -euo pipefail
 unset CDPATH
@@ -229,6 +257,7 @@ if [[ "$2" == yes && -d "$1" ]]; then
   exec {entries}< <(${PATHS})
   scan=$!
   while IFS= read -r -d '' item; do
+    case "$item" in ${INTERNAL_CASE}) continue;; esac
     if [[ -z ${'${source["$item"]+present}'} ]]; then printf 'Will delete %q\n' "$item"; fi
   done <&"$entries"
   wait "$scan"
@@ -277,7 +306,16 @@ if [[ -d "$1" ]]; then
     (cd -- "$1"; ${PATHS}) > "$tmp/destination"
     comm -z -23 "$tmp/destination" "$tmp/source" | sort -zr > "$tmp/extras"
     # Delete before tar can replace an ancestor with a symlink. Never recurse into an unlisted child.
-    (cd -- "$1"; while IFS= read -r -d '' item; do rm -d -- "$item"; done < "$tmp/extras")
+    # With a trash directory ($5), move files there under the same relative path; empty directories go.
+    (cd -- "$1"; while IFS= read -r -d '' item; do
+      case "$item" in ${INTERNAL_CASE}) continue;; esac
+      if [[ -n "$5" && ( -L "$item" || ! -d "$item" ) ]]; then
+        mkdir -p -- "$5/$(dirname -- "$item")"
+        mv -- "$item" "$5/$item"
+      else
+        rm -d -- "$item"
+      fi
+    done < "$tmp/extras")
   fi
   tar -cf - -C "$tmp/items" . | tar -xf - -C "$1"
 else
@@ -299,11 +337,132 @@ async function checkTrees(src: End, dst: End, user: string, deps: Deps, deleting
   const [sourceKind, destKind] = await Promise.all([kind(src, user, deps), kind(dst, user, deps)]);
   if (sourceKind !== "dir" || (destKind !== "dir" && destKind !== "missing")) throw new HxError("tree transfers require a directory source and directory destination");
   if (src.peer === dst.peer || deleting) {
-    const canonical = async (end: End) => (await checked(deps, end, user, ["realpath", "-m", "--", end.path], "path resolution")).slice(0, -1);
-    const [from, to] = await Promise.all([canonical(src), canonical(dst)]);
+    const [from, to] = await Promise.all([canonical(src, user, deps), canonical(dst, user, deps)]);
     if (deleting && to === "/") throw new HxError("refusing --delete at the filesystem root", 2);
     if (src.peer === dst.peer && (from === to || to.startsWith(dirPath(from)) || from.startsWith(dirPath(to)))) {
       throw new HxError("source and destination directories overlap on the same node", 2);
     }
   }
+}
+
+// Like `realpath -m`, but portable to macOS: resolve the deepest existing ancestor, keep the rest.
+const CANONICAL = String.raw`p=$1 rest=
+while [ ! -d "$p" ]; do
+  case $p in */*) ;; *) p=./$p;; esac
+  rest=/\${p##*/}$rest; p=\${p%/*}; [ -n "$p" ] || p=/
+done
+cd -P -- "$p" && d=$(pwd -P) && case $d in /) printf '%s\n' "\${rest:-/}";; *) printf '%s%s\n' "$d" "$rest";; esac`;
+async function canonical(end: End, user: string, deps: Deps): Promise<string> {
+  return (await checked(deps, end, user, ["sh", "-c", CANONICAL, "hx", withoutTrailingSlash(end.path)], "path resolution")).slice(0, -1);
+}
+
+// ---- sync guardrails: wrong-source guard, delete-trash and the target manifest ----
+
+type Tree = { src: End; dst: End; user: string; deps: Deps; excludes: string[]; rsync: [boolean, boolean] };
+type Entry = { path: string; size: number; mtime: string };
+type Manifest = { version: 1; syncedAt: string; source: string; excludes: string[]; files: number; bytes: number; entries: Entry[] };
+
+export const TRASH_DAYS = 14;
+const COLLAPSE_MIN_FILES = 10;
+const DAY_MS = 86_400_000;
+const isoSeconds = (ms: number) => new Date(ms).toISOString().replace(/\.\d+Z$/, "Z");
+const trashStamp = (ms: number) => isoSeconds(ms).replace(/[-:]/g, "");
+const totals = (entries: Entry[]) => ({ files: entries.length, bytes: entries.reduce((sum, e) => sum + e.size, 0) });
+const describe = (t: { files: number; bytes: number }) => `${t.files} file${t.files === 1 ? "" : "s"}, ${t.bytes} bytes`;
+
+const LIST_LINE = /^-\S*\s+(\d+) (\d{4})\/(\d\d)\/(\d\d) (\d\d):(\d\d):(\d\d) (.+)$/;
+const unescapeName = (name: string) => name.replace(/\\#([0-7]{3})/g, (_, octal: string) => String.fromCharCode(parseInt(octal, 8)));
+
+/** Regular files under a directory, as rsync would see them with the same filters; [] when it is missing. */
+async function inventory(t: Tree, end: End, rsync: boolean): Promise<Entry[]> {
+  const { deps, user } = t;
+  if (await kind(end, user, deps) === "missing") return [];
+  if (rsync) {
+    const filters = [...INTERNAL.map((name) => `--exclude=/${name}`), "--exclude=.hx-rsync-partial/", ...t.excludes.map((pattern) => `--exclude=${pattern}`)];
+    const out = await checked(deps, end, user, ["env", "TZ=UTC", "rsync", "--recursive", "--list-only", "--no-human-readable", ...filters, "--", relativeSafe(dirPath(end.path))], "file listing");
+    return out.split("\n").flatMap((line) => {
+      const m = LIST_LINE.exec(line);
+      return m ? [{ path: unescapeName(m[8]!), size: Number(m[1]), mtime: `${m[2]}-${m[3]}-${m[4]}T${m[5]}:${m[6]}:${m[7]}Z` }] : [];
+    });
+  }
+  const out = await checked(deps, end, user, ["sh", "-c", `cd -- "$1" && find . -type f ! -path './${TRASH}/*' ! -path './${MANIFEST_FILE}' ! -path '*/.hx-rsync-partial/*' -printf '%s %T@ %P\\0'`, "hx", end.path], "file listing");
+  return out.split("\0").filter(Boolean).map((record) => {
+    const [size, seconds] = record.split(" ", 2) as [string, string];
+    const path = record.slice(size.length + seconds.length + 2);
+    return { path, size: Number(size), mtime: isoSeconds(Math.floor(Number(seconds)) * 1000) };
+  });
+}
+
+async function readManifest(t: Tree): Promise<Manifest | "unreadable" | undefined> {
+  const r = await t.deps.exec(runAt(t.dst, t.user, ["sh", "-c", 'test -f "$1" || exit 3; cat -- "$1"', "hx", dirPath(t.dst.path) + MANIFEST_FILE]));
+  if (r.code === 3) return undefined;
+  if (r.code !== 0) throw new HxError(`manifest read failed at ${label(t.dst)} (exit ${r.code})${r.stderr.trim() ? `: ${r.stderr.trim()}` : ""}`);
+  try {
+    const value = JSON.parse(r.stdout) as Manifest;
+    return value?.version === 1 && Array.isArray(value.entries) ? value : "unreadable";
+  } catch { return "unreadable"; }
+}
+
+function drift(recorded: Entry[], current: Entry[]): string[] {
+  const before = new Map(recorded.map((e) => [e.path, e]));
+  const changes: [string, string][] = [];
+  for (const e of current) {
+    const old = before.get(e.path);
+    before.delete(e.path);
+    if (!old) changes.push(["added", e.path]);
+    else if (old.size !== e.size || old.mtime !== e.mtime) changes.push(["changed", e.path]);
+  }
+  for (const path of before.keys()) changes.push(["removed", path]);
+  return changes.sort((a, b) => a[1].localeCompare(b[1])).map(([what, path]) => `    ${what.padEnd(8)} ${path}`);
+}
+
+/**
+ * Refuse a --delete pass that looks like the wrong source: an empty source, a source that collapsed
+ * against the target's manifest, or a target edited outside hx sync. --force proceeds; --dry-run reports.
+ */
+async function guardDelete(t: Tree, opts: { force: boolean; dry: boolean }) {
+  const [source, target, recorded] = await Promise.all([inventory(t, t.src, t.rsync[0]), inventory(t, t.dst, t.rsync[1]), readManifest(t)]);
+  const problems: string[] = [];
+  if (recorded === "unreadable") problems.push(`${MANIFEST_FILE} at ${label(t.dst)} is unreadable; cannot tell whether the target changed outside hx sync`);
+  else if (recorded) {
+    const changes = drift(recorded.entries, target);
+    if (changes.length) {
+      problems.push(`the target changed outside hx sync since ${recorded.syncedAt} (${changes.length} file${changes.length === 1 ? "" : "s"}):\n${changes.slice(0, 20).join("\n")}${changes.length > 20 ? `\n    … and ${changes.length - 20} more` : ""}`);
+    }
+  }
+  const have = totals(source);
+  const base = recorded && recorded !== "unreadable" ? { ...totals(recorded.entries), what: `its manifest from ${recorded.syncedAt}` } : { ...totals(target), what: "its current contents" };
+  const sides = `source ${label(t.src)} has ${describe(have)}; target ${label(t.dst)} has ${describe(base)} (${base.what})`;
+  if (have.files === 0) problems.push(`the source is empty: ${sides}`);
+  else if (base.files >= COLLAPSE_MIN_FILES && (have.files * 2 < base.files || have.bytes * 2 < base.bytes)) {
+    problems.push(`the source has less than half the files or bytes of the target: ${sides}`);
+  }
+  if (!problems.length) return;
+  const list = problems.map((p) => `  - ${p}`).join("\n");
+  if (opts.force) t.deps.err(`hx: WARNING: --force given; deleting despite:\n${list}\n`);
+  else if (opts.dry) t.deps.err(`hx: WARNING: this --delete would be refused without --force:\n${list}\n`);
+  else throw new HxError(`refusing --delete; this looks like the wrong source or a changed target:\n${list}\nCheck both sides, then rerun with --force if the deletions are intended.`);
+}
+
+const PURGE = String.raw`test -L "$1/${TRASH}" && exit 0
+cd -- "$1/${TRASH}" 2>/dev/null || exit 0
+for d in *; do
+  case $d in
+    [0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]T[0-9][0-9][0-9][0-9][0-9][0-9]Z)
+      if expr "x$d" \< "x$2" >/dev/null; then rm -rf -- "$d" && printf '%s\n' "$d"; fi;;
+  esac
+done`;
+
+/** After a successful pass: purge trash older than TRASH_DAYS and record what the target now holds. */
+async function afterSync(t: Tree, syncedAt: string) {
+  const { deps, dst, user } = t;
+  const root = withoutTrailingSlash(dst.path);
+  const purged = (await checked(deps, dst, user, ["sh", "-c", PURGE, "hx", root, trashStamp(deps.now() - TRASH_DAYS * DAY_MS)], "trash purge")).split("\n").filter(Boolean);
+  if (purged.length) deps.out(`Purged ${purged.length} trash folder${purged.length === 1 ? "" : "s"} older than ${TRASH_DAYS} days from ${TRASH}\n`);
+  const entries = await inventory(t, dst, t.rsync[1]);
+  const source = `${t.src.peer?.name ?? (deps.hostname() || "local")}:${await canonical(t.src, user, deps)}`;
+  const manifest: Manifest = { version: 1, syncedAt, source, excludes: t.excludes, ...totals(entries), entries };
+  const write = 'umask 022; cat > "$1.tmp" && mv -f -- "$1.tmp" "$1"';
+  const r = await deps.exec(runAt(dst, user, ["sh", "-c", write, "hx", dirPath(root) + MANIFEST_FILE]), { stdin: JSON.stringify(manifest, null, 1) + "\n" });
+  if (r.code !== 0) throw new HxError(`manifest write failed at ${label(dst)} (exit ${r.code})${r.stderr.trim() ? `: ${r.stderr.trim()}` : ""}`);
 }

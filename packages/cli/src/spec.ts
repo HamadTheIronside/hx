@@ -49,6 +49,11 @@ function flattenObject(schema: Schema): Schema {
   return merged;
 }
 
+const isUploadOver = (v: unknown): v is NonNullable<Flag["uploadOver"]> => {
+  const o = v as NonNullable<Flag["uploadOver"]> | undefined;
+  return !!o && Number.isSafeInteger(o.bytes) && o.bytes > 0 && typeof o.action === "string" && /^[\w.-]+$/.test(o.name);
+};
+
 export function parseOperations(doc: OpenApiDoc, includeResponse = true): Operation[] {
   const ops: Operation[] = [];
   for (const [path, item] of Object.entries(doc.paths ?? {})) {
@@ -75,6 +80,9 @@ export function parseOperations(doc: OpenApiDoc, includeResponse = true): Operat
           schema,
           required: p.in === "path" ? true : p.required === true,
           description: p.description ?? schema.description ?? "",
+          ...(schema["x-hx-stdin"] === true ? { stdin: true as const } : {}),
+          ...(schema["x-hx-uuid"] === true ? { uuid: true as const } : {}),
+          ...(schema["x-hx-filename"] === true ? { filename: true as const } : {}),
         });
       }
 
@@ -96,6 +104,9 @@ export function parseOperations(doc: OpenApiDoc, includeResponse = true): Operat
               required: req.has(prop),
               description: ps.description ?? "",
               ...(ps.writeOnly === true ? { secret: true as const } : {}),
+              ...(ps["x-hx-stdin"] === true ? { stdin: true as const } : {}),
+              ...(ps["x-hx-uuid"] === true ? { uuid: true as const } : {}),
+              ...(isUploadOver(ps["x-hx-upload-over"]) ? { uploadOver: ps["x-hx-upload-over"] } : {}),
             });
           }
         } else {
@@ -109,6 +120,23 @@ export function parseOperations(doc: OpenApiDoc, includeResponse = true): Operat
           schema: { type: "string", minLength: 1, maxLength: 4096 },
           description: upload ? "Path to a local regular file" : "New local destination (will not overwrite)" });
       }
+      let upload: Operation["upload"];
+      if (x.upload && typeof x.upload === "object") {
+        const status = typeof x.upload.status === "string" ? toKebab(x.upload.status) : undefined;
+        // The client fills these in; `id` stays a flag, to resume an earlier upload.
+        const managed = flags.filter((f) => f.in === "query" && (f.prop === "offset" || f.prop === "size" || f.prop === "sha256" || status !== undefined && f.prop === "id")).map((f) => f.prop);
+        for (let i = flags.length - 1; i >= 0; i--) {
+          const f = flags[i]!;
+          if (!managed.includes(f.prop) || f.in !== "query") continue;
+          if (f.prop === "id") flags[i] = { ...f, required: false, description: "Resume the interrupted upload with this id" };
+          else flags.splice(i, 1);
+        }
+        flags.push({ name: "file", prop: "file", in: "local", required: true, schema: { type: "string", minLength: 1 }, description: "Local file to send" });
+        upload = { managed, ...(status ? { status } : {}), ...(Number.isSafeInteger(x.upload.maxBytes) ? { maxBytes: x.upload.maxBytes as number } : {}) };
+      }
+      const download = x.download === true;
+      if (download) flags.push({ name: "out", prop: "out", in: "local", required: false, schema: { type: "string", minLength: 1 },
+        description: "New file to write (never overwrites); default: the file's own name here" });
       const responses = raw.responses ?? {};
       const stream = Object.values<any>(responses).some((r) => r?.content?.["text/event-stream"]);
 
@@ -134,6 +162,8 @@ export function parseOperations(doc: OpenApiDoc, includeResponse = true): Operat
         response: respSchema && includeResponse ? deref(respSchema, doc) : undefined,
         responseImages: Object.keys(ok?.content ?? {}).filter((type) => /^image\/(jpeg|png|webp|gif)$/.test(type)),
         ...(x.access === "secret" ? { access: "secret" as const } : {}),
+        ...(upload ? { upload } : {}),
+        ...(download ? { download: true as const } : {}),
       });
     }
   }

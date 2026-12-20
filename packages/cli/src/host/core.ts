@@ -1,7 +1,7 @@
 // The generic light host, shared by the fleet and public builds: the well-known documents, procedure
 // dispatch, and a listener that follows this node's Tailscale IPv4 address (never 0.0.0.0, so nothing on the
 // LAN or any other interface can reach it). Fleet-only routes live in serve.ts; nothing here knows the site.
-import { checkRequest, errorResponse, type Procedure, type Route } from "@hx-exec/sdk";
+import { checkRequest, errorResponse, type Client, type Procedure, type Route } from "@hx-exec/sdk";
 import { HX_CONTRACT_GENERATION } from "../../../contract/src/generation.ts";
 import { contractHash, pluginHash, openApiDocument, WELL_KNOWN } from "./define.ts";
 import type { Ceiling } from "./gate.ts";
@@ -36,6 +36,24 @@ export const json = (status: number, body: unknown) => Response.json(body, { sta
 /** The light host's own limits, unless a procedure or route sets its own: idle seconds and request body bytes. */
 export const IDLE_TIMEOUT_SECONDS = 45;
 export const MAX_BODY_BYTES = 32 * 1024;
+/** A file transfer's idle seconds unless it sets its own: the longest Bun allows. The client gives up on no progress. */
+export const TRANSFER_IDLE_TIMEOUT_SECONDS = 255;
+
+/** A declared limit in bytes; `"none"` is as much as the listener can be told to accept. */
+const byteLimit = (declared: number | "none" | undefined, fallback = MAX_BODY_BYTES) => declared === "none" ? Number.MAX_SAFE_INTEGER : declared ?? fallback;
+
+/** The request with its body passed through as it arrives, failing once it exceeds `max` bytes. */
+function cappedBody(request: Request, max: number): { request: Request; exceeded: () => boolean } | undefined {
+  if (Number(request.headers.get("content-length")) > max) return undefined;
+  let size = 0;
+  let over = false;
+  const body = request.body!.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({ transform(chunk, controller) {
+    size += chunk.byteLength;
+    if (size > max) { over = true; controller.error(new Error("Request body too large")); }
+    else controller.enqueue(chunk);
+  } }));
+  return { request: new Request(request, { body }), exceeded: () => over };
+}
 
 /** The request with its body read in full, or undefined when the body is larger than `max` bytes. */
 export async function boundedBody(request: Request, max: number): Promise<Request | undefined> {
@@ -155,12 +173,12 @@ export function hostCore(opts: CoreOptions) {
       return routes.get(`${method} ${path}`) ?? rawRoute(path);
     },
     /** The largest body any procedure or route accepts, at least the host's own limit. */
-    maxBody: Math.max(MAX_BODY_BYTES, ...opts.procedures.map(p => p.maxBodyBytes ?? 0), ...raw.map(r => r.maxBodyBytes ?? 0)),
+    maxBody: Math.max(MAX_BODY_BYTES, ...opts.procedures.map(p => byteLimit(p.maxBodyBytes, 0)), ...raw.map(r => byteLimit(r.maxBodyBytes, 0))),
     /** Answer a raw route: it needs the `write` ceiling, and counts as a write unless it is a GET. */
-    async route(route: Route, request: Request, peer: string, ceiling: Ceiling): Promise<Response> {
+    async route(route: Route, request: Request, peer: string, ceiling: Ceiling, client?: Client): Promise<Response> {
       if (ceiling !== "write") return json(403, { error: "This route needs write access to this host; your access is read-only" });
       return tracked(request.method !== "GET" && request.method !== "HEAD", async () => {
-        try { return await route.handler(request, { node: opts.node, peer }); }
+        try { return await route.handler(request, { node: opts.node, peer, ...(client ? { client } : {}) }); }
         catch (e) {
           opts.onError(e);
           return json(500, { error: "Internal Server Error" });
@@ -172,7 +190,7 @@ export function hostCore(opts: CoreOptions) {
      * (from the gate) refuses a write procedure before its handler runs. `login` is the owner login the gate
      * verified with a fresh whois for this call.
      */
-    async dispatch(request: Request, url: URL, peer: string, after?: (procedure: Procedure, result: unknown) => void, ceiling: Ceiling = "write", login?: string): Promise<Response> {
+    async dispatch(request: Request, url: URL, peer: string, after?: (procedure: Procedure, result: unknown) => void, ceiling: Ceiling = "write", login?: string, client?: Client): Promise<Response> {
       const route = `${request.method} ${url.pathname}`;
       const procedure = routes.get(route);
       if (!procedure) {
@@ -188,7 +206,7 @@ export function hostCore(opts: CoreOptions) {
       const caller = procedure.hx.access === "secret" && login ? { caller: login } : {};
       return tracked(write, async () => {
         try {
-          const result = await procedure.handler(await checkRequest(procedure, { url, request, node: opts.node, peer, ...caller,
+          const result = await procedure.handler(await checkRequest(procedure, { url, request, node: opts.node, peer, ...caller, ...(client ? { client } : {}),
             ...(opts.audit ? { audit: opts.audit } : {}), otherWrites: () => activeWrites - n }));
           after?.(procedure, result);
           return result instanceof Response ? result : json(200, result);
@@ -207,27 +225,42 @@ export function hostCore(opts: CoreOptions) {
 
 /**
  * The core app: documents, procedures and raw routes. When some procedure or route accepts more than the host's own
- * body limit, every other request body is held to its own limit here (the listener allows the largest).
+ * body limit, every other request body is held to its own limit here (the listener allows the largest). Uploads and
+ * raw routes are passed on as they arrive, never buffered.
  */
 export function createCoreApp(opts: CoreOptions) {
   const core = hostCore(opts);
-  const app = async (request: Request, peer = "", ceiling: Ceiling = "write", login?: string): Promise<Response> => {
+  const app = async (request: Request, peer = "", ceiling: Ceiling = "write", login?: string, client?: Client): Promise<Response> => {
     const url = new URL(request.url);
     const document = core.documents(request, url);
     if (document) return document;
     const target = core.target(request.method, url.pathname);
-    const limit = target?.maxBodyBytes ?? MAX_BODY_BYTES;
+    const limit = byteLimit(target?.maxBodyBytes);
+    const tooLarge = () => json(413, { error: "Request body too large" });
+    let exceeded = () => false;
     if (request.body && limit < core.maxBody) {
-      const bounded = await boundedBody(request, limit);
-      if (!bounded) return json(413, { error: "Request body too large" });
-      request = bounded;
+      if (target && ("prefix" in target || target.upload)) {
+        const capped = cappedBody(request, limit);
+        if (!capped) return tooLarge();
+        ({ request, exceeded } = capped);
+      } else {
+        const bounded = await boundedBody(request, limit);
+        if (!bounded) return tooLarge();
+        request = bounded;
+      }
     }
-    if (target && "prefix" in target) return core.route(target, request, peer, ceiling);
-    return core.dispatch(request, url, peer, undefined, ceiling, login);
+    const response = target && "prefix" in target ? await core.route(target, request, peer, ceiling, client)
+      : await core.dispatch(request, url, peer, undefined, ceiling, login, client);
+    // The handler saw its body fail; say why instead of the error it made of that.
+    return exceeded() ? tooLarge() : response;
   };
   return Object.assign(app, { freshPaths: core.freshPaths, maxBody: core.maxBody,
     /** The idle timeout this request's procedure or route asks for; undefined: the host's own. */
-    timeoutFor: (method: string, path: string) => core.target(method, path)?.timeoutSeconds });
+    timeoutFor: (method: string, path: string) => {
+      const target = core.target(method, path);
+      if (!target) return undefined;
+      return target.timeoutSeconds ?? ("prefix" in target || !(target.upload || target.download) ? undefined : TRANSFER_IDLE_TIMEOUT_SECONDS);
+    } });
 }
 
 /** Log one line per request (unless `quiet` says otherwise) around the gated handler. */

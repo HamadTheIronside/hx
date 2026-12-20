@@ -229,6 +229,25 @@ export function assembleRequest(op: Operation, typed: Map<Flag, unknown>, rawBod
   return { path, query: query.toString(), body: finalBody, ...(file === undefined ? {} : { file }) };
 }
 
+/** The most a `-` value reads when the field's schema sets no `maxLength`. */
+export const MAX_STDIN_BYTES = 16 * 1024 * 1024;
+
+/** A field that takes stdin and was given as `-` gets stdin's text, read once, before anything is validated or sent. */
+export async function readStdinValues(ops: readonly Operation[], parsed: ParsedOp[], deps: Pick<Deps, "readStdin">): Promise<void> {
+  const fields = new Map(ops.flatMap((op) => op.flags.filter((f) => f.stdin).map((f) => [f.name, f] as const)));
+  const dashed = [...fields.values()].filter((f) => parsed.some((p) => p.values.get(f.name)?.includes("-")));
+  if (!dashed.length || parsed.some((p) => p.errors.length)) return;
+  const [field] = dashed;
+  if (dashed.length > 1) throw new HxError(`only one field can read stdin; ${dashed.map((f) => "--" + f.name).join(" and ")} both ask for it`, 2);
+  if (!deps.readStdin) throw new HxError(`--${field!.name} -: this client cannot read stdin`, 2);
+  // Text that can travel as a file instead has no limit of its own.
+  const max = field!.uploadOver ? Number.MAX_SAFE_INTEGER : typeof field!.schema.maxLength === "number" ? field!.schema.maxLength * 4 : MAX_STDIN_BYTES;
+  let value: string;
+  try { value = await deps.readStdin(max); }
+  catch (e) { throw new HxError(`--${field!.name} -: ${(e as Error).message}; nothing was sent`, 2); }
+  for (const p of parsed) if (p.values.get(field!.name)?.includes("-")) p.values.set(field!.name, [value]);
+}
+
 /**
  * A write-only field (a secret) comes from a hidden terminal prompt or stdin, once, after the other flags parsed.
  * Nothing about the value reaches an error message.

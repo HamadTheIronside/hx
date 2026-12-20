@@ -11,7 +11,7 @@ import type { AllowedLogins } from "./gate.ts";
 
 const validLimits = (p: { timeoutSeconds?: unknown; maxBodyBytes?: unknown }) =>
   (p.timeoutSeconds === undefined || (Number.isInteger(p.timeoutSeconds) && (p.timeoutSeconds as number) >= 0)) &&
-  (p.maxBodyBytes === undefined || (Number.isInteger(p.maxBodyBytes) && (p.maxBodyBytes as number) > 0));
+  (p.maxBodyBytes === undefined || p.maxBodyBytes === "none" || (Number.isInteger(p.maxBodyBytes) && (p.maxBodyBytes as number) > 0));
 
 function validProcedure(p: Procedure, reserved: readonly string[]) {
   return p && typeof p.module === "string" && typeof p.action === "string" &&

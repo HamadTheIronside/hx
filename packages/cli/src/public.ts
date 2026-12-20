@@ -13,7 +13,7 @@ import { nodeReport } from "./nodes.ts";
 import { resolvePeers, runOnPeers } from "./remote.ts";
 import { sshSession, SSH_USAGE } from "./ssh.ts";
 import { HxError, isGroup, selectPeer, tailscaleState } from "./tailnet-inventory.ts";
-import { transferCommand } from "./transfer.ts";
+import { SYNC_USAGE, transferCommand } from "./transfer.ts";
 import { pluginCommand, PLUGIN_USAGE } from "./plugin-list.ts";
 import { hostPlugins, initHostSetup, managePlugin, MANAGE_USAGE } from "./plugin-manage.ts";
 import { hostConfigPath, SYSTEM_HOST_CONFIG } from "./host/config-file.ts";
@@ -236,7 +236,7 @@ const commands: Command[] = [
     } },
   { name: "cp", usage: "hx cp <src> <dst> [--as <user>] [--checksum]   (paths may be @node:/path)", summary: "copy a file or directory between this device and nodes", reach: "local",
     run: async (top, deps) => transferCommand("cp", top, deps, transferLogin(await login(deps))) },
-  { name: "sync", usage: "hx sync <src> <dst> [--as <user>] [--checksum] [--dry-run] [--delete --yes] [--watch]", summary: "sync a directory between this device and nodes", reach: "local",
+  { name: "sync", usage: SYNC_USAGE, summary: "sync a directory between this device and nodes", reach: "local",
     run: async (top, deps) => transferCommand("sync", top, deps, transferLogin(await login(deps))) },
   { name: "completion", usage: "hx completion <bash|zsh|fish>", summary: "print a shell completion script", reach: "local",
     run: async (top, deps) => {
@@ -251,7 +251,7 @@ const commands: Command[] = [
     details: HOST_DETAILS,
     // Parsed from raw argv in publicMain: host flags are not client globals.
     run: () => { throw new HxError(`usage: ${HOST_USAGE}`, 2); } },
-  { name: "mcp", usage: MCP_USAGE, summary: "serve nodes, disk and plugin tools over MCP stdio (filters: --read-only, --plugin; run only with --allow-run; secrets writes only with --allow-secrets-writes)", reach: "local",
+  { name: "mcp", usage: MCP_USAGE, summary: "serve nodes, disk and plugin tools over MCP stdio (filters: --read-only, --plugin; run only with --allow-run; secrets writes only with --allow-secrets-writes; file transfers only with --allow-files)", reach: "local",
     details: (deps) => MCP_HELP + `config: ${configPath(deps)}\n`,
     run: async (top, deps) => {
       // --read-only: no write tool, no run, no secrets writes; --plugin / --exclude-plugin: which plugins (and the disk
