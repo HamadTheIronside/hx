@@ -4,7 +4,7 @@ export type Schema = Record<string, unknown>;
 export interface HxExtension {
   /** The call changes nothing, whatever the method. */
   readOnly: boolean;
-  /** `read`, `actions`, ... (informational on the light host: every accepted caller is the owner). */
+  /** `read`, `actions`, ... (informational on the light host: the caller's `read`/`write` ceiling and `readOnly` decide). */
   scope: string;
   confirm?: boolean;
   confirmToken?: string;

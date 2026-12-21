@@ -15,6 +15,7 @@ import { lookupAccount, operatorExec, operatorIdentity } from "./operator-exec.t
 import { operatorLifecycle } from "./operator-lifecycle.ts";
 import { defaultAuditFile, fileAuditSink } from "./audit-sink.ts";
 import { createGate } from "./gate.ts";
+import { hostPeerUid } from "./peer-uid.ts";
 import { hostLocalApi } from "./localapi.ts";
 import { defaultGapFile } from "../../plugins/gap/io.ts";
 import { HOST_CONFIG_SCHEMA } from "./config-schema.ts";
@@ -57,6 +58,8 @@ export function publicHostIO(deps: Deps): HostIO {
   return {
     clientTransportConfigured: Boolean(deps.env.HX_TAILSCALE_STATUS_FILE || deps.env.HX_TAILNET_PROXY),
     localapi: hostLocalApi(deps.platform, deps.env),
+    peerUid: hostPeerUid(deps.platform),
+    hostUid: process.getuid?.(),
     serve: ({ hostname, port, maxBody, timeoutFor, fetch }) => {
       const server = Bun.serve({ hostname, port, idleTimeout: IDLE_TIMEOUT_SECONDS, maxRequestBodySize: maxBody ?? MAX_BODY_BYTES, fetch: (request, srv) => {
         const url = URL.parse(request.url);
@@ -122,6 +125,7 @@ export async function publicHostCommand(deps: Deps, options: { config?: string; 
     node = where.node;
     const app = createCoreApp({ node: where.node, version: deps.version, procedures, routes: loaded.routes, origins: loaded.origins, plugins, disabled, audit, onError });
     const gate = createGate({ localapi: io.localapi, now: io.now, handle: app, allowedLogins: loaded.allowedLogins,
+      ...(io.peerUid ? { peerUid: io.peerUid } : {}), ...(io.hostUid !== undefined ? { hostUid: io.hostUid } : {}),
       fresh: url => app.freshPaths.has(url.pathname),
       onRefused: (url, peer, status, error) => audit({ procedure: `${url.pathname}`, peer, outcome: "refused", reason: `${error} (HTTP ${status})` })
         .catch(() => io.log(`ERROR audit: could not record a refusal on ${url.pathname}`)) });

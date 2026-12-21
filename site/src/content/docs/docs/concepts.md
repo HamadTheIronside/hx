@@ -24,7 +24,7 @@ A host describes itself at `/.well-known/hx` and publishes its commands as an Op
 
 The host asks the local Tailscale daemon who owns each connection. It accepts the user the node is signed in as, and refuses other users and tagged devices unless the host config admits them with [`allowedLogins`](/hx/docs/configuration/#allowedlogins). Clients send no credentials. It also refuses requests that only a browser would send, so a web page you visit can't call your hosts.
 
-Anyone who can run programs on one of your signed-in devices can call your hosts. Treat that access as privileged.
+Anyone who can run programs on one of your signed-in devices can call your hosts. Treat that access as privileged. On the host machine itself, accounts other than the host's own and root get read access only.
 
 Headscale works the same way. See [Network and identity](/hx/docs/network/) for everything hx uses from Tailscale, and for what leaving it would take.
 

@@ -10,6 +10,7 @@ import { loadHostConfig } from "../src/host/config.ts";
 import { createGate, type AllowedLogins } from "../src/host/gate.ts";
 import { hostService, hostUnit, MARKER, parseUnit, serviceOptions, systemdWord, UPDATE_SERVICE_PATH, UPDATE_TIMER_PATH, USER_COMMENT, type ServiceIO } from "../src/host/host-service.ts";
 import { callerIdentity, selfIdentity, type LocalApi, type LocalStatus, type Whois } from "../src/host/localapi.ts";
+import { procPeerUid, uidFromLsof, uidFromProcNet } from "../src/host/peer-uid.ts";
 import { publicHostCommand } from "../src/host/public-host.ts";
 import { UNIT_PATH } from "../src/host/service.ts";
 import type { Deps } from "../src/types.ts";
@@ -141,6 +142,90 @@ const pluginSource = `
     { action: "bump", summary: "Bump", method: "POST", path: "/counter", hx: { readOnly: false, scope: "write" }, response: { type: "object" }, handler: async () => ({ n: ++n }) },
   ]);
 `;
+
+describe("calls from this machine itself", () => {
+  // whois answers the node's own address with the node's own owner, whichever local account connected.
+  const HOST_UID = 990;
+  const local = (uid: number | undefined) => {
+    const uids: number[] = [];
+    const g = gateWith({ "100.64.0.1": user(OWNER), "100.64.0.2": user(OWNER) }, undefined, self(), {
+      hostUid: HOST_UID, fresh: url => url.pathname === "/secrets/get",
+      peerUid: async (_ip, port) => (uids.push(port), uid),
+    });
+    return { ...g, uids };
+  };
+
+  test("another local UID on the node's own address: refused on fresh routes, read-only elsewhere", async () => {
+    const g = local(1000);
+    const fresh = await g.call("100.64.0.1", "/secrets/get");
+    expect(fresh.status).toBe(403);
+    expect(fresh.body.error).toContain("local account 1000");
+    expect((await g.call("100.64.0.1")).body).toEqual({ ceiling: "read" });
+  });
+
+  test("an unknown local account is not trusted", async () => {
+    const g = local(undefined);
+    expect((await g.call("100.64.0.1", "/secrets/get")).status).toBe(403);
+    expect((await g.call("100.64.0.1")).body).toEqual({ ceiling: "read" });
+  });
+
+  test("the host's own UID and root keep the owner's access", async () => {
+    for (const uid of [HOST_UID, 0]) {
+      const g = local(uid);
+      expect((await g.call("100.64.0.1", "/secrets/get")).status).toBe(200);
+      expect((await g.call("100.64.0.1")).body).toEqual({ ceiling: "write" });
+    }
+  });
+
+  test("never cached: a trusted call does not admit the next local account", async () => {
+    let uid = HOST_UID;
+    const g = gateWith({ "100.64.0.1": user(OWNER) }, undefined, self(), { hostUid: HOST_UID, peerUid: async () => uid });
+    expect((await g.call("100.64.0.1")).body).toEqual({ ceiling: "write" });
+    uid = 1000;
+    expect((await g.call("100.64.0.1")).body).toEqual({ ceiling: "read" });
+  });
+
+  test("without a peerUid lookup, self-origin calls are read-only; other peers are not asked", async () => {
+    const g = gateWith({ "100.64.0.1": user(OWNER), "100.64.0.2": user(OWNER) });
+    expect((await g.call("100.64.0.1")).body).toEqual({ ceiling: "read" });
+    const asked = local(1000);
+    expect((await asked.call("100.64.0.2")).body).toEqual({ ceiling: "write" });
+    expect(asked.uids).toEqual([]);
+  });
+
+  test("/proc/net/tcp{,6}: the UID of the ESTABLISHED socket with that local end", () => {
+    const head = "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode";
+    // 100.64.0.1:51234 -> 100.64.0.1:7710 (client, uid 1000) and its accepted twin (uid 0); one LISTEN row.
+    const v4 = [head,
+      "   0: 01004064:1E1E 00000000:0000 0A 00000000:00000000 00:00000000 00000000     0        0 1 1",
+      "   1: 01004064:C822 01004064:1E1E 01 00000000:00000000 00:00000000 00000000  1000        0 2 1",
+      "   2: 01004064:1E1E 01004064:C822 01 00000000:00000000 00:00000000 00000000     0        0 3 1"].join("\n");
+    const v6 = [head,
+      "   0: 00007AFD000000000000000001000000:C823 00007AFD000000000000000001000000:1E1E 01 00000000:00000000 00:00000000 00000000   501        0 4 1"].join("\n");
+    expect(uidFromProcNet([v4, v6], "100.64.0.1", 51234, true)).toBe(1000);
+    expect(uidFromProcNet([v4, v6], "100.64.0.1", 7710, true)).toBe(0);
+    expect(uidFromProcNet([v4, v6], "fd7a::1", 51235, true)).toBe(501);
+    expect(uidFromProcNet([v4, v6], "100.64.0.1", 1, true)).toBeUndefined();
+    expect(uidFromProcNet([v4], "not an ip", 51234, true)).toBeUndefined();
+  });
+
+  test("lsof -F pun: the UID of the process whose socket has that local end", () => {
+    const out = ["p100", "u501", "f7", "n100.64.0.1:51234->100.64.0.1:7710", "p200", "u0", "f9", "n100.64.0.1:7710->100.64.0.1:51234", ""].join("\n");
+    expect(uidFromLsof(out, "100.64.0.1", 51234)).toBe(501);
+    expect(uidFromLsof(out, "100.64.0.1", 7710)).toBe(0);
+    expect(uidFromLsof(out, "100.64.0.1", 1)).toBeUndefined();
+  });
+
+  test.skipIf(process.platform !== "linux")("a real loopback connection is owned by this process's UID", async () => {
+    const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: async (request, srv) => {
+      const peer = srv.requestIP(request)!;
+      return Response.json({ uid: await procPeerUid()(peer.address, peer.port) ?? null });
+    } });
+    try {
+      expect(await (await fetch(`http://127.0.0.1:${server.port}/`)).json()).toEqual({ uid: process.getuid!() });
+    } finally { server.stop(true); }
+  });
+});
 
 describe("read ceiling end to end on the public host", () => {
   test("a read-only caller reads but is refused writes before the handler runs; a write caller and the owner write", async () => {

@@ -6,6 +6,7 @@ import { HX_CONTRACT_GENERATION } from "../../../contract/src/generation.ts";
 import { contractHash, pluginHash, openApiDocument, WELL_KNOWN } from "./define.ts";
 import type { Ceiling } from "./gate.ts";
 import { tailscaleIPv4, type LocalApi } from "./localapi.ts";
+import type { PeerUid } from "./peer-uid.ts";
 
 export const HOST_PORT = 7710;
 export const FIRST_RETRY_MS = 1000;
@@ -18,6 +19,9 @@ export type HostFetch = (request: Request, server: RequestIP) => Response | Prom
 export interface HostIO {
   clientTransportConfigured?: boolean;
   localapi: LocalApi;
+  /** Which local UID owns a connection from this machine itself, and the host's own UID (see the gate). */
+  peerUid?: PeerUid;
+  hostUid?: number;
   serve: (opts: { hostname: string; port: number; maxComputeBody?: number; operatorPaths?: ReadonlySet<string>;
     /** Public host: the largest request body any route accepts, and the idle timeout a request's route asks for. */
     maxBody?: number; timeoutFor?: (method: string, path: string) => number | undefined; fetch: HostFetch }) => { port: number; stop: () => void };
