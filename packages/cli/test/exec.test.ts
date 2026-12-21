@@ -142,7 +142,7 @@ const STATUS = tsStatus([{ name: "lab", self: true, ip: "100.64.0.1" }, { name: 
 const [, pve, mac] = parseTailscaleStatus(STATUS).peers as [Peer, Peer, Peer];
 
 function clientWithHost(opts: { enabled?: boolean; exit?: ExecExit } = {}) {
-  const fake = fakeDeps(() => fakeChild(["kazumi\n"], [], opts.exit ?? { code: 0, signal: null }).child);
+  const fake = fakeDeps(() => fakeChild(["studio\n"], [], opts.exit ?? { code: 0, signal: null }).child);
   const audit: unknown[] = [];
   const app = createCoreApp({ node: "mac", version: "v-test", procedures: opts.enabled === false ? [] : execPlugin(fake.deps),
     plugins: [{ name: "exec", version: "v-test", access: "secret", enabled: opts.enabled !== false }],
@@ -163,20 +163,20 @@ test("the transport is chosen per node from the tailnet inventory", () => {
 test("run on a node without Tailscale SSH goes through its hx host's exec plugin; a Tailscale SSH node keeps ssh", async () => {
   const { kit, fake, audit } = clientWithHost({ exit: { code: 7, signal: null } });
   expect(await runOnPeers([mac], ["hostname"], kit.deps, { login: () => "root" })).toBe(7);
-  expect(kit.out()).toBe("kazumi\n");
+  expect(kit.out()).toBe("studio\n");
   expect(fake.spawned).toEqual(["hostname"]);
   expect(fake.syslog[0]).toMatchObject({ event: "start", caller: "owner@example.com", command: "hostname" });
   expect(audit).toHaveLength(2);
   expect(kit.spawned).toEqual([]);
 
   expect(await runOnPeers([pve, mac], ["hostname"], kit.deps, { login: () => "root", json: true })).toBe(7);
-  const json = JSON.parse(kit.out().slice("kazumi\n".length));
-  expect(json.mac).toMatchObject({ ok: false, status: 7, transport: "exec", data: { stdout: "kazumi\n" } });
+  const json = JSON.parse(kit.out().slice("studio\n".length));
+  expect(json.mac).toMatchObject({ ok: false, status: 7, transport: "exec", data: { stdout: "studio\n" } });
   expect(json.pve).toMatchObject({ ok: true, transport: "ssh" });
   expect(kit.spawned).toEqual([["ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", "-o", "StrictHostKeyChecking=accept-new",
     "-o", "HostKeyAlias=pve.tail1234.ts.net", "root@100.64.0.2", "--", ": hx-ssh-v1; hostname"]]);
 
-  expect(await runCaptured(mac, ["hostname"], kit.deps, "root")).toMatchObject({ code: 7, stdout: "kazumi\n", transport: "exec" });
+  expect(await runCaptured(mac, ["hostname"], kit.deps, "root")).toMatchObject({ code: 7, stdout: "studio\n", transport: "exec" });
   kit.cleanup();
 });
 
@@ -197,7 +197,7 @@ test("hx ssh with one command follows the same negotiation; a terminal, forwards
   const { publicMain } = await import("../src/public.ts");
   const { kit, fake } = clientWithHost();
   expect(await publicMain(["ssh", "mac", "--", "hostname"], kit.deps)).toBe(0);
-  expect(kit.out()).toBe("kazumi\n");
+  expect(kit.out()).toBe("studio\n");
   expect(fake.spawned).toEqual(["hostname"]);
   expect(kit.spawned).toEqual([]);
   // The local session audit records the transport.
