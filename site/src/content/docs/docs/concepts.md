@@ -38,4 +38,4 @@ Commands declare whether they are read-only. For one that isn't, the client asks
 
 ## Commands and shells
 
-A host command runs only what its handler does. `hx ssh`, `run`, `cp` and `sync` are separate: they use Tailscale SSH and don't need an hx host on the other end.
+A host command runs only what its handler does. `hx ssh`, `run`, `cp` and `sync` are separate: they use Tailscale SSH and don't need an hx host on the other end. On a node that can't serve Tailscale SSH (the macOS Tailscale app), `run` and one-command `ssh` go through its hx host's [`exec`](/hx/docs/plugin-reference/#exec) plugin instead.

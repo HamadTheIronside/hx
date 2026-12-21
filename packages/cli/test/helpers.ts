@@ -204,6 +204,8 @@ export interface PeerSpec {
   self?: boolean;
   ip?: string;
   tags?: string[];
+  /** false: the node does not serve Tailscale SSH (advertises no SSH host keys). Default true. */
+  tailscaleSsh?: boolean;
 }
 
 export function tsStatus(peers: PeerSpec[], backend = "Running") {
@@ -215,6 +217,7 @@ export function tsStatus(peers: PeerSpec[], backend = "Running") {
     OS: "linux",
     UserID: 1,
     ...(p.tags ? { Tags: p.tags } : {}),
+    ...(p.tailscaleSsh === false ? {} : { sshHostKeys: [`ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA${p.name}`] }),
   });
   const self = peers.find((p) => p.self) ?? peers[0]!;
   return {

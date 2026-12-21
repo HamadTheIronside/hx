@@ -41,6 +41,8 @@ import { realJobsDeps } from "../../plugins/jobs/io.ts";
 import { auditPlugin } from "../../plugins/audit/index.ts";
 import { realAuditDeps, type RealAuditOptions } from "../../plugins/audit/io.ts";
 import { inboxPlugin } from "../../plugins/inbox/index.ts";
+import { execPlugin, type ExecSettings } from "../../plugins/exec/index.ts";
+import { realExecDeps } from "../../plugins/exec/io.ts";
 import { realInboxDeps } from "../../plugins/inbox/io.ts";
 import { enableHint, OFFICIAL_PLUGINS, type OfficialPluginName } from "../plugin-names.ts";
 import { specsDarwinPlugin } from "../../plugins/specs/darwin.ts";
@@ -118,6 +120,8 @@ export interface PluginSettings {
   audit: RealAuditOptions;
   /** `store`: {type: "folder", path} (default the host's state directory) or {type: "webdav", url, username, passwordFile}; validated. */
   inbox: unknown;
+  /** `maxSeconds`: the longest a command may run (default 3600); validated. */
+  exec: Partial<ExecSettings>;
 }
 
 export type OfficialCatalog = { readonly [N in OfficialPluginName]: OfficialPlugin<PluginSettings[N]> };
@@ -193,6 +197,10 @@ export const officialPlugins: OfficialCatalog = {
       store: "where items are kept: {type: \"folder\", path: \"/absolute/folder\"} (default: hx/inbox in the host's state directory) " +
         "or {type: \"webdav\", url, username, passwordFile, allowHttp} for Nextcloud or another WebDAV server with ETags" },
     changelog: "apps/hx/cli/plugins/inbox/CHANGELOG.md", procedures: settings => inboxPlugin(realInboxDeps(settings)) },
+  // Arbitrary commands as the host's account: owner only with a fresh whois (secret access), for nodes without Tailscale SSH.
+  exec: { summary: "Run a command as this host's account for the node owner (hx run on nodes without Tailscale SSH); audited to syslog as hx-exec", access: "secret",
+    settings: { maxSeconds: "the longest a command may run, in seconds, 1 to 86400 (default 3600)" },
+    changelog: "apps/hx/cli/plugins/exec/CHANGELOG.md", procedures: settings => execPlugin(realExecDeps(), settings) },
 };
 
 /** Every plugin's procedures with default settings: the schemas clients embed to recognise official plugins. */

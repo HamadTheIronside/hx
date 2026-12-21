@@ -291,7 +291,10 @@ async function stream({ node, op }: Target, req: BuiltRequest, deps: Deps, write
   deadline.addEventListener("abort", expire, { once: true });
   let receiving = false;
   try {
-    const res = await fetchDirect(deps, node.baseUrl!, route(req), { method: op.method, headers: { accept: "text/event-stream" },
+    // A POST stream (exec.run) carries its JSON body like any other call.
+    const body = req.body === undefined ? {} : { body: JSON.stringify(req.body) };
+    const res = await fetchDirect(deps, node.baseUrl!, route(req), { method: op.method,
+      headers: { accept: "text/event-stream", ...(req.body === undefined ? {} : { "content-type": "application/json" }) }, ...body,
       signal: AbortSignal.any([deps.signal, headers.signal]) });
     deadline.removeEventListener("abort", expire);
     receiving = true;

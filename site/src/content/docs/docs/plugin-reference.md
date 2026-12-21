@@ -22,6 +22,7 @@ Official plugins are compiled into hx. This table is generated from the catalog 
 | [`jobs`](#jobs) | mutating | `jobs list\|status\|run` | Linux, macOS | `hx plugin enable jobs` |
 | [`audit`](#audit) | sensitive | `audit list` | Linux, macOS | `hx plugin enable audit` |
 | [`inbox`](#inbox) | mutating | `inbox add\|upload\|uploadStatus\|list\|show\|get\|rm\|clear` | Linux, macOS | `hx plugin enable inbox` |
+| [`exec`](#exec) | sensitive | `exec run` | Linux, macOS | `hx plugin enable exec` |
 <!-- /generated:plugins -->
 
 Enable a plugin on the host it should run on, then restart that host:
@@ -205,3 +206,14 @@ Every `add`, `upload`, `rm` and `clear` leaves an [audit](#audit) row with calle
 - Node owner only, like `secrets`: a fresh whois per call, tagged nodes and `allowedLogins` refused, never sent to `@all`.
 - It is sensitive, so it isn't in the read-only preset and `hx plugin enable audit` asks first.
 - One request reads at most the newest 4 MiB; `more` says older rows may exist.
+
+## exec
+
+`hx @node run -- <command>` on a node that can't serve Tailscale SSH (the macOS Tailscale app, Windows). On such a node, `run` sends the command to the node's hx host instead, which runs it and streams its output and exit status back. Nodes that serve Tailscale SSH keep using it. hx picks per node from the tailnet: a node serving Tailscale SSH advertises SSH host keys. `hx ssh <node> -- <command>` does the same. A terminal, port forwards, `hx cp` and `hx sync` still need Tailscale SSH.
+
+- Node owner only, like `secrets`: a fresh whois per call, tagged nodes and `allowedLogins` refused, never sent to `@all` by the generic plugin form. No SSH key is involved.
+- It runs as the host's own account: that account's shell runs the command with `-c` in its home directory, as an SSH login would. `-l` and `--root` can't pick another account.
+- Every call is written to syslog as `hx-exec` (start, with caller and command; end, with status and duration) and to the [audit](#audit) log before the command starts. When that record can't be written, nothing runs.
+- No terminal and no stdin: the command reads end of file.
+- `settings.exec.maxSeconds` (default 3600) caps how long a command runs. At the limit, or when the caller disconnects, its whole process group gets TERM, then KILL 5 seconds later.
+- It is off until enabled on that machine: `hx plugin enable exec`, then restart hx host.

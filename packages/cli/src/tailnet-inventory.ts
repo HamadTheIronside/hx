@@ -38,6 +38,8 @@ function toPeer(value: unknown, self: boolean): Peer {
     self,
     os: text(raw.OS),
     ...(Array.isArray(raw.Tags) && raw.Tags.length ? { tags: raw.Tags.filter((tag): tag is string => typeof tag === "string").map((tag) => tag.toLowerCase()) } : {}),
+    // A node advertises SSH host keys only while it serves Tailscale SSH (RunSSH); the macOS app never does.
+    tailscaleSsh: Array.isArray(raw.sshHostKeys) && raw.sshHostKeys.length > 0,
   };
 }
 

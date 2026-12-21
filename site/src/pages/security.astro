@@ -57,7 +57,7 @@ import { ref } from '../data/release';
 
     <h2>Shell, file copy and agents</h2>
     <ul>
-      <li><code>hx ssh</code>, <code>run</code>, <code>cp</code> and <code>sync</code> don’t go through the hx host. They use Tailscale SSH, so your tailnet’s SSH policy decides what they can do.</li>
+      <li><code>hx ssh</code>, <code>run</code>, <code>cp</code> and <code>sync</code> don’t go through the hx host. They use Tailscale SSH, so your tailnet’s SSH policy decides what they can do. On a node that can’t serve Tailscale SSH, <code>run</code> goes to that node’s hx host instead, and only if its owner enabled the <code>exec</code> plugin: node owner only, checked with tailscaled on every call, audited to syslog.</li>
       <li>They log in as the user in your client config, else as you, and never as root unless you ask.</li>
       <li><code>hx mcp</code> gives an agent your access to plugin commands. A write needs <code>confirm: true</code>, which the agent can set itself. The remote shell tool exists only with <code>--allow-run</code>.</li>
     </ul>

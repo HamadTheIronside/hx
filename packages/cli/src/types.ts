@@ -36,6 +36,8 @@ export interface Peer {
   os?: string;
   /** Tailscale ACL tags (`tag:server`); absent on user-owned devices. */
   tags?: string[];
+  /** false: the node advertises no Tailscale SSH (the macOS app cannot serve it), so `hx run` goes through its hx host. */
+  tailscaleSsh?: boolean;
 }
 
 export interface Deps {

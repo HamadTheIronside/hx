@@ -2,7 +2,7 @@ import { basename, dirname } from "node:path/posix";
 import type { Top } from "./args.ts";
 import { HxError, selectPeer, tailscaleState } from "./discovery.ts";
 import { HX_SSH_TAG } from "./ssh-tag.ts";
-import { hostKeyAlias, shQuote, sshArgv, sshHost, sshTarget, sshTransport } from "./remote.ts";
+import { hostKeyAlias, runTransport, shQuote, sshArgv, sshHost, sshTarget, sshTransport } from "./remote.ts";
 import { verifySelectedPeers } from "./selected-peer-dispatch.ts";
 import type { Deps, Peer } from "./types.ts";
 
@@ -27,10 +27,16 @@ const rsh = (argv: string[]) => argv.map((arg) => `"${arg.replace(/"/g, '""')}"`
 const dirPath = (path: string) => path.endsWith("/") ? path : path + "/";
 const withoutTrailingSlash = (path: string) => path.replace(/\/+$/, "") || "/";
 const relativeSafe = (path: string) => path.startsWith("/") || path.startsWith("./") ? path : "./" + path;
+// Transfers need a two-way byte stream to rsync or tar on the node. The exec plugin streams output only (no stdin), so a
+// node without Tailscale SSH is reached at its own sshd, which wants an SSH key; say so instead of a bare ssh failure.
+const failed = (end: End, what: string, r: { code: number; stderr: string }) => new HxError(
+  `${what} failed at ${label(end)} (exit ${r.code})${r.stderr.trim() ? `: ${r.stderr.trim()}` : ""}` +
+  (end.peer && r.code === 255 && runTransport(end.peer) === "exec"
+    ? `\n@${end.peer.name} does not serve Tailscale SSH: hx cp and sync need it there (its hx host's exec plugin carries commands, not transfers)` : ""));
 
 async function checked(deps: Deps, end: End, user: string, argv: string[], what: string): Promise<string> {
   const r = await deps.exec(runAt(end, user, argv));
-  if (r.code !== 0) throw new HxError(`${what} failed at ${label(end)} (exit ${r.code})${r.stderr.trim() ? `: ${r.stderr.trim()}` : ""}`);
+  if (r.code !== 0) throw failed(end, what, r);
   return r.stdout;
 }
 
@@ -53,7 +59,7 @@ async function fingerprint(end: End, user: string, deps: Deps): Promise<{ size: 
 async function hasRsync(end: End, user: string, deps: Deps): Promise<boolean> {
   const r = await deps.exec(runAt(end, user, ["sh", "-c", "command -v rsync >/dev/null"]));
   if (r.code === 0 || r.code === 1) return r.code === 0;
-  throw new HxError(`rsync availability check failed at ${label(end)} (exit ${r.code})${r.stderr.trim() ? `: ${r.stderr.trim()}` : ""}`);
+  throw failed(end, "rsync availability check", r);
 }
 
 async function rsyncPlan(src: End, dst: End, user: string, deps: Deps): Promise<(options: string[]) => string[]> {

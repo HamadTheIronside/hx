@@ -227,7 +227,7 @@ const commands: Command[] = [
     } },
   { name: "ssh", usage: SSH_USAGE.slice("usage: ".length) + "  (default login: config file, else your user name)", summary: "interactive Tailscale SSH session or one command", reach: "node",
     run: async (top, deps) => sshSession(top, deps, await login(deps)) },
-  { name: "run", usage: "hx @<node>|@all run -- <command...>", summary: "run a command over Tailscale SSH as your login", reach: "required",
+  { name: "run", usage: "hx @<node>|@all run -- <command...>", summary: "run a command over Tailscale SSH as your login (or a node's exec plugin)", reach: "required",
     run: async (top, deps) => {
       if (!top.selector || !top.passthrough?.length || top.rest.length !== 1 || top.globals.yes || top.globals.full) throw new HxError("usage: hx @<node>|@all run -- <command...>", 2);
       const loginFor = await login(deps);

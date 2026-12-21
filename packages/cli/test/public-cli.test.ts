@@ -451,7 +451,7 @@ test("MCP lists nodes, disk and plugin tools; run only behind --allow-run; write
   const open = await start(true);
   expect(open.replies[1]!.result.tools.map((t: { name: string }) => t.name)).toContain("run");
   await open.call({ id: 3, method: "tools/call", params: { name: "run", arguments: { node: "shed", command: ["id"], confirm: true } } });
-  expect(fx.kit.execed.at(-1)).toContain("casey@100.64.0.2");
+  expect(fx.kit.spawned.at(-1)).toContain("casey@100.64.0.2");
 });
 
 type McpReply = { id: number; result: { tools: { name: string }[]; isError?: boolean; content: { text: string }[]; structuredContent?: unknown; instructions?: string } };

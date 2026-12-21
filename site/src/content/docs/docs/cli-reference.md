@@ -42,7 +42,7 @@ The official commands are listed in the [plugin reference](/hx/docs/plugin-refer
 | `hx plugin show <name> [--json]` | One plugin from this build: risk, state here, how to enable it, its settings, and every command with its flags. Needs no host. |
 | `hx plugin enable\|disable <name> [--config <file>] [--yes]` | Edits this device's host config. Restarts nothing. |
 | `hx ssh <node> [-- <command...>]` | Interactive Tailscale SSH session, or one command. |
-| `hx @<node>\|@all run -- <command...>` | Runs a command over Tailscale SSH. |
+| `hx @<node>\|@all run -- <command...>` | Runs a command over Tailscale SSH, or through the node's hx host ([`exec`](/hx/docs/plugin-reference/#exec)) where Tailscale SSH is unavailable. |
 | `hx cp <src> <dst>` | Copies a file or directory. Remote paths are `@node:/path`. |
 | `hx sync <src> <dst>` | Syncs a directory. Takes `--exclude <pattern>`, `--dry-run`, `--delete --yes [--force] [--no-trash]` and `--watch`. See [Syncing safely](#syncing-safely). |
 | `hx completion bash\|zsh\|fish` | Prints a shell completion script. |

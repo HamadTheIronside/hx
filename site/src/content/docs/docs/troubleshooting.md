@@ -145,7 +145,7 @@ For another OS or CPU the installer prints the same message with your own. If yo
 - **Intel Mac.** The release has no binary for it, and building from source on one is untested. Use an Apple silicon Mac or a Linux machine for hx, and keep the Intel Mac as a Tailscale SSH target.
 - **Other Linux CPUs** (32-bit, RISC-V) have no binary either.
 
-Machines that do not run an hx host are still reachable through `hx ssh`, `hx run`, `hx cp` and `hx sync`, which use Tailscale SSH and need no hx host on the other end. See [concepts](/hx/docs/concepts/).
+Machines that do not run an hx host are still reachable through `hx ssh`, `hx run`, `hx cp` and `hx sync`, which use Tailscale SSH and need no hx host on the other end. A node without Tailscale SSH (the macOS Tailscale app) runs `hx run` through its hx host's [`exec`](/hx/docs/plugin-reference/#exec) plugin, so it needs one there. See [concepts](/hx/docs/concepts/).
 
 ## Still stuck
 

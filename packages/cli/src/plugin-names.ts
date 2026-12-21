@@ -1,6 +1,6 @@
 // The official plugin catalog by name: dependency-free, so a client can say how to enable one it does not see.
 // The loaders live in host/plugins.ts; a plugin is the user-facing name of an official plugin.
-export const OFFICIAL_PLUGINS = ["disk", "specs", "gpu", "health", "logs", "power", "wake", "gap", "secrets", "svc", "docker", "jobs", "audit", "inbox"] as const;
+export const OFFICIAL_PLUGINS = ["disk", "specs", "gpu", "health", "logs", "power", "wake", "gap", "secrets", "svc", "docker", "jobs", "audit", "inbox", "exec"] as const;
 export type OfficialPluginName = typeof OFFICIAL_PLUGINS[number];
 
 export const isOfficialPlugin = (name: string): name is OfficialPluginName => (OFFICIAL_PLUGINS as readonly string[]).includes(name);

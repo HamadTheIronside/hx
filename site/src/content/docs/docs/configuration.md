@@ -107,6 +107,7 @@ that account's home. The host refuses such a plugin unless the config names the 
 | `docker` | `redact` | extra regular expressions redacted from log lines |
 | `jobs` | `timers` | timers run may trigger, exact names; a bare name is a .timer (default none). Reads cover every timer |
 | `inbox` | `store` | where items are kept: {type: "folder", path: "/absolute/folder"} (default: hx/inbox in the host's state directory) or {type: "webdav", url, username, passwordFile, allowHttp} for Nextcloud or another WebDAV server with ETags |
+| `exec` | `maxSeconds` | the longest a command may run, in seconds, 1 to 86400 (default 3600) |
 <!-- /generated:plugins -->
 
 Plugins not listed take no settings. `hx plugin show <name>` prints one plugin's settings, commands and flags.

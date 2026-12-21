@@ -7,7 +7,7 @@
 import { assembleRequest, type BuiltRequest } from "../args.ts";
 import { nodeResult } from "../call-result.ts";
 import { nodeReport } from "../nodes.ts";
-import { peerArgv } from "../remote.ts";
+import { runCaptured } from "../remote.ts";
 import { isOfficialPlugin } from "../plugin-names.ts";
 import { HxError, isGroup, selectPeer, tailscaleState } from "../tailnet-inventory.ts";
 import type { Deps, Flag, NodeInfo, Operation, Schema } from "../types.ts";
@@ -25,7 +25,7 @@ const PLUGIN_NAME = /^[a-z][a-z0-9]*$/;
 const READ_ONLY_REFUSAL = "hx mcp is read-only; nothing was sent";
 export const MCP_USAGE = "hx mcp [--allow-run] [--allow-secrets-writes] [--allow-files] | [--read-only] [--plugin <name>[,<name>...]]... [--exclude-plugin <name>[,<name>...]]...";
 
-export const MCP_HELP = `  --allow-run              also serve run (shell over Tailscale SSH); not with --read-only
+export const MCP_HELP = `  --allow-run              also serve run (Tailscale SSH, or a node's exec plugin); not with --read-only
   --allow-secrets-writes   also serve secrets writes (set, rm); not with --read-only
   --allow-files            also serve file uploads and downloads, which read and write files here; not with --read-only
   --read-only              serve read-only tools only; a write tool called by name is refused, nothing is sent
@@ -160,7 +160,7 @@ function pluginTools(nodes: NodeInfo[], served: PluginFilter, allowSecretWrites 
 const builtins = (allowRun: boolean, disk: boolean): Tool[] => [
   tool("nodes", "List tailnet nodes, hx host status, versions and plugins.", {}, [], true),
   ...!disk ? [] : [tool("disk", "Disk usage of one node or all of them (their disk plugin).", { node: { type: "string", description: 'Tailnet node name (without @), or "all".' }, all: { type: "boolean", description: "Include pseudo filesystems." } }, ["node"], true)],
-  ...(allowRun ? [tool("run", "Run a command over Tailscale SSH as the configured login.", {
+  ...(allowRun ? [tool("run", "Run a command as the configured login over Tailscale SSH, or through the node's hx host (exec plugin, its own account) where Tailscale SSH is unavailable.", {
     node: { type: "string", description: "Tailnet node name (without @)." },
     command: { type: "array", items: { type: "string" }, minItems: 1, description: "argv; quoted for the remote shell." },
     confirm: CONFIRM,
@@ -244,8 +244,8 @@ export function createPublicMcpSession(deps: Deps, send: (msg: Obj) => void | Pr
       if (typeof args.node !== "string" || !Array.isArray(command) || !command.length || !command.every((c) => typeof c === "string")) return result("node and command are required", true);
       const peer = selectPeer((await tailscaleState(callDeps)).peers, args.node, (p) => p);
       if (!peer.online) return result(`@${peer.name} is offline`, true);
-      const r = await callDeps.exec(peerArgv(peer, command as string[], opts.login(peer.name)), { signal: callDeps.signal });
-      return result({ exitCode: r.code, stdout: r.stdout, stderr: r.stderr }, r.code !== 0);
+      const r = await runCaptured(peer, command as string[], callDeps, opts.login(peer.name));
+      return result({ exitCode: r.code, stdout: r.stdout, stderr: r.stderr, transport: r.transport, ...(r.error ? { error: r.error } : {}) }, r.code !== 0);
     }
     if (name === "disk" && served("disk")) {
       if (typeof args.node !== "string" || !args.node) return result("node is required", true);
