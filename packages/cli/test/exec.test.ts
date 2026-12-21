@@ -3,7 +3,7 @@ import { testHost } from "@hx-exec/sdk";
 import { execPlugin, execSettings, type ExecChild, type ExecDeps, type ExecExit } from "../plugins/exec/index.ts";
 import { realExecDeps } from "../plugins/exec/io.ts";
 import { createCoreApp } from "../src/host/core.ts";
-import { runCaptured, runOnPeers, runTransport } from "../src/remote.ts";
+import { runCaptured, runOnPeers, runRoute } from "../src/remote.ts";
 import { parseTailscaleStatus } from "../src/tailnet-inventory.ts";
 import type { Peer } from "../src/types.ts";
 import { makeKit, tsStatus } from "./helpers.ts";
@@ -140,24 +140,68 @@ test("real processes: output, exit status, and a time limit that kills backgroun
 const STATUS = tsStatus([{ name: "lab", self: true, ip: "100.64.0.1" }, { name: "pve", ip: "100.64.0.2" },
   { name: "mac", ip: "100.64.0.3", tailscaleSsh: false }]);
 const [, pve, mac] = parseTailscaleStatus(STATUS).peers as [Peer, Peer, Peer];
+/** A status source that never reports SSH host keys, like a shim built from `tailscale status` text. */
+const SHIM_STATUS = JSON.parse(JSON.stringify(STATUS, (key, value) => key === "sshHostKeys" ? undefined : value));
+const [, shimPve, shimMac] = parseTailscaleStatus(SHIM_STATUS).peers as [Peer, Peer, Peer];
 
-function clientWithHost(opts: { enabled?: boolean; exit?: ExecExit } = {}) {
+/** A client whose hx host on "mac" serves exec (on, off, or not at all: a host older than the plugin). */
+function clientWithHost(opts: { enabled?: boolean; plugin?: false; exit?: ExecExit; status?: unknown } = {}) {
   const fake = fakeDeps(() => fakeChild(["studio\n"], [], opts.exit ?? { code: 0, signal: null }).child);
   const audit: unknown[] = [];
-  const app = createCoreApp({ node: "mac", version: "v-test", procedures: opts.enabled === false ? [] : execPlugin(fake.deps),
-    plugins: [{ name: "exec", version: "v-test", access: "secret", enabled: opts.enabled !== false }],
+  const app = createCoreApp({ node: "mac", version: "v-test", procedures: opts.enabled === false || opts.plugin === false ? [] : execPlugin(fake.deps),
+    plugins: opts.plugin === false ? [] : [{ name: "exec", version: "v-test", access: "secret", enabled: opts.enabled !== false }],
     audit: async (row) => void audit.push(row), onError: (e) => { throw e; } });
-  const kit = makeKit({ status: STATUS, exec: (argv) => argv[0] === "logger" ? { code: 0, stdout: "", stderr: "" } : undefined });
+  const kit = makeKit({ status: opts.status ?? STATUS, exec: (argv) => argv[0] === "logger" ? { code: 0, stdout: "", stderr: "" } : undefined });
   kit.deps.hostUrl = (peer) => `http://${peer.ips[0]}:7710`;
   // The gate's job: the owner, checked fresh, reaches the secret-access route.
   kit.deps.fetch = async (url, init) => app(new Request(url, init), "100.64.0.1", "write", "owner@example.com", { login: "owner@example.com", node: "lab" });
   return { kit, fake, audit };
 }
 
-test("the transport is chosen per node from the tailnet inventory", () => {
-  expect(runTransport(pve)).toBe("ssh");
-  expect(runTransport(mac)).toBe("exec");
-  expect(runTransport({ ...pve, self: true })).toBe("local");
+test("SSH evidence from the status: host keys, none while the source reports them, explicitly empty, or unknown", () => {
+  expect([pve.tailscaleSsh, mac.tailscaleSsh]).toEqual([true, false]);
+  const empty = structuredClone(SHIM_STATUS);
+  (Object.values(empty.Peer) as { HostName: string; sshHostKeys?: string[] }[]).find(p => p.HostName === "mac")!.sshHostKeys = [];
+  expect(parseTailscaleStatus(empty).peers.map(p => p.tailscaleSsh)).toEqual([false, false, false]);
+  // A source that reports no host keys at all says nothing about SSH: absent is unknown, not "no SSH".
+  expect([shimPve.tailscaleSsh, shimMac.tailscaleSsh]).toEqual([undefined, undefined]);
+});
+
+test("the transport is chosen per node: SSH on host keys, exec only on positive evidence, SSH when unknown", async () => {
+  const kit = makeKit({ status: STATUS });
+  expect((await runRoute(pve, kit.deps)).transport).toBe("ssh");
+  expect((await runRoute(mac, kit.deps)).transport).toBe("exec");
+  expect((await runRoute({ ...pve, self: true }, kit.deps)).transport).toBe("local");
+  // Unknown with no hx host reachable: SSH, as before exec existed.
+  expect((await runRoute(shimPve, kit.deps)).transport).toBe("ssh");
+  kit.cleanup();
+  // Unknown and the hx host advertises exec switched on: exec. Off or missing: SSH.
+  for (const [opts, transport] of [[{}, "exec"], [{ enabled: false }, "ssh"], [{ plugin: false }, "ssh"]] as const) {
+    const client = clientWithHost({ ...opts, status: SHIM_STATUS });
+    const [, , peer] = parseTailscaleStatus(SHIM_STATUS).peers as [Peer, Peer, Peer];
+    expect((await runRoute(peer, client.kit.deps)).transport).toBe(transport);
+    client.kit.cleanup();
+  }
+});
+
+test("a status without SSH host keys: SSH nodes keep SSH, an exec node still gets exec", async () => {
+  // The SSH node's hx host predates exec: hx tries Tailscale SSH, not the exec error.
+  const old = clientWithHost({ plugin: false, status: SHIM_STATUS });
+  expect(await runOnPeers([{ ...shimMac }], ["hostname"], old.kit.deps, { login: () => "root" })).toBe(0);
+  expect(old.kit.spawned).toEqual([["ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", "-o", "StrictHostKeyChecking=accept-new",
+    "-o", "HostKeyAlias=mac.tail1234.ts.net", "root@100.64.0.3", "--", ": hx-ssh-v1; hostname"]]);
+  expect(old.kit.err()).not.toContain("exec plugin");
+  expect(old.fake.spawned).toEqual([]);
+  old.kit.cleanup();
+
+  const { kit, fake } = clientWithHost({ status: SHIM_STATUS });
+  expect(await runOnPeers([{ ...shimMac }, { ...shimPve }], ["hostname"], kit.deps, { login: () => "root", json: true })).toBe(0);
+  const json = JSON.parse(kit.out());
+  expect(json.mac).toMatchObject({ ok: true, transport: "exec", data: { stdout: "studio\n" } });
+  expect(json.pve).toMatchObject({ ok: true, transport: "ssh" });
+  expect(fake.spawned).toEqual(["hostname"]);
+  expect(kit.spawned.map(argv => argv.at(-3))).toEqual(["root@100.64.0.2"]);
+  kit.cleanup();
 });
 
 test("run on a node without Tailscale SSH goes through its hx host's exec plugin; a Tailscale SSH node keeps ssh", async () => {

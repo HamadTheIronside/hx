@@ -2,7 +2,7 @@ import { basename, dirname } from "node:path/posix";
 import type { Top } from "./args.ts";
 import { HxError, selectPeer, tailscaleState } from "./discovery.ts";
 import { HX_SSH_TAG } from "./ssh-tag.ts";
-import { hostKeyAlias, runTransport, shQuote, sshArgv, sshHost, sshTarget, sshTransport } from "./remote.ts";
+import { hostKeyAlias, shQuote, sshArgv, sshHost, sshTarget, sshTransport } from "./remote.ts";
 import { verifySelectedPeers } from "./selected-peer-dispatch.ts";
 import type { Deps, Peer } from "./types.ts";
 
@@ -31,7 +31,7 @@ const relativeSafe = (path: string) => path.startsWith("/") || path.startsWith("
 // node without Tailscale SSH is reached at its own sshd, which wants an SSH key; say so instead of a bare ssh failure.
 const failed = (end: End, what: string, r: { code: number; stderr: string }) => new HxError(
   `${what} failed at ${label(end)} (exit ${r.code})${r.stderr.trim() ? `: ${r.stderr.trim()}` : ""}` +
-  (end.peer && r.code === 255 && runTransport(end.peer) === "exec"
+  (end.peer && r.code === 255 && end.peer.tailscaleSsh === false
     ? `\n@${end.peer.name} does not serve Tailscale SSH: hx cp and sync need it there (its hx host's exec plugin carries commands, not transfers)` : ""));
 
 async function checked(deps: Deps, end: End, user: string, argv: string[], what: string): Promise<string> {

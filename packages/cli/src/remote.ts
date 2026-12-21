@@ -1,10 +1,10 @@
 // `hx @node run -- <cmd>`: Tailscale SSH (root@<peer> unless a login is given) where the node serves it, else the node's
 // hx host (exec plugin); and the ssh plumbing the built-ins share.
 import { HX_SSH_TAG } from "./ssh-tag.ts";
-import { execOnHost } from "./exec-transport.ts";
+import { execOnHost, probeExecHost, servesExec } from "./exec-transport.ts";
 import { jsonValue, nodeResult } from "./call-result.ts";
 import { HxError, isGroup, namedPeers, selectPeers, tailscaleState } from "./discovery.ts";
-import type { Deps, Peer } from "./types.ts";
+import type { Deps, NodeInfo, Peer } from "./types.ts";
 
 export function shQuote(s: string): string {
   return /^[A-Za-z0-9_@%+=:,./-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`;
@@ -102,23 +102,37 @@ export async function resolvePeers(sel: string, deps: Deps): Promise<Peer[]> {
   return peers;
 }
 
-/** How `hx run` reaches a peer: this device runs it itself, a node serving Tailscale SSH gets Tailscale SSH, any other
- * node gets its hx host's exec plugin (same tailnet identity, no SSH key). Decided per node from the tailnet inventory. */
+/** How `hx run` reaches a peer: this device runs it itself, a node serving Tailscale SSH gets Tailscale SSH, and a node
+ * gets its hx host's exec plugin (same tailnet identity, no SSH key) only on positive evidence: its status says it serves
+ * no Tailscale SSH, or the status does not say and its hx host advertises exec switched on. Unknown otherwise means SSH,
+ * so a status source without SSH host keys (a shim) keeps the SSH nodes on SSH. */
 export type RunTransport = "local" | "ssh" | "exec";
-export const runTransport = (peer: Peer): RunTransport => peer.self ? "local" : peer.tailscaleSsh === false ? "exec" : "ssh";
+type Route = { transport: RunTransport; probed?: NodeInfo };
+
+// One probe per peer object: `hx ssh` decides and then runs, and each inventory read makes new peer objects.
+const routes = new WeakMap<Peer, Promise<Route>>();
+export function runRoute(peer: Peer, deps: Deps): Promise<Route> {
+  if (peer.self) return Promise.resolve({ transport: "local" });
+  if (peer.tailscaleSsh !== undefined) return Promise.resolve({ transport: peer.tailscaleSsh ? "ssh" : "exec" });
+  let route = routes.get(peer);
+  if (!route) {
+    route = probeExecHost(peer, deps).then((probed): Route => servesExec(probed) ? { transport: "exec", probed } : { transport: "ssh" });
+    routes.set(peer, route);
+  }
+  return route;
+}
 
 type RunIO = { stdin: "inherit" | "ignore"; onStdout?: (chunk: string) => void; onStderr?: (chunk: string) => void; signal?: AbortSignal };
 
 /** Run `command` on one peer over its transport. `error` says why the transport itself failed (no exit status). */
-async function runOne(peer: Peer, command: string[], deps: Deps, io: RunIO, login?: string, tty?: boolean): Promise<{ status: number; error?: string }> {
-  const transport = runTransport(peer);
-  if (transport === "exec") {
+async function runOne(peer: Peer, route: Route, command: string[], deps: Deps, io: RunIO, login?: string, tty?: boolean): Promise<{ status: number; error?: string }> {
+  if (route.transport === "exec") {
     // No terminal and no stdin over exec: the command reads end of file.
-    const outcome = await execOnHost(peer, command, deps, { onStdout: io.onStdout ?? deps.out, onStderr: io.onStderr ?? deps.err });
+    const outcome = await execOnHost(peer, command, deps, { onStdout: io.onStdout ?? deps.out, onStderr: io.onStderr ?? deps.err }, route.probed);
     return outcome.error ? { status: outcome.status, error: outcome.error } : { status: outcome.status };
   }
   const status = await deps.spawn(peerArgv(peer, command, login, tty), io);
-  return status === 255 && transport === "ssh"
+  return status === 255 && route.transport === "ssh"
     ? { status, error: `Tailscale SSH to ${sshTarget(peer, login)} (@${peer.name}) failed (exit 255). Does the tailnet SSH policy let you log in there as ${login ?? "root"}?` }
     : { status };
 }
@@ -127,13 +141,17 @@ async function runOne(peer: Peer, command: string[], deps: Deps, io: RunIO, logi
 export async function runCaptured(peer: Peer, command: string[], deps: Deps, login?: string) {
   let stdout = "";
   let stderr = "";
-  const r = await runOne(peer, command, deps, { stdin: "ignore", onStdout: (s) => { stdout += s; }, onStderr: (s) => { stderr += s; }, signal: deps.signal }, login);
-  return { code: r.status, stdout, stderr, transport: runTransport(peer), ...(r.error ? { error: r.error } : {}) };
+  const route = await runRoute(peer, deps);
+  const r = await runOne(peer, route, command, deps, { stdin: "ignore", onStdout: (s) => { stdout += s; }, onStderr: (s) => { stderr += s; }, signal: deps.signal }, login);
+  return { code: r.status, stdout, stderr, transport: route.transport, ...(r.error ? { error: r.error } : {}) };
 }
 
 /** Run on every peer; `prefix` labels lines when more than one node is involved. Returns the worst exit code. */
 export async function runOnPeers(peers: Peer[], command: string[], deps: Deps, opts: { json?: boolean; maxBytes?: number; login?: (peer: Peer) => string; tty?: boolean } = {}): Promise<number> {
-  const run = (peer: Peer, io: RunIO) => runOne(peer, command, deps, io, opts.login?.(peer), opts.tty);
+  const run = async (peer: Peer, io: RunIO) => {
+    const route = await runRoute(peer, deps);
+    return { ...await runOne(peer, route, command, deps, io, opts.login?.(peer), opts.tty), transport: route.transport };
+  };
   if (opts.json) {
     let captured = 0;
     let overflow = false;
@@ -146,11 +164,10 @@ export async function runOnPeers(peers: Peer[], command: string[], deps: Deps, o
         overflow = opts.maxBytes !== undefined && captured > opts.maxBytes;
         if (!overflow) store(chunk);
       };
-      const { status, error } = await run(peer, {
+      const { status, error, transport } = await run(peer, {
         stdin: "ignore", onStdout: (s) => add(s, (v) => { stdout += v; }), onStderr: (s) => add(s, (v) => { stderr += v; }),
       });
       const data = { stdout, stderr };
-      const transport = runTransport(peer);
       return [peer.name, status === 0 ? { ...nodeResult({ ok: true, status, data }), transport }
         : { ...nodeResult({ ok: false, status, error: error ?? `command exited ${status}` }), data, transport }] as const;
     }));

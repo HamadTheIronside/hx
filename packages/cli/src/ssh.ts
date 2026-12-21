@@ -2,7 +2,7 @@
 import { SSH_VALUE_FLAGS } from "./global-syntax.ts";
 import type { Top } from "./args.ts";
 import { HxError, isGroup, selectPeer, tailscaleState } from "./discovery.ts";
-import { hostKeyAlias, runOnPeers, runTransport, sshCommandArgs, sshHost } from "./remote.ts";
+import { hostKeyAlias, runOnPeers, runRoute, sshCommandArgs, sshHost } from "./remote.ts";
 import type { Deps } from "./types.ts";
 
 declare const SITE_HX_SSH_USERS: string;
@@ -59,7 +59,7 @@ export async function sshSession(top: Top, deps: Deps, defaultLogin: (node: stri
   if (!peer.online) throw new HxError(`@${peer.name} is offline`);
   // One command on a node without Tailscale SSH goes through its hx host, as hx run does. A terminal and port forwards
   // cannot: they stay plain OpenSSH. The exec plugin runs as the host's own account, so no login can be chosen.
-  const exec = runTransport(peer) === "exec" && request.command.length > 0 && !request.forwards.length;
+  const exec = request.command.length > 0 && !request.forwards.length && (await runRoute(peer, deps)).transport === "exec";
   if (exec && request.user) throw new HxError(`@${peer.name} does not serve Tailscale SSH, so one command goes through its hx host and runs as that host's account; drop -l/--root`, 2);
   const user = exec ? "(hx host account)" : request.user ?? defaultLogin(peer.name);
   if (!user) throw new HxError(`no default SSH login for @${peer.name}; use -l <user> or --root`, 2);
@@ -84,7 +84,7 @@ export async function sshSession(top: Top, deps: Deps, defaultLogin: (node: stri
   try {
     if (exec) return exitCode = await runOnPeers([peer], request.command, deps);
     exitCode = await deps.spawn(argv, { stdin: "inherit" });
-    if (exitCode === 255 && runTransport(peer) === "exec") {
+    if (exitCode === 255 && peer.tailscaleSsh === false) {
       deps.err(`hx: @${peer.name} does not serve Tailscale SSH, so this went to its own sshd, which wants an SSH key. ` +
         `A terminal or port forward needs Tailscale SSH there; one command works without it: hx ssh ${peer.name} -- <command>\n`);
     }

@@ -25,10 +25,20 @@ const record = (value: unknown): Record<string, unknown> | undefined =>
   value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
 const text = (value: unknown): string | undefined => typeof value === "string" ? value : undefined;
 
-function toPeer(value: unknown, self: boolean): Peer {
+/** Tailscale SSH evidence for one node. Real tailscaled omits an empty `sshHostKeys`, so its absence means "no Tailscale
+ * SSH" only when the status source reports host keys at all (some node has them). A source that never reports them (a
+ * shim built from `tailscale status` text) leaves every node unknown. */
+function sshEvidence(raw: Record<string, unknown>, sourceReportsKeys: boolean): boolean | undefined {
+  const keys = raw.sshHostKeys;
+  if (Array.isArray(keys)) return keys.length > 0;
+  return sourceReportsKeys ? false : undefined;
+}
+
+function toPeer(value: unknown, self: boolean, sourceReportsKeys: boolean): Peer {
   const raw = record(value);
   if (!raw) throw new HxError("Invalid Tailscale peer inventory");
   const dns = (text(raw.DNSName) ?? "").replace(/\.$/, "");
+  const ssh = sshEvidence(raw, sourceReportsKeys);
   return {
     name: text(raw.HostName) || dns.split(".")[0] || "unknown",
     ...(typeof raw.ID === "string" && raw.ID ? { stableId: raw.ID } : {}),
@@ -39,19 +49,18 @@ function toPeer(value: unknown, self: boolean): Peer {
     os: text(raw.OS),
     ...(Array.isArray(raw.Tags) && raw.Tags.length ? { tags: raw.Tags.filter((tag): tag is string => typeof tag === "string").map((tag) => tag.toLowerCase()) } : {}),
     // A node advertises SSH host keys only while it serves Tailscale SSH (RunSSH); the macOS app never does.
-    tailscaleSsh: Array.isArray(raw.sshHostKeys) && raw.sshHostKeys.length > 0,
+    ...(ssh === undefined ? {} : { tailscaleSsh: ssh }),
   };
 }
 
 export function parseTailscaleStatus(json: unknown): TailscaleState {
   const status = record(json);
   const peers: Peer[] = [];
-  if (status?.Self != null) peers.push(toPeer(status.Self, true));
-  if (status?.Peer != null) {
-    const roster = record(status.Peer);
-    if (!roster) throw new HxError("Invalid Tailscale peer inventory");
-    for (const peer of Object.values(roster)) peers.push(toPeer(peer, false));
-  }
+  const roster = status?.Peer == null ? {} : record(status.Peer);
+  if (!roster) throw new HxError("Invalid Tailscale peer inventory");
+  const sourceReportsKeys = [status?.Self, ...Object.values(roster)].some((raw) => Array.isArray(record(raw)?.sshHostKeys));
+  if (status?.Self != null) peers.push(toPeer(status.Self, true, sourceReportsKeys));
+  for (const peer of Object.values(roster)) peers.push(toPeer(peer, false, sourceReportsKeys));
   const selfUserId = record(status?.Self)?.UserID;
   return {
     backendState: text(status?.BackendState) ?? "Unknown",
