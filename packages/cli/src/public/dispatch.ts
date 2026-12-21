@@ -388,6 +388,10 @@ export async function runPlugin(top: Top, deps: Deps, preferSelf = false): Promi
   if (!module) throw new HxError("usage: hx [@node|@all] <plugin> <action> [flags]", 2);
   if (top.passthrough) throw new HxError(`${module} does not take arguments after --`, 2);
   if (!action) return listCommands(top, deps);
+  // exec.run's events are base64 output and an exit status that only `hx run` decodes and returns; through this
+  // generic path the command's failure would exit 0.
+  if (module === "exec" && action === "run" && !top.globals.help)
+    throw new HxError(`exec run is the transport behind hx run; use: hx @${top.selector ?? "<node>"} run -- <command...>`, 2);
   const prefer = top.selector ? undefined : (await readClientConfig(deps)).prefer[module];
   const nodes = await hostsFor(deps, top.selector);
   const down = top.globals.help ? [] : await unreachable(nodes, module, action, top.selector, deps);

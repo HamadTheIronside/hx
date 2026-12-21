@@ -293,3 +293,12 @@ test("piped input on an exec route is refused, not dropped; empty or terminal st
   expect(fake.spawned).toEqual(["hostname", "hostname", "hostname"]);
   kit.cleanup();
 });
+
+test("the generic form hx @node exec run refuses and points at hx run, whose exit status is the command's", async () => {
+  const { publicMain } = await import("../src/public.ts");
+  const { kit, fake } = clientWithHost({ exit: { code: 3, signal: null } });
+  await expect(publicMain(["@mac", "exec", "run", "--argv", "false", "--yes"], kit.deps)).rejects.toThrow("use: hx @mac run -- <command...>");
+  expect(fake.spawned).toEqual([]);
+  expect(await publicMain(["@mac", "run", "--", "false"], kit.deps)).toBe(3);
+  kit.cleanup();
+});
