@@ -2,6 +2,7 @@
 // node's hx host (`exec.run`, the exec plugin), which checks who is calling with tailscaled, runs it as the host's
 // account and streams the output back. Same tailnet identity as Tailscale SSH, no SSH key.
 import { probe } from "./discovery.ts";
+import { terminalSafe } from "./format.ts";
 import { errorText, STREAM_HEADERS_TIMEOUT_MS } from "./public/dispatch.ts";
 import { selectedPeerRequest } from "./selected-peer-dispatch.ts";
 import { parseSse } from "./sse.ts";
@@ -10,6 +11,8 @@ import type { Deps, NodeInfo, Peer } from "./types.ts";
 export interface ExecSinks {
   onStdout: (chunk: string) => void;
   onStderr: (chunk: string) => void;
+  /** The host account the command runs as, from the host's `start` event, before any output. */
+  onStart?: (user: string) => void;
 }
 
 /** How the command ended: its exit status, or why hx has none (`status` 255, like ssh's own failures). */
@@ -62,7 +65,10 @@ export async function execOnHost(peer: Peer, command: string[], deps: Deps, sink
       if (event.event === "stdout" || event.event === "stderr") {
         const text = decoders[event.event].decode(Buffer.from(data.data ?? "", "base64"), { stream: true });
         if (text) (event.event === "stdout" ? sinks.onStdout : sinks.onStderr)(text);
-      } else if (event.event === "start") user = data.user;
+      } else if (event.event === "start") {
+        user = typeof data.user === "string" ? terminalSafe(data.user) : undefined;
+        if (user) sinks.onStart?.(user);
+      }
       else if (event.event === "exit" && typeof data.status === "number") {
         const tail = { stdout: decoders.stdout.decode(), stderr: decoders.stderr.decode() };
         if (tail.stdout) sinks.onStdout(tail.stdout);

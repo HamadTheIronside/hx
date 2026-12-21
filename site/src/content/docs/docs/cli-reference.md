@@ -89,7 +89,7 @@ Failures print `hx: <reason>` to standard error and exit with a nonzero status.
 
 ## SSH logins
 
-`ssh`, `run`, `cp` and `sync` log in as `logins.<node>`, else `login`, from the client config, else as you. They never use root unless you ask. The config is `~/.config/hx/config.json`, or the file in `HX_CONFIG`:
+`ssh`, `run`, `cp` and `sync` log in as `logins.<node>`, else `login`, from the client config, else as you. Over Tailscale SSH they never use root unless you ask. A node reached through its hx host's [`exec`](/hx/docs/plugin-reference/#exec) runs the command as that host's own account instead, which is root when the host service runs as root; `run` names that account on stderr when it differs from your login. The config is `~/.config/hx/config.json`, or the file in `HX_CONFIG`:
 
 ```json
 {"login": "me", "logins": {"nas": "admin"}}

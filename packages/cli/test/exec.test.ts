@@ -259,3 +259,37 @@ test("hx ssh with one command follows the same negotiation; a terminal, forwards
     .toThrow("Permission denied (publickey).\n@mac does not serve Tailscale SSH: hx cp and sync need it there");
   ssh.cleanup();
 });
+
+test("an exec run names the host account on stderr when it differs from the login; JSON and MCP report it as user", async () => {
+  const { kit } = clientWithHost();
+  expect(await runOnPeers([mac], ["hostname"], kit.deps, { login: () => "root" })).toBe(0);
+  expect(kit.out()).toBe("studio\n");
+  expect(kit.err()).toBe("hx: @mac has no Tailscale SSH, so this runs through its hx host as casey, not as root\n");
+  kit.cleanup();
+
+  const same = clientWithHost();
+  expect(await runOnPeers([mac], ["hostname"], same.kit.deps, { login: () => "casey" })).toBe(0);
+  expect(same.kit.err()).toBe("");
+  expect(await runOnPeers([mac], ["hostname"], same.kit.deps, { login: () => "root", json: true })).toBe(0);
+  expect(JSON.parse(same.kit.out().slice("studio\n".length)).mac).toMatchObject({ ok: true, transport: "exec", user: "casey" });
+  expect(await runCaptured(mac, ["hostname"], same.kit.deps, "root")).toMatchObject({ code: 0, transport: "exec", user: "casey" });
+  same.kit.cleanup();
+});
+
+test("piped input on an exec route is refused, not dropped; empty or terminal stdin runs", async () => {
+  const { kit, fake, audit } = clientWithHost();
+  kit.deps.stdinHasInput = async () => true;
+  expect(await runOnPeers([mac], ["psql"], kit.deps, { login: () => "casey" })).toBe(2);
+  expect(kit.err()).toContain("hx: @mac has no Tailscale SSH, and its hx host's exec cannot pass stdin; refusing to drop the piped input.");
+  expect(fake.spawned).toEqual([]);
+  expect(audit).toEqual([]);
+  // Fan-out and JSON runs never read stdin, on either transport.
+  expect(await runOnPeers([mac], ["hostname"], kit.deps, { login: () => "casey", json: true })).toBe(0);
+  kit.deps.stdinHasInput = async () => false;
+  expect(await runOnPeers([mac], ["hostname"], kit.deps, { login: () => "casey" })).toBe(0);
+  kit.deps.stdinHasInput = async () => true;
+  kit.deps.tty = { ...kit.deps.tty, stdin: true };
+  expect(await runOnPeers([mac], ["hostname"], kit.deps, { login: () => "casey" })).toBe(0);
+  expect(fake.spawned).toEqual(["hostname", "hostname", "hostname"]);
+  kit.cleanup();
+});

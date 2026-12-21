@@ -122,14 +122,23 @@ export function runRoute(peer: Peer, deps: Deps): Promise<Route> {
   return route;
 }
 
-type RunIO = { stdin: "inherit" | "ignore"; onStdout?: (chunk: string) => void; onStderr?: (chunk: string) => void; signal?: AbortSignal };
+type RunIO = { stdin: "inherit" | "ignore"; onStdout?: (chunk: string) => void; onStderr?: (chunk: string) => void; signal?: AbortSignal;
+  /** exec only: the host account the command runs as, which may differ from the login. */
+  onAccount?: (user: string) => void };
+
+/** The stderr line that says an exec run uses the host's account, not the login; nothing when they match. */
+export const accountNotice = (peer: Peer, user: string, login: string | undefined) => user === login ? ""
+  : `hx: @${peer.name} has no Tailscale SSH, so this runs through its hx host as ${user}${login ? `, not as ${login}` : ""}\n`;
 
 /** Run `command` on one peer over its transport. `error` says why the transport itself failed (no exit status). */
-async function runOne(peer: Peer, route: Route, command: string[], deps: Deps, io: RunIO, login?: string, tty?: boolean): Promise<{ status: number; error?: string }> {
+async function runOne(peer: Peer, route: Route, command: string[], deps: Deps, io: RunIO, login?: string, tty?: boolean): Promise<{ status: number; error?: string; user?: string }> {
   if (route.transport === "exec") {
-    // No terminal and no stdin over exec: the command reads end of file.
-    const outcome = await execOnHost(peer, command, deps, { onStdout: io.onStdout ?? deps.out, onStderr: io.onStderr ?? deps.err }, route.probed);
-    return outcome.error ? { status: outcome.status, error: outcome.error } : { status: outcome.status };
+    // No terminal and no stdin over exec: the command reads end of file. Refuse input that would be dropped.
+    if (io.stdin === "inherit" && !deps.tty.stdin && await deps.stdinHasInput?.())
+      return { status: 2, error: `@${peer.name} has no Tailscale SSH, and its hx host's exec cannot pass stdin; refusing to drop the piped input. Copy the input there first (hx cp), then run the command on that file.` };
+    const outcome = await execOnHost(peer, command, deps,
+      { onStdout: io.onStdout ?? deps.out, onStderr: io.onStderr ?? deps.err, ...(io.onAccount ? { onStart: io.onAccount } : {}) }, route.probed);
+    return { status: outcome.status, ...(outcome.error ? { error: outcome.error } : {}), ...(outcome.user ? { user: outcome.user } : {}) };
   }
   const status = await deps.spawn(peerArgv(peer, command, login, tty), io);
   return status === 255 && route.transport === "ssh"
@@ -143,7 +152,7 @@ export async function runCaptured(peer: Peer, command: string[], deps: Deps, log
   let stderr = "";
   const route = await runRoute(peer, deps);
   const r = await runOne(peer, route, command, deps, { stdin: "ignore", onStdout: (s) => { stdout += s; }, onStderr: (s) => { stderr += s; }, signal: deps.signal }, login);
-  return { code: r.status, stdout, stderr, transport: route.transport, ...(r.error ? { error: r.error } : {}) };
+  return { code: r.status, stdout, stderr, transport: route.transport, ...(r.user ? { user: r.user } : {}), ...(r.error ? { error: r.error } : {}) };
 }
 
 /** Run on every peer; `prefix` labels lines when more than one node is involved. Returns the worst exit code. */
@@ -164,12 +173,13 @@ export async function runOnPeers(peers: Peer[], command: string[], deps: Deps, o
         overflow = opts.maxBytes !== undefined && captured > opts.maxBytes;
         if (!overflow) store(chunk);
       };
-      const { status, error, transport } = await run(peer, {
+      const { status, error, transport, user } = await run(peer, {
         stdin: "ignore", onStdout: (s) => add(s, (v) => { stdout += v; }), onStderr: (s) => add(s, (v) => { stderr += v; }),
       });
       const data = { stdout, stderr };
-      return [peer.name, status === 0 ? { ...nodeResult({ ok: true, status, data }), transport }
-        : { ...nodeResult({ ok: false, status, error: error ?? `command exited ${status}` }), data, transport }] as const;
+      const account = user ? { user } : {};
+      return [peer.name, status === 0 ? { ...nodeResult({ ok: true, status, data }), transport, ...account }
+        : { ...nodeResult({ ok: false, status, error: error ?? `command exited ${status}` }), data, transport, ...account }] as const;
     }));
     if (overflow) throw new HxError(`--max-bytes: output exceeded ${opts.maxBytes} bytes; JSON omitted`);
     deps.out(jsonValue(Object.fromEntries(results), deps) + "\n");
@@ -177,7 +187,8 @@ export async function runOnPeers(peers: Peer[], command: string[], deps: Deps, o
   }
   const fan = peers.length > 1;
   if (opts.tty && !fan) {
-    const { status, error } = await run(peers[0]!, { stdin: "inherit" });
+    const peer = peers[0]!;
+    const { status, error } = await run(peer, { stdin: "inherit", onAccount: (user) => deps.err(accountNotice(peer, user, opts.login?.(peer))) });
     if (error) deps.err(`hx: ${error}\n`);
     return status;
   }
@@ -191,6 +202,7 @@ export async function runOnPeers(peers: Peer[], command: string[], deps: Deps, o
       const e = writer(deps.err);
       const { status, error } = await run(p, {
         stdin: fan ? "ignore" : "inherit",
+        onAccount: (user) => { const line = accountNotice(p, user, opts.login?.(p)); if (line) deps.err(prefix + line); },
         onStdout: fan ? (c) => o.push(c) : (c) => deps.out(c),
         onStderr: fan ? (c) => e.push(c) : (c) => deps.err(c),
       });

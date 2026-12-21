@@ -58,7 +58,7 @@ const PLUGIN_DETAILS = () => `  list     every official plugin in this build, it
   enable   a read-only plugin switches on at once; a mutating or sensitive one prints what it allows and needs a yes;
            a plugin with required settings is added to the host config by hand
   apply    enable and disable edit the host config; --restart also restarts the hx-host service that reads it
-  remote   hx @<node> plugin enable|disable runs on that node over Tailscale SSH, as your login, with --restart
+  remote   hx @<node> plugin enable|disable runs on that node like hx run (Tailscale SSH as your login, else its exec plugin), with --restart
 `;
 
 const HOST_DETAILS = (deps: Deps) => `  config   without --config: ${hostConfigPath(deps)} for you, ${SYSTEM_HOST_CONFIG} for root and the Linux service
@@ -227,7 +227,7 @@ const commands: Command[] = [
     } },
   { name: "ssh", usage: SSH_USAGE.slice("usage: ".length) + "  (default login: config file, else your user name)", summary: "interactive Tailscale SSH session or one command", reach: "node",
     run: async (top, deps) => sshSession(top, deps, await login(deps)) },
-  { name: "run", usage: "hx @<node>|@all run -- <command...>", summary: "run a command over Tailscale SSH as your login (or a node's exec plugin)", reach: "required",
+  { name: "run", usage: "hx @<node>|@all run -- <command...>", summary: "run a command over Tailscale SSH as your login (or a node's exec plugin, as its host account)", reach: "required",
     run: async (top, deps) => {
       if (!top.selector || !top.passthrough?.length || top.rest.length !== 1 || top.globals.yes || top.globals.full) throw new HxError("usage: hx @<node>|@all run -- <command...>", 2);
       const loginFor = await login(deps);
@@ -371,6 +371,7 @@ ${SHORTHAND_USAGE.map((line) => `  ${line}`).join("\n")}
 
 options: --json  --full  --yes (confirm changes)  --help  --max-bytes N (run)
 ssh, run, cp and sync log in as the user from ${"`"}login${"`"} / ${"`"}logins${"`"} in the config file, else as you.
+run through a node's exec plugin runs as that host's own account (root if the host runs as root) and says so.
 
 more: hx help <command> | hx <plugin> <action> --help | hx plugin show <name> (offline)
 `;

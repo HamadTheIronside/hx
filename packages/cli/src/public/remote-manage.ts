@@ -1,5 +1,6 @@
-// `hx @<node> plugin enable|disable` and `hx @<node>|@all update`: the node's own hx does the work, over Tailscale
-// SSH as your login. No host route changes config or binaries, so SSH access is the permission.
+// `hx @<node> plugin enable|disable` and `hx @<node>|@all update`: the node's own hx does the work, reached like
+// `hx run` (Tailscale SSH as your login, else the node's exec plugin as its host account). No host route changes
+// config or binaries, so shell access is the permission.
 import { discover } from "../discovery.ts";
 import { runOnPeers } from "../remote.ts";
 import { HxError, isGroup, namedPeers, selectPeer, tailscaleState } from "../tailnet-inventory.ts";

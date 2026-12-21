@@ -122,7 +122,7 @@ Called straight over HTTP the same thing is a `404` with a hint:
 
 ```sh
 hx @nas plugin list                      # STATE shows enabled or disabled for each plugin
-hx @nas plugin enable svc --restart      # runs on the node over Tailscale SSH, as your login
+hx @nas plugin enable svc --restart      # runs on the node like hx run: Tailscale SSH as your login, else exec as the host's account
 ```
 
 Or, on the node, `hx plugin enable svc --restart`. A read-only plugin switches on at once. A plugin that changes the machine prints what it allows and asks first. `svc`, `docker` and `jobs` also need an allowlist of units, containers or timers in the host config before they change anything. `hx plugin show <name>` prints the settings. A plugin with required settings, like `secrets`, is added to the host config by hand.

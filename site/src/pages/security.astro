@@ -23,11 +23,13 @@ import { ref } from '../data/release';
           <tr><td>Tagged device</td><td><code>403</code>, unless <code>allowedLogins</code> names its tag</td></tr>
           <tr><td>Address that is not a tailnet peer</td><td><code>403</code></td></tr>
           <tr><td>Host node with no owner, such as a tagged node</td><td><code>403</code> for everyone except <code>allowedLogins</code></td></tr>
+          <tr><td>Another account on the host machine itself (any local account other than the host’s own or root)</td><td>Read-only: <code>403</code> on writes, secrets and audit</td></tr>
           <tr><td>Tailscale daemon unavailable or signed out</td><td><code>503</code></td></tr>
         </tbody>
       </table>
     </div>
     <p>An accepted address is reused for up to 10 seconds before the host asks again.</p>
+    <p>Tailscale names the device, not the account on it, so a call from the host’s own address looks like the node’s user whichever local account made it. The host checks who owns the connecting socket (<code>/proc/net/tcp</code> on Linux, <code>lsof</code> on macOS) on every such call and never reuses the answer. Only the host’s own account and root keep full access. On macOS a host that does not run as root cannot see other accounts’ sockets, so they all stay read-only.</p>
 
     <h2>Admitting others</h2>
     <p><a href={`${base}docs/configuration/#allowedlogins`}><code>allowedLogins</code></a> in the host config admits more logins or tags, each with a ceiling. <code>read</code> reaches only read-only commands, but all of them: allowed journals and <code>specs collect --reveal</code> included. <code>write</code> reaches everything except secrets, which stay with the node’s own user.</p>
@@ -58,7 +60,7 @@ import { ref } from '../data/release';
     <h2>Shell, file copy and agents</h2>
     <ul>
       <li><code>hx ssh</code>, <code>run</code>, <code>cp</code> and <code>sync</code> don’t go through the hx host. They use Tailscale SSH, so your tailnet’s SSH policy decides what they can do. On a node that can’t serve Tailscale SSH, <code>run</code> goes to that node’s hx host instead, and only if its owner enabled the <code>exec</code> plugin: node owner only, checked with tailscaled on every call, audited to syslog.</li>
-      <li>They log in as the user in your client config, else as you, and never as root unless you ask.</li>
+      <li>Over Tailscale SSH they log in as the user in your client config, else as you, and never as root unless you ask. Through <code>exec</code> the command runs as that host’s own account instead, which is root when the host service runs as root; <code>run</code> names that account on stderr when it differs from your login, and refuses piped input it can’t pass on.</li>
       <li><code>hx mcp</code> gives an agent your access to plugin commands. A write needs <code>confirm: true</code>, which the agent can set itself. The remote shell tool exists only with <code>--allow-run</code>.</li>
     </ul>
 
@@ -77,7 +79,7 @@ import { ref } from '../data/release';
 
     <h2>What hx does not protect against</h2>
     <ul>
-      <li><strong>Your own devices.</strong> Identity belongs to the device, not to the program or person using it. Anything running on a signed-in device can reach your hosts. Treat that access as privileged.</li>
+      <li><strong>Your own devices.</strong> Identity belongs to the device, not to the program or person using it. Anything running on a signed-in device can reach your hosts. Treat that access as privileged. The one exception is the host machine itself: there only the host’s own account and root get more than read access.</li>
       <li><strong>Plugins, official and your own.</strong> They run inside the host with the host’s privileges. There is no sandbox. Load only code you trust.</li>
       <li><strong>Confirmation prompts.</strong> Asking before a write records intent. It is not access control, and the host does not enforce it for your plugins.</li>
       <li><strong>Unchecked input.</strong> The host does not validate requests against your schemas. A handler must validate its own.</li>

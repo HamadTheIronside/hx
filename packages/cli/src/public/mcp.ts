@@ -245,7 +245,7 @@ export function createPublicMcpSession(deps: Deps, send: (msg: Obj) => void | Pr
       const peer = selectPeer((await tailscaleState(callDeps)).peers, args.node, (p) => p);
       if (!peer.online) return result(`@${peer.name} is offline`, true);
       const r = await runCaptured(peer, command as string[], callDeps, opts.login(peer.name));
-      return result({ exitCode: r.code, stdout: r.stdout, stderr: r.stderr, transport: r.transport, ...(r.error ? { error: r.error } : {}) }, r.code !== 0);
+      return result({ exitCode: r.code, stdout: r.stdout, stderr: r.stderr, transport: r.transport, ...(r.user ? { user: r.user } : {}), ...(r.error ? { error: r.error } : {}) }, r.code !== 0);
     }
     if (name === "disk" && served("disk")) {
       if (typeof args.node !== "string" || !args.node) return result("node is required", true);

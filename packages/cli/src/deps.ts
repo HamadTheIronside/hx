@@ -1,4 +1,5 @@
 // Real-world implementation of Deps (the only file that touches processes, tty and the network directly).
+import { fstatSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
 import { homedir, hostname } from "node:os";
 import { addAbortSignal } from "node:stream";
@@ -48,6 +49,29 @@ async function readSecret(signal: AbortSignal): Promise<string> {
   }
 }
 
+/** How long a pipe on stdin may stay silent before it counts as empty. */
+const STDIN_PEEK_MS = 100;
+
+async function stdinHasInput(): Promise<boolean> {
+  if (process.stdin.isTTY) return false;
+  let st;
+  try { st = fstatSync(0); } catch { return false; }
+  if (st.isFile()) return st.size > 0;
+  if (!st.isFIFO() && !st.isSocket()) return false;
+  return new Promise<boolean>((resolve) => {
+    const done = (input: boolean) => {
+      clearTimeout(timer);
+      process.stdin.off("data", onData).off("end", onEnd).off("error", onEnd);
+      process.stdin.pause();
+      resolve(input);
+    };
+    const onData = (chunk: Buffer | string) => done(chunk.length > 0);
+    const onEnd = () => done(false);
+    const timer = setTimeout(() => done(false), STDIN_PEEK_MS);
+    process.stdin.on("data", onData).once("end", onEnd).once("error", onEnd);
+  });
+}
+
 const NOT_FOUND = 127;
 
 async function pump(stream: ReadableStream<Uint8Array> | undefined, on?: (s: string) => void, raw?: (bytes: Uint8Array) => void): Promise<void> {
@@ -87,6 +111,7 @@ export function realDeps(signal: AbortSignal): Deps {
     version: VERSION,
     isRoot: process.getuid?.() === 0,
     tty: { stdin: !!process.stdin.isTTY, stdout: !!process.stdout.isTTY, stderr: !!process.stderr.isTTY },
+    stdinHasInput,
     columns: process.stdout.columns,
     fetch: (url, init) => fetch(url, init),
     async exec(argv, opts): Promise<ExecResult> {

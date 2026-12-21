@@ -211,9 +211,9 @@ Every `add`, `upload`, `rm` and `clear` leaves an [audit](#audit) row with calle
 
 `hx @node run -- <command>` on a node that can't serve Tailscale SSH (the macOS Tailscale app, Windows). On such a node, `run` sends the command to the node's hx host instead, which runs it and streams its output and exit status back. Nodes that serve Tailscale SSH keep using it. hx picks per node from the tailnet: a node serving Tailscale SSH advertises SSH host keys. `hx ssh <node> -- <command>` does the same. A terminal, port forwards, `hx cp` and `hx sync` still need Tailscale SSH.
 
-- Node owner only, like `secrets`: a fresh whois per call, tagged nodes and `allowedLogins` refused, never sent to `@all` by the generic plugin form. No SSH key is involved.
-- It runs as the host's own account: that account's shell runs the command with `-c` in its home directory, as an SSH login would. `-l` and `--root` can't pick another account.
+- Node owner only, like `secrets`: a fresh whois per call, tagged nodes and `allowedLogins` refused. No SSH key is involved. Never sent to `@all` by the generic plugin form.
+- It runs as the host's own account, which is root when the host service runs as root: that account's shell runs the command with `-c` in its home directory, as an SSH login would. `-l`, `--root` and your configured login can't pick another account. `run` names the account on stderr when it differs from your login; group `--json` and the MCP `run` tool report it as `user`.
 - Every call is written to syslog as `hx-exec` (start, with caller and command; end, with status and duration) and to the [audit](#audit) log before the command starts. When that record can't be written, nothing runs.
-- No terminal and no stdin: the command reads end of file.
+- No terminal and no stdin: the command reads end of file. `run` refuses (exit 2) when stdin is a non-empty file or a pipe with data, rather than drop it; copy the input there with `hx cp` instead.
 - `settings.exec.maxSeconds` (default 3600) caps how long a command runs. At the limit, or when the caller disconnects, its whole process group gets TERM, then KILL 5 seconds later.
 - It is off until enabled on that machine: `hx plugin enable exec`, then restart hx host.

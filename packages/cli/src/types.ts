@@ -90,6 +90,9 @@ export interface Deps {
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
   /** All of stdin as text, refusing more than `max` bytes; for a field given as `-`. */
   readStdin?: (max: number) => Promise<string>;
+  /** Whether stdin, when it is not a terminal, holds input (a non-empty file, or a pipe with data or no end yet
+   * after a short wait reads as empty). It may consume what it reads: callers that ask refuse to run on true. */
+  stdinHasInput?: () => Promise<boolean>;
 }
 
 export interface WellKnown {
