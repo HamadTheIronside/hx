@@ -234,7 +234,7 @@ const commands: Command[] = [
       return runOnPeers(await resolvePeers(top.selector, deps), top.passthrough, deps,
         { json: isGroup(top.selector) && top.globals.json, maxBytes: top.globals.maxBytes, login: (peer) => loginFor(peer.name) });
     } },
-  { name: "cp", usage: "hx cp <src> <dst> [--as <user>] [--checksum]   (paths may be @node:/path)", summary: "copy a file or directory between this device and nodes", reach: "local",
+  { name: "cp", usage: "hx cp <src> <dst> [--as <user>] [--checksum] [--allow-nextcloud-data]   (paths may be @node:/path)", summary: "copy a file or directory between this device and nodes", reach: "local",
     run: async (top, deps) => transferCommand("cp", top, deps, transferLogin(await login(deps))) },
   { name: "sync", usage: SYNC_USAGE, summary: "sync a directory between this device and nodes", reach: "local",
     run: async (top, deps) => transferCommand("sync", top, deps, transferLogin(await login(deps))) },

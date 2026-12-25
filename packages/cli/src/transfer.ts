@@ -47,6 +47,16 @@ async function kind(end: End, user: string, deps: Deps): Promise<Kind> {
   throw new HxError(`unexpected path check response from ${label(end)}`);
 }
 
+// Nextcloud marks its data directory with .ncdata (.ocdata before 30). Files copied in keep the sender's owner and mode,
+// and Nextcloud answers 503 for a folder it cannot read. Prints the data directory that holds the path, if any.
+const NEXTCLOUD_DATA = 'dir=$1; until test -d "$dir"; do next=$(dirname -- "$dir"); test "$next" != "$dir" || exit 0; dir=$next; done; dir=$(cd -P -- "$dir" && pwd -P) || exit 0; while :; do if test -e "$dir/.ncdata" || test -e "$dir/.ocdata"; then printf "%s\\n" "$dir"; exit 0; fi; test "$dir" != / || exit 0; dir=$(dirname -- "$dir"); done';
+async function refuseNextcloudData(end: End, user: string, deps: Deps) {
+  const found = (await checked(deps, end, user, ["sh", "-c", NEXTCLOUD_DATA, "hx", withoutTrailingSlash(end.path)], "Nextcloud data check")).trim();
+  if (found) throw new HxError(`${label(end)} is inside the Nextcloud data directory ${JSON.stringify(found)}; nothing was copied. ` +
+    "Files written there directly can get the wrong owner, and then Nextcloud cannot open them. Upload through Nextcloud instead " +
+    "(where a host serves it: hx nextcloud upload --name <name> --file <file>). To write there anyway (a restore), pass --allow-nextcloud-data", 2);
+}
+
 // wc -c, not stat -c: BSD stat on macOS has no -c. BSD wc pads the count with spaces.
 const FILE_DIGEST = 'test ! -L "$1" && test -f "$1" && wc -c < "$1" | tr -d " \t" && sha256sum < "$1"';
 async function fingerprint(end: End, user: string, deps: Deps): Promise<{ size: string; hash: string }> {
@@ -95,8 +105,8 @@ async function rsyncPlan(src: End, dst: End, user: string, deps: Deps): Promise<
   return (options) => runAt(initiator, user, ["rsync", "--archive", ...opts, ...options, "--", ...paths]);
 }
 
-export const SYNC_USAGE = "hx sync <src> <dst> [--as <user>] [--checksum] [--exclude <pattern>]... [--dry-run] [--delete --yes [--force] [--no-trash]] [--watch]";
-const usageFor = (mode: Mode) => mode === "sync" ? `usage: ${SYNC_USAGE}\nPaths may be local or @node:/path.\n` : `usage: hx cp <src> <dst> [--as <user>] [--checksum]\nPaths may be local or @node:/path.\n`;
+export const SYNC_USAGE = "hx sync <src> <dst> [--as <user>] [--checksum] [--exclude <pattern>]... [--dry-run] [--delete --yes [--force] [--no-trash]] [--watch] [--allow-nextcloud-data]";
+const usageFor = (mode: Mode) => mode === "sync" ? `usage: ${SYNC_USAGE}\nPaths may be local or @node:/path.\n` : `usage: hx cp <src> <dst> [--as <user>] [--checksum] [--allow-nextcloud-data]\nPaths may be local or @node:/path.\n`;
 
 /** `login` picks the account for the remote endpoints when --as is absent (default root). */
 export async function transferCommand(mode: Mode, top: Top, deps: Deps, login: (remotes: Peer[]) => string = () => "root"): Promise<number> {
@@ -109,12 +119,14 @@ export async function transferCommand(mode: Mode, top: Top, deps: Deps, login: (
   let watch = false;
   let force = false;
   let trash = true;
+  let allowNextcloud = false;
   const excludes: string[] = [];
   const paths: string[] = [];
   for (let i = 1; i < top.rest.length; i++) {
     const arg = top.rest[i]!;
     if (arg === "--as") explicit = top.rest[++i] ?? "";
     else if (arg === "--checksum") checksum = true;
+    else if (arg === "--allow-nextcloud-data") allowNextcloud = true;
     else if (mode === "sync" && arg === "--delete") deleting = true;
     else if (mode === "sync" && arg === "--dry-run") dry = true;
     else if (mode === "sync" && arg === "--watch") watch = true;
@@ -148,6 +160,7 @@ export async function transferCommand(mode: Mode, top: Top, deps: Deps, login: (
   const user = explicit ?? login([src.peer, dst.peer].filter((peer): peer is Peer => !!peer));
   if (!validUser(user)) throw new HxError(`invalid login ${JSON.stringify(user)}; pass --as <user>`, 2);
   const [sourceKind, destKind] = await Promise.all([kind(src, user, deps), kind(dst, user, deps)]);
+  if (!allowNextcloud) await refuseNextcloudData(dst, user, deps);
   const single = mode === "cp" && sourceKind === "file" && !src.path.endsWith("/");
   if (!single && sourceKind !== "dir") throw new HxError(`expected a ${mode === "sync" ? "directory" : "regular file or directory"} at ${label(src)}`);
   if (destKind === "other" || (!single && destKind === "file")) throw new HxError(`incompatible destination type at ${label(dst)}`);
@@ -355,9 +368,9 @@ async function checkTrees(src: End, dst: End, user: string, deps: Deps, deleting
 const CANONICAL = String.raw`p=$1 rest=
 while [ ! -d "$p" ]; do
   case $p in */*) ;; *) p=./$p;; esac
-  rest=/\${p##*/}$rest; p=\${p%/*}; [ -n "$p" ] || p=/
+  rest=/${'${p##*/}'}$rest; p=${'${p%/*}'}; [ -n "$p" ] || p=/
 done
-cd -P -- "$p" && d=$(pwd -P) && case $d in /) printf '%s\n' "\${rest:-/}";; *) printf '%s%s\n' "$d" "$rest";; esac`;
+cd -P -- "$p" && d=$(pwd -P) && case $d in /) printf '%s\n' "${'${rest:-/}'}";; *) printf '%s%s\n' "$d" "$rest";; esac`;
 async function canonical(end: End, user: string, deps: Deps): Promise<string> {
   return (await checked(deps, end, user, ["sh", "-c", CANONICAL, "hx", withoutTrailingSlash(end.path)], "path resolution")).slice(0, -1);
 }
