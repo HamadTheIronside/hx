@@ -202,7 +202,7 @@ async function upload({ node, op }: Target, req: BuiltRequest, deps: Deps, file:
   }
 }
 
-const exists = (path: string) => lstat(path).then(() => true, () => false);
+export const exists = (path: string) => lstat(path).then(() => true, () => false);
 
 /** Give the finished temporary file its name, refusing to replace anything. */
 async function publish(temporary: string, destination: string): Promise<void> {
@@ -212,6 +212,23 @@ async function publish(temporary: string, destination: string): Promise<void> {
     if (!["EPERM", "ENOTSUP", "EOPNOTSUPP", "ENOSYS", "EACCES"].includes((e as NodeJS.ErrnoException).code ?? "")) throw e;
     await copyFile(temporary, destination, constants.COPYFILE_EXCL);
   }
+}
+
+/** Write bytes already in memory to a new file, whole or not at all. False: the destination exists and was kept. */
+export async function saveNewFile(destination: string, bytes: Uint8Array): Promise<boolean> {
+  const temporary = join(dirname(destination), `.hx-${randomUUID()}.part`);
+  const output = await open(temporary, "wx", 0o600);
+  try {
+    try {
+      await output.writeFile(bytes);
+      await output.sync();
+    } finally { await output.close(); }
+    await publish(temporary, destination);
+    return true;
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "EEXIST") return false;
+    throw e;
+  } finally { await unlink(temporary).catch(() => {}); }
 }
 
 async function download({ node, op }: Target, req: BuiltRequest, deps: Deps): Promise<Outcome> {

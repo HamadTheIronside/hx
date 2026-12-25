@@ -156,6 +156,7 @@ export function realDeps(signal: AbortSignal): Deps {
       }),
     },
     out: (s) => void process.stdout.write(s),
+    outBytes: (bytes) => void process.stdout.write(bytes),
     flushOutput: () => new Promise((resolve, reject) => process.stdout.write("", (error) => error ? reject(error) : resolve())),
     err: (s) => void process.stderr.write(s),
     readSecret: () => readSecret(signal),

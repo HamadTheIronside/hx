@@ -100,9 +100,12 @@ export async function publicHostCommand(deps: Deps, options: { config?: string; 
   const port = Number(deps.env.HX_PORT) || HOST_PORT;
   const operations = operatorLifecycle(deps.signal);
   let procedures = loaded.procedures;
+  let operatorUid: number | undefined;
   if (loaded.operator) {
     const { home } = loaded.operator;
-    const identity = operatorIdentity(loaded.operator, lookupAccount(loaded.operator.user, deps.platform), process.getuid?.(), deps.platform);
+    const account = lookupAccount(loaded.operator.user, deps.platform);
+    const identity = operatorIdentity(loaded.operator, account, process.getuid?.(), deps.platform);
+    operatorUid = account?.uid;
     const exec = operatorExec(home, identity);
     const runOperator: NonNullable<ProcedureContext["runOperator"]> = work =>
       operations.run(() => new Error("Operator unavailable"), signal => work({ home, now: deps.now(), signal, exec }));
@@ -126,6 +129,7 @@ export async function publicHostCommand(deps: Deps, options: { config?: string; 
     const app = createCoreApp({ node: where.node, version: deps.version, procedures, routes: loaded.routes, origins: loaded.origins, plugins, disabled, audit, onError });
     const gate = createGate({ localapi: io.localapi, now: io.now, handle: app, allowedLogins: loaded.allowedLogins,
       ...(io.peerUid ? { peerUid: io.peerUid } : {}), ...(io.hostUid !== undefined ? { hostUid: io.hostUid } : {}),
+      ...(operatorUid !== undefined ? { operatorUid } : {}),
       fresh: url => app.freshPaths.has(url.pathname),
       onRefused: (url, peer, status, error) => audit({ procedure: `${url.pathname}`, peer, outcome: "refused", reason: `${error} (HTTP ${status})` })
         .catch(() => io.log(`ERROR audit: could not record a refusal on ${url.pathname}`)) });

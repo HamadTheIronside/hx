@@ -77,6 +77,8 @@ Output is readable text by default.
 | `--yes` | Confirms a command that changes state. |
 | `--max-bytes <n>` | Bounds the output of `run`. |
 
+A command whose answer is a picture (a plugin's `responseImage`) never prints it as text. Piped or redirected, standard output gets the raw bytes; `--out <path>` writes a new file, never overwriting one, and prints its path, size and type. On a terminal, or with `--json`, it needs `--out`. It runs on one node at a time and takes at most 8 MiB. The MCP server returns the picture as image content.
+
 Failures print `hx: <reason>` to standard error and exit with a nonzero status.
 
 ## Syncing safely

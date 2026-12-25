@@ -5,8 +5,8 @@
 // owner, so only `allowedLogins` gets in. Everyone else is 403; an unreachable or logged-out tailscaled is 503.
 // Which paths need the site owner is the build's choice (`ownerOnly`).
 // A call from this node's own address passes whois as the node itself, whichever OS account made it. Such a call
-// keeps its ceiling only when the connecting socket belongs to the host's own account or root (`peerUid`); any
-// other account, or one that cannot be told, gets `read` at most and no fresh or owner-only route.
+// keeps its ceiling only when the connecting socket belongs to the host's own account, its operator account or root
+// (`peerUid`); any other account, or one that cannot be told, gets `read` at most and no fresh or owner-only route.
 import type { Client } from "@hx-exec/sdk";
 import { callerIdentity, selfIdentity, type LocalApi, type Whois } from "./localapi.ts";
 import { ipBytes, type PeerUid } from "./peer-uid.ts";
@@ -40,6 +40,8 @@ export interface GateOptions {
   peerUid?: PeerUid;
   /** The host's own UID; calls from this machine are trusted from it and from root. */
   hostUid?: number;
+  /** The config's operator account, whose power operator procedures already carry; trusted like the host's own UID. */
+  operatorUid?: number;
 }
 
 /** Who the connection belongs to: the machine name without the tailnet suffix, and the login unless it is tagged. */
@@ -71,9 +73,9 @@ export function createGate(options: GateOptions) {
   /** Undefined when the account is trusted; else why a call from this machine itself is not. */
   async function localAccountDoubt(port: number, ip: string): Promise<string | undefined> {
     const uid = await options.peerUid?.(ip, port).catch(() => undefined);
-    if (uid !== undefined && (uid === 0 || uid === options.hostUid)) return undefined;
+    if (uid !== undefined && (uid === 0 || uid === options.hostUid || uid === options.operatorUid)) return undefined;
     return uid === undefined ? "a call from this machine whose local account could not be determined"
-      : `a call from local account ${uid} on this machine; only the host's own account or root has the owner's access`;
+      : `a call from local account ${uid} on this machine; only the host's own account, its operator account or root has the owner's access`;
   }
 
   async function decide(ip: string, port: number, secret: boolean, fresh: boolean): Promise<Verdict> {

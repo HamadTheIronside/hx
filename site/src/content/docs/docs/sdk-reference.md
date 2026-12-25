@@ -33,6 +33,7 @@ A plugin file exports the result as `procedures`. It may also export [`routes`](
 | `body` | `Schema` | Body of a `POST`. |
 | `response` | `Schema` | Body of a `200` response. |
 | `stream` | `boolean` | The response is server-sent events. |
+| `responseImage` | `"image/jpeg" \| "image/png"` | The handler may return a `Response` with this image instead of JSON. See [Output and options](/hx/docs/cli-reference/#output-and-options). |
 | `download` | `true` | A `GET` returns a file. See [Files](#files). |
 | `upload` | `{ status? }` | A `POST` receives a file, optionally resumable. See [Files](#files). |
 | `operatorOnly` | `boolean` | Runs as the host config's [`operator`](/hx/docs/configuration/#operator) account through `runOperator`. Node owner only. |

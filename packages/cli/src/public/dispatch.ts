@@ -11,6 +11,7 @@ import { checkEnabledWithoutActions } from "../catalog.ts";
 import { cachedCommands } from "../command-cache.ts";
 import { discover } from "../discovery.ts";
 import { transferFile } from "../file-transfer.ts";
+import { checkPictureTarget, deliverPicture, mediaType, pictureHelp, readPicture, returnsPicture, withOut } from "../picture.ts";
 import { eventLine, format, nodeSection, table, terminalSafe, type FormatOpts } from "../format.ts";
 import { enableHint, isOfficialPlugin } from "../plugin-names.ts";
 import { parseOperations } from "../spec.ts";
@@ -30,6 +31,8 @@ export interface Outcome {
   ok: boolean;
   status: number;
   data?: unknown;
+  /** A picture operation's answer: its bytes, never decoded as text. */
+  picture?: { type: string; bytes: Buffer };
   error?: string;
   /** Writes only: the request may have applied. Inspect the target before retrying. */
   uncertain?: true;
@@ -141,7 +144,7 @@ export function operationHelp(op: Operation, nodes: string[]): string {
     `usage: hx [@node${op.access === "secret" ? "" : "|@all"}] ${op.module} ${op.action}${op.flags.filter((f) => f.required && !f.secret).map((f) => ` --${f.name} <${f.schema.type ?? "value"}>`).join("")} [flags]`];
   if (nodes.length) lines.push(`nodes: ${nodes.join(", ")}`);
   if (!op.readOnly) lines.push(`changes state: asks for confirmation, or pass --yes${op.confirm ? " (sends confirm: true)" : ""}`);
-  lines.push(op.stream ? "streams events until the host ends the stream (exit 0), the connection drops (exit 1) or Ctrl-C (exit 130); --json prints one JSON object per event"
+  lines.push(returnsPicture(op) ? pictureHelp(op) : op.stream ? "streams events until the host ends the stream (exit 0), the connection drops (exit 1) or Ctrl-C (exit 130); --json prints one JSON object per event"
     : "output: readable text; --json prints the response as JSON");
   const rows = op.flags.filter((f) => !f.secret).map((f) => [`--${f.name}`, describeSchema(f.schema) + (f.required ? " (required)" : ""), f.description]);
   for (const f of op.flags.filter((f) => f.secret)) lines.push(`${f.name}: write-only, read from a hidden prompt or stdin (never a flag)`);
@@ -225,7 +228,8 @@ export async function callOnce({ node, op }: Target, req: BuiltRequest, deps: De
   const write = !op.readOnly;
   const label = `@${node.peer.name}: ${op.module} ${op.action}`;
   if (write && deps.signal.aborted) return { ok: false, status: 0, error: `${label}: stopped before sending; nothing was sent` };
-  const headers: Record<string, string> = { accept: "application/json" };
+  const images = returnsPicture(op) ? op.responseImages! : [];
+  const headers: Record<string, string> = { accept: [...images, "application/json"].join(", ") };
   let body: string | undefined;
   if (req.body !== undefined) {
     headers["content-type"] = "application/json";
@@ -261,7 +265,11 @@ export async function callOnce({ node, op }: Target, req: BuiltRequest, deps: De
     return { ok: false, status: res.status, error: [`${label}: ${error}`, ...hint].join("\n") };
   }
   let text: string;
-  try { text = await res.text(); } catch (e) {
+  try {
+    const type = mediaType(res);
+    if (images.includes(type)) return { ok: true, status: res.status, picture: { type, bytes: await readPicture(res) } };
+    text = await res.text();
+  } catch (e) {
     if (write) return { ...uncertain(`response lost: ${(e as Error).message}`), status: res.status };
     return { ok: false, status: res.status, error: transportText(e, node.peer.name, CALL_TIMEOUT_MS) };
   }
@@ -395,7 +403,8 @@ export async function runPlugin(top: Top, deps: Deps, preferSelf = false): Promi
   const prefer = top.selector ? undefined : (await readClientConfig(deps)).prefer[module];
   const nodes = await hostsFor(deps, top.selector);
   const down = top.globals.help ? [] : await unreachable(nodes, module, action, top.selector, deps);
-  const targets = selectTargets(nodes, module, action, top.selector, deps, preferSelf, down, prefer);
+  const targets = selectTargets(nodes, module, action, top.selector, deps, preferSelf, down, prefer)
+    .map(({ node, op }) => ({ node, op: withOut(op) }));
   const failed = down.filter((d) => !d.skipped);
   if (top.globals.help) {
     deps.out(operationHelp(targets[0]!.op, targets.map((t) => t.node.peer.name)));
@@ -427,6 +436,11 @@ async function send(top: Top, targets: Target[], parsed: ParsedOp[], down: Unrea
   if (targets.some((t) => t.op.upload || t.op.download) && (targets.length > 1 || isGroup(top.selector))) {
     throw new HxError(`"${module} ${action}" moves one file; choose one @node`, 2);
   }
+  const picture = built.some((b) => returnsPicture(b.target.op));
+  if (picture) {
+    if (targets.length > 1 || isGroup(top.selector)) throw new HxError(`"${module} ${action}" moves one file; choose one @node`, 2);
+    await checkPictureTarget(`${module} ${action}`, built[0]!.req.file, top.globals.json, deps);
+  }
   if (!await confirmWrites(targets, module, action, top, deps)) {
     deps.err("aborted\n");
     return 1;
@@ -445,6 +459,12 @@ async function send(top: Top, targets: Target[], parsed: ParsedOp[], down: Unrea
   if (!fan) {
     const r = results[0]!;
     if (!r.ok) throw new HxError(r.error!, 1);
+    if (picture) {
+      if (!r.picture) throw new HxError(`@${built[0]!.target.node.peer.name}: ${module} ${action}: the answer is not a picture`);
+      const saved = await deliverPicture(r.picture.bytes, r.picture.type, built[0]!.req.file, deps);
+      if (saved) deps.out((top.globals.json ? jsonValue(saved, deps) : format(saved, undefined, opts)) + "\n");
+      return 0;
+    }
     deps.out(top.globals.json ? jsonValue(r.data, deps) + "\n" : format(r.data, resultSchema(built[0]!.target.op), opts) + "\n");
     return 0;
   }

@@ -177,6 +177,16 @@ describe("calls from this machine itself", () => {
     }
   });
 
+  test("the config's operator account keeps the owner's access on a host that runs as root", async () => {
+    const g = gateWith({ "100.64.0.1": user(OWNER) }, undefined, self(), {
+      hostUid: 0, operatorUid: 1000, fresh: url => url.pathname === "/secrets/get", peerUid: async () => 1000,
+    });
+    expect((await g.call("100.64.0.1", "/secrets/get")).status).toBe(200);
+    expect((await g.call("100.64.0.1")).body).toEqual({ ceiling: "write" });
+    const other = gateWith({ "100.64.0.1": user(OWNER) }, undefined, self(), { hostUid: 0, operatorUid: 1000, peerUid: async () => 1001 });
+    expect((await other.call("100.64.0.1")).body).toEqual({ ceiling: "read" });
+  });
+
   test("never cached: a trusted call does not admit the next local account", async () => {
     let uid = HOST_UID;
     const g = gateWith({ "100.64.0.1": user(OWNER) }, undefined, self(), { hostUid: HOST_UID, peerUid: async () => uid });

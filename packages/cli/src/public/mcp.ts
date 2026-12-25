@@ -6,6 +6,7 @@
 // tools (and the disk builtin, which follows the disk plugin). Filters hold for tools/list and tools/call.
 import { assembleRequest, type BuiltRequest } from "../args.ts";
 import { nodeResult } from "../call-result.ts";
+import { returnsPicture } from "../picture.ts";
 import { nodeReport } from "../nodes.ts";
 import { runCaptured } from "../remote.ts";
 import { isOfficialPlugin } from "../plugin-names.ts";
@@ -101,10 +102,15 @@ const tool = (name: string, description: string, properties: Record<string, Sche
   annotations: { readOnlyHint: readOnly, destructiveHint: !readOnly },
 });
 
-interface Answer { value: unknown; isError: boolean }
+interface Answer { value: unknown; isError: boolean; picture?: Outcome["picture"] }
 const result = (value: unknown, isError = false): Answer => ({ value, isError });
 
-function render({ value, isError }: Answer, maxBytes: number): Obj {
+function render({ value, isError, picture }: Answer, maxBytes: number): Obj {
+  // Image content is not clipped to max_bytes: a cut picture is no picture. readPicture bounds it.
+  if (picture) {
+    const image = { mimeType: picture.type, data: picture.bytes.toString("base64") };
+    return { content: [{ type: "text", text: `Image (${picture.type})` }, { type: "image", ...image }], structuredContent: { mimeType: picture.type, bytes: picture.bytes.length } };
+  }
   const { value: kept, text } = clip(value, maxBytes);
   const structured = typeof kept === "string" ? { [isError ? "error" : "text"]: kept } : isObj(kept) ? kept : { data: kept };
   return { content: [{ type: "text", text }], structuredContent: structured, ...(isError ? { isError: true } : {}) };
@@ -127,7 +133,7 @@ interface PluginTool { tool: Tool; targets: Target[] }
 /** A write for --read-only: not marked read-only, or read-only but asking for confirm. */
 const isWrite = (op: Operation) => !op.readOnly || op.confirm;
 /** node "all" is for reads every node may answer: never a write, never secrets (as the CLI's @all). */
-const fansOut = ({ targets }: PluginTool) => targets.every(({ op }) => !isWrite(op) && op.access !== "secret" && !op.upload && !op.download);
+const fansOut = ({ targets }: PluginTool) => targets.every(({ op }) => !isWrite(op) && op.access !== "secret" && !op.upload && !op.download && !returnsPicture(op));
 type PluginFilter = (module: string) => boolean;
 
 function pluginTools(nodes: NodeInfo[], served: PluginFilter, allowSecretWrites = false, allowFiles = false): Map<string, PluginTool> {
@@ -203,7 +209,7 @@ async function callPlugin(entry: PluginTool, args: Obj, nodes: NodeInfo[], deps:
   if (!target) return result(`node must be one of ${entry.targets.map((t) => t.node.peer.name).join(", ")}`, true);
   if (!target.op.readOnly && args.confirm !== true) return result("confirm=true is required; nothing was sent", true);
   const outcome = await send(target, args, deps);
-  return outcome.ok ? result(outcome.data) : result({ error: outcome.error, ...(outcome.uncertain ? { outcome: "uncertain" } : {}) }, true);
+  return outcome.ok ? { ...result(outcome.data), ...(outcome.picture ? { picture: outcome.picture } : {}) } : result({ error: outcome.error, ...(outcome.uncertain ? { outcome: "uncertain" } : {}) }, true);
 }
 
 export function createPublicMcpSession(deps: Deps, send: (msg: Obj) => void | Promise<void>, opts: PublicMcpOptions) {

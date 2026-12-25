@@ -67,6 +67,8 @@ export interface Deps {
   /** Dedicated stdio for MCP. Each write resolves once its bytes are flushed. */
   mcpStdio?: { read: () => AsyncIterable<Uint8Array>; write: (line: string) => Promise<void> };
   out: (s: string) => void;
+  /** Raw bytes to stdout, for answers that are not text. */
+  outBytes: (bytes: Uint8Array) => void;
   /** Ensure a destructive command's preview has reached stdout before it applies. */
   flushOutput?: () => Promise<void>;
   err: (s: string) => void;

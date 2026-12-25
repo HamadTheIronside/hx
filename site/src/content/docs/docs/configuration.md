@@ -76,6 +76,7 @@ that account's home. The host refuses such a plugin unless the config names the 
 - The account must exist, must not be root, and must have that home directory. Otherwise the host does not start.
 - The host must run as root or as that account. As root it drops to the account (`setpriv`) for each command.
 - Only the node's owner can call an operator-only procedure, checked with a fresh whois on every call. `allowedLogins` does not apply.
+- On the host machine itself the operator account keeps the owner's access, like the host's own account and root, so a host running as root still takes `hx` commands from that account's login.
 
 ## Plugin settings
 

@@ -76,7 +76,7 @@ export interface Procedure {
   requiredQuery?: string[];
   body?: Schema;
   stream?: boolean;
-  /** Optional image returned instead of JSON when requested by an MCP client. */
+  /** An image the handler may return as a `Response` instead of JSON: the CLI passes its bytes to stdout or `--out`, MCP returns image content. */
   responseImage?: "image/jpeg" | "image/png";
   path: string;
   hx: HxExtension;

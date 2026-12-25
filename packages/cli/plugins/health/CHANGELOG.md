@@ -4,6 +4,11 @@ The `health` official plugin (`health.check`, `GET /health/check`). Until it is
 released on its own, its version is the hx build version (`YYYY.MM.DD-<sha>`);
 each heading below is the date part of the first build that carries the change.
 
+## 2026.12.21
+
+- Metric snapshots report an idle Intel GPU as 0% when RC6 residency runs up to 5% past the elapsed
+  time between samples, instead of leaving the GPU rate empty.
+
 ## 2026.12.15
 
 - Runs on macOS: load, memory (`kern.memorystatus_level`), swap, filesystems, failed `KeepAlive` agents of the host's

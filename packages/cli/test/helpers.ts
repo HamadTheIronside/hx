@@ -234,6 +234,8 @@ export function tsStatus(peers: PeerSpec[], backend = "Running") {
 export interface Kit {
   deps: Deps;
   out: () => string;
+  /** Everything written to stdout, text and raw bytes, in order. */
+  stdout: () => Buffer;
   err: () => string;
   spawned: string[][];
   execed: string[][];
@@ -267,6 +269,7 @@ export interface KitOpts {
 export function makeKit(o: KitOpts = {}): Kit {
   const home = mkdtempSync(join(tmpdir(), "hx-test-"));
   let out = "";
+  const written: Buffer[] = [];
   let err = "";
   let now = 1_700_000_000_000;
   const spawned: string[][] = [];
@@ -295,7 +298,8 @@ export function makeKit(o: KitOpts = {}): Kit {
       return (await o.spawn?.(argv, opts)) ?? 0;
     },
     spawnDetached: (argv) => void spawned.push(["detached", ...argv]),
-    out: (s) => void (out += s),
+    out: (s) => { out += s; written.push(Buffer.from(s)); },
+    outBytes: (bytes) => void written.push(Buffer.from(bytes)),
     err: (s) => void (err += s),
     prompt: async () => o.promptAnswer ?? false,
     ask: async (q) => {
@@ -315,6 +319,7 @@ export function makeKit(o: KitOpts = {}): Kit {
   return {
     deps,
     out: () => out,
+    stdout: () => Buffer.concat(written),
     err: () => err,
     spawned,
     execed,
