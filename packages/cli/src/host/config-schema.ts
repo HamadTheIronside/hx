@@ -1,7 +1,9 @@
 // The host config file's schema versions. A file names its version in `schemaVersion`; a file without one is
 // schema 1 (hx 0.1: plugins, modules, settings). Older files are migrated in memory, one version at a time, and
 // never rewritten, so a 0.1 config keeps working unchanged. A file newer than this build is refused rather than
-// half-understood: an access rule hx cannot read must never be dropped silently. Schema 3 adds `operator`.
+// half-understood: an access rule hx cannot read must never be dropped silently. Schema 3 adds `operator`, and
+// later the optional `listen`: an hx without it refuses the key.
+import { isIP } from "node:net";
 import type { AllowedLogins, Ceiling } from "./gate.ts";
 
 export const HOST_CONFIG_SCHEMA = 3;
@@ -16,6 +18,8 @@ export interface HostConfig {
   allowedLogins: AllowedLogins;
   /** The account operator-only procedures run as; unset, the host refuses them. */
   operator?: Operator;
+  /** The IP address to bind instead of this node's Tailscale address (a host behind a forwarded port). */
+  listen?: string;
 }
 
 /** A local account: its name and home directory. */
@@ -23,10 +27,10 @@ export interface Operator { user: string; home: string }
 
 const V1_KEYS = ["plugins", "modules", "settings"];
 const V2_KEYS = ["schemaVersion", ...V1_KEYS, "allowedLogins"];
-const V3_KEYS = [...V2_KEYS, "operator"];
+const V3_KEYS = [...V2_KEYS, "operator", "listen"];
 
 export const CONFIG_SHAPE = `{"schemaVersion": ${HOST_CONFIG_SCHEMA}, "plugins": ["disk"], "modules": ["./plugin.ts"], "settings": {"<plugin>": {...}}, ` +
-  `"allowedLogins": {"friend@example.com": "read", "tag:monitor": "read"}, "operator": {"user": "alice", "home": "/home/alice"}} ` +
+  `"allowedLogins": {"friend@example.com": "read", "tag:monitor": "read"}, "operator": {"user": "alice", "home": "/home/alice"}, "listen": "0.0.0.0"} ` +
   `(all optional; modules lists your own plugins as local file paths only; settings only for listed plugins; allowedLogins ceilings are "read" or "write")`;
 
 export class ConfigError extends Error {}
@@ -74,6 +78,11 @@ function operator(value: unknown): Operator {
   return { user, home };
 }
 
+function listen(value: unknown): string {
+  if (typeof value !== "string" || !isIP(value)) throw new ConfigError(`listen: expected an IP address such as "0.0.0.0"`);
+  return value;
+}
+
 /** Validate a file of any supported schema and bring it to the current one. `from` is the file's own version. */
 export function migrateHostConfig(raw: unknown): { config: HostConfig; from: number } {
   if (!isObject(raw)) throw new ConfigError(`expected ${CONFIG_SHAPE}`);
@@ -84,6 +93,7 @@ export function migrateHostConfig(raw: unknown): { config: HostConfig; from: num
     const keys = Object.keys(raw);
     if (!keys.length || keys.some(key => !V1_KEYS.includes(key))) {
       if (keys.includes("allowedLogins")) throw new ConfigError(`allowedLogins needs "schemaVersion": 2`);
+      if (keys.includes("listen")) throw new ConfigError(`listen needs "schemaVersion": 3`);
       throw new ConfigError(`expected ${CONFIG_SHAPE}`);
     }
     return { config: { schemaVersion: HOST_CONFIG_SCHEMA, ...common(raw), allowedLogins: {} }, from: 1 };
@@ -99,11 +109,13 @@ export function migrateHostConfig(raw: unknown): { config: HostConfig; from: num
   if (version === 2) {
     if (Object.keys(raw).some(key => !V2_KEYS.includes(key))) {
       if ("operator" in raw) throw new ConfigError(`operator needs "schemaVersion": 3`);
+      if ("listen" in raw) throw new ConfigError(`listen needs "schemaVersion": 3`);
       throw new ConfigError(`expected ${CONFIG_SHAPE}`);
     }
     return { config: { schemaVersion: HOST_CONFIG_SCHEMA, ...common(raw), allowedLogins: allowed(raw.allowedLogins) }, from: 2 };
   }
   if (Object.keys(raw).some(key => !V3_KEYS.includes(key))) throw new ConfigError(`expected ${CONFIG_SHAPE}`);
   return { config: { schemaVersion: HOST_CONFIG_SCHEMA, ...common(raw), allowedLogins: allowed(raw.allowedLogins),
-    ...(raw.operator !== undefined ? { operator: operator(raw.operator) } : {}) }, from: 3 };
+    ...(raw.operator !== undefined ? { operator: operator(raw.operator) } : {}),
+    ...(raw.listen !== undefined ? { listen: listen(raw.listen) } : {}) }, from: 3 };
 }

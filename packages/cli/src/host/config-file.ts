@@ -16,8 +16,8 @@ export function hostConfigPath(deps: Pick<Deps, "env" | "homedir" | "isRoot">): 
   return join(deps.env.XDG_CONFIG_HOME || join(deps.homedir, ".config"), "hx", "host.json");
 }
 
-/** The file's own keys; `schemaVersion`, `allowedLogins` and `operator` are kept as written, so a rewrite keeps its version. */
-export interface HostConfigFile { schemaVersion?: number; plugins: string[]; modules?: string[]; settings?: Record<string, unknown>; allowedLogins?: AllowedLogins; operator?: Operator }
+/** The file's own keys; `schemaVersion`, `allowedLogins`, `operator` and `listen` are kept as written, so a rewrite keeps its version. */
+export interface HostConfigFile { schemaVersion?: number; plugins: string[]; modules?: string[]; settings?: Record<string, unknown>; allowedLogins?: AllowedLogins; operator?: Operator; listen?: string }
 
 /** The file as written (no plugin is imported); undefined when there is none. */
 export async function readHostConfigFile(path: string): Promise<HostConfigFile | undefined> {
@@ -38,7 +38,8 @@ export async function readHostConfigFile(path: string): Promise<HostConfigFile |
   }
   return { ...(raw.schemaVersion !== undefined ? { schemaVersion: raw.schemaVersion } : {}), plugins: raw.plugins ?? [],
     ...(raw.modules ? { modules: raw.modules } : {}), ...(raw.settings ? { settings: raw.settings } : {}),
-    ...(raw.allowedLogins ? { allowedLogins: raw.allowedLogins } : {}), ...(raw.operator ? { operator: raw.operator } : {}) };
+    ...(raw.allowedLogins ? { allowedLogins: raw.allowedLogins } : {}), ...(raw.operator ? { operator: raw.operator } : {}),
+    ...(raw.listen ? { listen: raw.listen } : {}) };
 }
 
 /** Everything `hx host --check-config` checks for the public host. */

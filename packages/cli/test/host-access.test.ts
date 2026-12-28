@@ -620,3 +620,44 @@ describe("hx plugin enable/disable keeps the file's schema", () => {
     await expect(managePlugin("enable", "specs", kit.deps, { config: v1 })).rejects.toThrow("newer than this hx understands");
   });
 });
+
+describe("host config listen", () => {
+  const write = (body: unknown) => { const file = join(tempDir(), "host.json"); writeFileSync(file, JSON.stringify(body)); return file; };
+
+  test("an IP literal at schema 3; the check names it", async () => {
+    const kit = kitFor();
+    const file = write({ schemaVersion: 3, plugins: ["disk"], listen: "0.0.0.0" });
+    expect(await publicHostCommand(kit.deps, { config: file, check: true })).toBe(0);
+    expect(kit.out()).toBe("Host config OK (plugins: disk; 0 local procedures; listen: 0.0.0.0)\n");
+    for (const listen of ["localhost", "0.0.0.0:7710", "", 1]) {
+      await expect(loadHostConfig(write({ schemaVersion: 3, listen }), [])).rejects.toThrow("listen: expected an IP address");
+    }
+    await expect(loadHostConfig(write({ schemaVersion: 2, listen: "::" }), [])).rejects.toThrow(`listen needs "schemaVersion": 3`);
+  });
+
+  test("binds that address across a tailnet address change; guard, log and whois stay on the Tailscale identity", async () => {
+    const stop = new AbortController();
+    const kit = kitFor();
+    let ip = "100.64.0.1";
+    const events: string[] = [];
+    const log: string[] = [];
+    let handler: HostFetch | undefined;
+    let sleeps = 0;
+    const io: HostIO = {
+      now: () => 0, log: line => log.push(line),
+      localapi: {
+        status: async () => ({ ...self(), Self: { ...self().Self!, TailscaleIPs: [ip] } }),
+        whois: async () => ({ status: 200, body: user("stranger@example.com") }),
+      },
+      serve: ({ hostname, fetch }) => { events.push(`start ${hostname}`); handler = fetch; return { port: 7710, stop: () => events.push("stop") }; },
+      sleep: async () => { if (++sleeps === 1) ip = "100.64.0.2"; else stop.abort(); },
+    };
+    const config = write({ schemaVersion: 3, plugins: ["disk"], listen: "0.0.0.0" });
+    await publicHostCommand({ ...kit.deps, platform: "linux", env: {}, signal: stop.signal }, { config, check: false }, io);
+    expect(events).toEqual(["start 0.0.0.0", "stop", "start 0.0.0.0", "stop"]);
+    expect(log.join("\n")).toContain("listening on 0.0.0.0:7710 (tailnet 100.64.0.2)");
+    const call = async (host: string) => (await handler!(new Request("http://x/.well-known/hx", { headers: { host } }), { requestIP: () => ({ address: "100.64.0.7", port: 1 }) })).status;
+    expect(await call("0.0.0.0:7710")).toBe(421);
+    expect(await call("100.64.0.2:7710")).toBe(403);
+  });
+});

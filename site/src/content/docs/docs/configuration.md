@@ -35,6 +35,7 @@ With `--config <file>`, that file is read. With no file at all, the host serves 
 | `settings` | Per-plugin settings, only for plugins listed in `plugins`. |
 | `allowedLogins` | Callers admitted besides the node's owner. |
 | `operator` | The account [operator-only procedures](#operator) run as. |
+| `listen` | An IP address to bind instead of the Tailscale address, for a host [behind a forwarded port](#listen). |
 
 All keys are optional. An unknown key, a repeated plugin or settings for a plugin that isn't listed fail the check. Validate before serving:
 
@@ -45,8 +46,18 @@ hx host --config ./host.json --check-config
 ## Schema versions
 
 - A file without `schemaVersion` is schema 1, the original format. It keeps loading unchanged: it is upgraded in memory and never rewritten.
-- `allowedLogins` needs `"schemaVersion": 2` or later, and `operator` needs `3`. Schema 1 and 2 files keep loading.
+- `allowedLogins` needs `"schemaVersion": 2` or later, and `operator` and `listen` need `3`. Schema 1 and 2 files keep loading.
 - A file with a schema newer than the build understands is refused, so an access rule is never silently dropped.
+
+## listen
+
+The host binds this node's Tailscale address. In a container that address is not in the network namespace, so the config can name an IP address to bind instead (hx 0.3.7 or later):
+
+```json
+{ "schemaVersion": 3, "plugins": ["disk"], "listen": "0.0.0.0" }
+```
+
+Mount tailscaled's socket into the container and publish the same port number the host listens on, because the `Host` header must match it. Callers are still identified by tailscaled whois on their source address, so forwarding must keep the real tailnet source address. **Make sure only tailnet traffic can reach the forwarded port**: publish it on the node's Tailscale address or firewall it. `hx host --check-config` and the startup log show the listen address.
 
 ## allowedLogins
 

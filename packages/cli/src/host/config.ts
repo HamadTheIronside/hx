@@ -94,6 +94,8 @@ export interface LoadedConfig {
   jobs: PluginJob[];
   /** The account operator-only procedures run as. */
   operator?: Operator;
+  /** Bind this IP address instead of the Tailscale address. */
+  listen?: string;
   /** The schema version the file was written in (it is migrated in memory, never rewritten). */
   schemaVersion: number;
 }
@@ -117,7 +119,7 @@ export async function loadHostConfig(file: string, builtins: Procedure[],
   let migrated;
   try { migrated = migrateHostConfig(config); }
   catch (error) { if (error instanceof ConfigError) throw fail(error.message); throw error; }
-  const { plugins, modules, settings, allowedLogins, operator } = migrated.config;
+  const { plugins, modules, settings, allowedLogins, operator, listen } = migrated.config;
   const repeated = plugins.find((name, i) => plugins.indexOf(name) !== i);
   if (repeated !== undefined) throw fail(`plugin "${repeated}" is listed twice`);
   // Settings configure a plugin this config enables; anything else is a typo or a leftover.
@@ -174,5 +176,5 @@ export async function loadHostConfig(file: string, builtins: Procedure[],
     local += procedures.length;
     check(entry);
   }
-  return { procedures: registry, origins, plugins, local, allowedLogins, routes, starts, jobs, ...(operator ? { operator } : {}), schemaVersion: migrated.from };
+  return { procedures: registry, origins, plugins, local, allowedLogins, routes, starts, jobs, ...(operator ? { operator } : {}), ...(listen ? { listen } : {}), schemaVersion: migrated.from };
 }

@@ -67,7 +67,8 @@ const HOST_DETAILS = (deps: Deps) => `  config   without --config: ${hostConfigP
   keys     schemaVersion: ${HOST_CONFIG_SCHEMA}; plugins: names from hx plugin list; settings: per plugin, see hx plugin show <name>;
            modules: your own plugins (local TypeScript files, relative to the config); allowedLogins: "<login>" or "tag:<name>" -> read|write
            (default: only this node's own user); operator: {"user", "home"}, the account operator-only procedures run
-           as (Linux: the host must run as root or as that account, hx host install --user root; macOS: your login only)
+           as (Linux: the host must run as root or as that account, hx host install --user root; macOS: your login only);
+           listen: an IP address to bind instead of the Tailscale one, for a host behind a forwarded port (let only tailnet traffic reach it)
   modules  each file is one of your plugins: it exports procedures built with @hx-exec/sdk (npm i -D @hx-exec/sdk for types; the host supplies it).
            The host checks requests against your declared schemas; its testHost runs your procedures in tests.
            Your plugins run with the host's privileges, unsandboxed: load only code you trust

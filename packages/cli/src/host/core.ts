@@ -1,6 +1,6 @@
 // The generic light host, shared by the fleet and public builds: the well-known documents, procedure
 // dispatch, and a listener that follows this node's Tailscale IPv4 address (never 0.0.0.0, so nothing on the
-// LAN or any other interface can reach it). Fleet-only routes live in serve.ts; nothing here knows the site.
+// LAN or any other interface can reach it; only the public host's `listen` setting binds another address). Fleet-only routes live in serve.ts; nothing here knows the site.
 import { checkRequest, errorResponse, type Client, type Procedure, type Route } from "@hx-exec/sdk";
 import { HX_CONTRACT_GENERATION } from "../../../contract/src/generation.ts";
 import { contractHash, pluginHash, openApiDocument, WELL_KNOWN } from "./define.ts";
@@ -278,11 +278,14 @@ export function logged(io: HostIO, gate: HostFetch, quiet?: (path: string) => bo
   };
 }
 
+/** `fixed`: it binds the same address whatever the Tailscale one is, so it must stop before its successor starts. */
+type Listener = { ip: string; server: { stop: () => void }; fixed?: boolean };
+
 /** Runs until `signal` aborts; returns the exit code. Follows the Tailscale address: when it changes the new listener starts before the old one stops; when tailscaled goes away the stale listener is stopped and the host waits (backoff) for an address again. */
-export async function followAddress(io: HostIO, signal: AbortSignal, listen: (at: Listening) => { ip: string; server: { stop: () => void } }): Promise<number> {
+export async function followAddress(io: HostIO, signal: AbortSignal, listen: (at: Listening) => Listener): Promise<number> {
   let at = await waitForAddress(io, signal);
   if (!at) return 0;
-  let current: { ip: string; server: { stop: () => void } } | undefined = listen(at);
+  let current: Listener | undefined = listen(at);
   while (!signal.aborted) {
     await io.sleep(WATCH_MS, signal);
     if (signal.aborted) break;
@@ -292,11 +295,13 @@ export async function followAddress(io: HostIO, signal: AbortSignal, listen: (at
     if (current && ip) {
       io.log(`tailscale address changed ${current.ip} -> ${ip}`);
       try {
+        if (current.fixed) current.server.stop();
         const next = listen(where(ip, st));
-        current.server.stop();
+        if (!current.fixed) current.server.stop();
         current = next;
       } catch (e) {
         io.log(`ERROR cannot listen on ${ip}: ${e instanceof Error ? e.message : String(e)}; retrying`); // old listener stays until the next poll
+        if (current.fixed) current.ip = ""; // already stopped: the next poll must listen again
       }
       continue;
     }

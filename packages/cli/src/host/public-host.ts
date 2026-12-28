@@ -1,6 +1,7 @@
 // `hx host [--config <file>]` in the public build, on Linux and macOS: official plugins enabled by name (default:
 // the read-only preset this platform can run) plus trusted local plugins,
-// on this node's Tailscale address behind the whois gate (the owner, plus the config's allowedLogins). No fleet routes or site values.
+// on this node's Tailscale address (or the config's `listen` address) behind the whois gate (the owner, plus the
+// config's allowedLogins). No fleet routes or site values.
 // Secret-access procedures get a fresh whois on every call (node owner only, whatever allowedLogins says) and an
 // append-only audit file ($XDG_STATE_HOME/hx/audit.jsonl, default ~/.local/state/hx/audit.jsonl). Operator-only
 // procedures get the same fresh owner check and run their commands as the config's `operator` account. Local
@@ -85,9 +86,9 @@ export async function resolveHostConfig(deps: Deps, explicit?: string) {
 }
 
 export function reportHostConfig(deps: Deps, explicit: string | undefined, config: string | undefined,
-  loaded: Pick<LoadedConfig, "plugins" | "local" | "routes" | "operator" | "allowedLogins">, preset: string) {
+  loaded: Pick<LoadedConfig, "plugins" | "local" | "routes" | "operator" | "allowedLogins" | "listen">, preset: string) {
   const plugins = loaded.plugins.length ? loaded.plugins.join(", ") : "none";
-  deps.out(`Host config OK (${explicit ? "" : config ? `${config}; ` : preset + "; "}plugins: ${plugins}; ${loaded.local} local procedures${loaded.routes.length ? `; ${loaded.routes.length} routes` : ""}${loaded.operator ? `; operator: ${loaded.operator.user}` : ""}${allowedSummary(loaded.allowedLogins)})\n`);
+  deps.out(`Host config OK (${explicit ? "" : config ? `${config}; ` : preset + "; "}plugins: ${plugins}; ${loaded.local} local procedures${loaded.routes.length ? `; ${loaded.routes.length} routes` : ""}${loaded.operator ? `; operator: ${loaded.operator.user}` : ""}${allowedSummary(loaded.allowedLogins)}${loaded.listen ? `; listen: ${loaded.listen}` : ""})\n`);
 }
 
 export async function publicHostCommand(deps: Deps, options: { config?: string; check: boolean }, io: HostIO = publicHostIO(deps)): Promise<number> {
@@ -137,10 +138,10 @@ export async function publicHostCommand(deps: Deps, options: { config?: string; 
       fresh: url => app.freshPaths.has(url.pathname),
       onRefused: (url, peer, status, error) => audit({ procedure: `${url.pathname}`, peer, outcome: "refused", reason: `${error} (HTTP ${status})` })
         .catch(() => io.log(`ERROR audit: could not record a refusal on ${url.pathname}`)) });
-    const server = io.serve({ hostname: where.ip, port, maxBody: app.maxBody, timeoutFor: app.timeoutFor, fetch: logged(io, guardBrowser(where, () => bound, gate)) });
+    const server = io.serve({ hostname: loaded.listen ?? where.ip, port, maxBody: app.maxBody, timeoutFor: app.timeoutFor, fetch: logged(io, guardBrowser(where, () => bound, gate)) });
     bound = server.port;
-    io.log(`hx host ${deps.version} for ${where.node} listening on ${where.ip}:${server.port}`);
-    return { ip: where.ip, server };
+    io.log(`hx host ${deps.version} for ${where.node} listening on ${loaded.listen ? `${loaded.listen}:${server.port} (tailnet ${where.ip})` : `${where.ip}:${server.port}`}`);
+    return { ip: where.ip, server, ...(loaded.listen ? { fixed: true } : {}) };
   }).finally(async () => {
     stop.abort();
     await operations.shutdown();
