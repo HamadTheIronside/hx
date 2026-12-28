@@ -1,4 +1,4 @@
-// Sign the public hx update channel (docs/hx-update-channel.md). Private keys are read from a file or
+// Sign the public hx update channel (docs/update-channel.md). Private keys are read from a file or
 // stdin (`-`), never from arguments or the environment, and are never printed. Without
 // --attestation-key, the release key signs the manifest and the attestation.
 //   bun scripts/release-sign.ts keygen --out <new private key file>

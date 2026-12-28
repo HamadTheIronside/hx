@@ -180,6 +180,9 @@ public entries written to
 
 ### Publishing a release to the channel
 
+[`bun run release:publish vX.Y.Z`](releasing.md) does all of this. The steps below are what it does, for recovery
+and renewal.
+
 Nothing below is typed by hand. The release tag is the only source of a
 version. `release-sign.ts release` derives `--version` from the latest GitHub
 release of the trust root's repository, `--repository` from the trust root, and
@@ -188,7 +191,7 @@ own code: one past the published sequence (the same one when re-signing the
 version it already offers, 1 on an empty channel) and the newest keyring the
 chain proves. `release-sign.ts next` prints those values without signing.
 
-1. Push the tag `v<version>`. The release workflow tests, builds with the channel URL
+1. The tag `v<version>` is pushed. The release workflow tests, builds with the channel URL
    compiled in (it fails if the binary does not report it), attests and
    publishes the GitHub release.
 2. Sign offline, from `packages/cli`, over the exact bytes CI published:
@@ -201,7 +204,7 @@ chain proves. `release-sign.ts next` prints those values without signing.
    commit=$(gh api "repos/$repo/commits/$tag" --jq .sha)
    run=$(gh run list -R "$repo" --workflow release.yml --event push --json databaseId,headBranch,conclusion \
      --jq "map(select(.headBranch == \"$tag\" and .conclusion == \"success\"))[0].databaseId")
-   <decrypt the release key> | bun scripts/release-sign.ts release --dir "$d/assets" --out "$d/channel" \
+   sops decrypt --input-type binary --output-type binary "$HX_RELEASE_KEY_SOPS" | bun scripts/release-sign.ts release --dir "$d/assets" --out "$d/channel" \
      --commit "$commit" --builder "https://github.com/$repo/actions/runs/$run" --release-key -
    for t in linux/x64 linux/arm64 darwin/arm64; do
      bun scripts/release-sign.ts verify --dir "$d/channel" --platform "${t%/*}" --arch "${t#*/}"
