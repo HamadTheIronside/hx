@@ -1,5 +1,9 @@
 // `logs` and `svc` shorthands, shared by the fleet and public clients. Syntax only: the result is argv for the
 // contract parser, never a request.
+import { positional } from "@hx-exec/sdk";
+
+export { positional };
+
 export const logRead = "read";
 export const logFollow = "follow";
 export const followFlag = "-f";
@@ -7,17 +11,6 @@ export const linesFlag = "-n";
 export const logFlagAliases: ReadonlyMap<string, string> = new Map([[linesFlag, "--lines"]]);
 // These consume the next token even when it is a shorthand flag (e.g. --grep -f).
 const logValueFlags = ["--lines", "--unit", "--since", "--grep", "--priority"];
-
-/** Leading bare words become `--field=value`, in order, until the first flag. */
-export function positional(input: string[], fields: readonly string[], flagPrefix = "-"): string[] {
-  const rest = [...input];
-  const result = [];
-  for (const field of fields) {
-    if (!rest[0] || rest[0].startsWith(flagPrefix)) break;
-    result.push(`--${field}=${rest.shift()!}`);
-  }
-  return [...result, ...rest];
-}
 
 /** `[read|follow] [unit] [-f] [-n N] [flags]` as `[action, ...flags]`. */
 export function logsArgs(args: readonly string[]): [action: string, ...flags: string[]] {

@@ -1,12 +1,14 @@
 // The generic light host, shared by the fleet and public builds: the well-known documents, procedure
 // dispatch, and a listener that follows this node's Tailscale IPv4 address (never 0.0.0.0, so nothing on the
 // LAN or any other interface can reach it; only the public host's `listen` setting binds another address). Fleet-only routes live in serve.ts; nothing here knows the site.
-import { checkRequest, errorResponse, type Client, type Procedure, type Route } from "@hx-exec/sdk";
+import { abortableSleep, checkRequest, errorResponse, MAX_BODY_BYTES, type Client, type Procedure, type Route } from "@hx-exec/sdk";
 import { HX_CONTRACT_GENERATION } from "../../../contract/src/generation.ts";
 import { contractHash, pluginHash, openApiDocument, WELL_KNOWN } from "./define.ts";
 import type { Ceiling } from "./gate.ts";
 import { tailscaleIPv4, type LocalApi } from "./localapi.ts";
 import type { PeerUid } from "./peer-uid.ts";
+
+export { abortableSleep, MAX_BODY_BYTES };
 
 export const HOST_PORT = 7710;
 export const FIRST_RETRY_MS = 1000;
@@ -37,9 +39,8 @@ export interface PluginEntry { name: string; origin: PluginOrigin; hash: string 
 
 export const json = (status: number, body: unknown) => Response.json(body, { status });
 
-/** The light host's own limits, unless a procedure or route sets its own: idle seconds and request body bytes. */
+/** The light host's own idle limit, unless a procedure or route sets its own (the body limit is `MAX_BODY_BYTES`). */
 export const IDLE_TIMEOUT_SECONDS = 45;
-export const MAX_BODY_BYTES = 32 * 1024;
 /** A file transfer's idle seconds unless it sets its own: the longest Bun allows. The client gives up on no progress. */
 export const TRANSFER_IDLE_TIMEOUT_SECONDS = 255;
 
@@ -316,14 +317,4 @@ export async function followAddress(io: HostIO, signal: AbortSignal, listen: (at
   }
   current?.server.stop();
   return 0;
-}
-
-/** Shared by both builds: the real sleep for HostIO. */
-export function abortableSleep(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise<void>((resolve) => {
-    if (signal.aborted) return resolve();
-    const done = () => (clearTimeout(timer), signal.removeEventListener("abort", done), resolve());
-    const timer = setTimeout(done, ms);
-    signal.addEventListener("abort", done, { once: true });
-  });
 }

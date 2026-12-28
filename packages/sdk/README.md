@@ -12,6 +12,32 @@ npm install --save-dev @hx-exec/sdk
 
 The package has no version of its own: each hx release publishes it to npm at the release's version, and attaches the same tarball to the [GitHub release](https://github.com/HamadTheIronside/hx/releases/latest). Hosts still accept imports of the old name `@hx/sdk`.
 
+## Testing
+
+`testHost` runs a plugin's procedures and raw routes without a host, a network or a tailnet:
+
+```ts
+import { openApiDocument, pluginHash, testHost } from "@hx-exec/sdk";
+
+const host = testHost(procedures, { routes });
+expect(await host.get("/temperature")).toEqual({ status: 200, body: { degrees: 21 } });
+
+// A caller with read access, at another address: writes and raw routes answer 403.
+const reader = testHost(procedures, { ceiling: "read", client: { login: "guest@example.com", node: "phone" } });
+await reader.fetch(new Request("http://host/temperature"), "100.64.0.9");
+
+// The plugin's contract hash, as the host advertises it: it changes when its procedures or schemas do.
+pluginHash(openApiDocument(procedures, "test"), "weather");
+```
+
+`testHost` throws for procedures a host would refuse (`checkProcedures`). `operator` supplies the fake account `operatorOnly` procedures run as. It does not check who is calling or limit request bodies.
+
+## Helpers
+
+- `positional(words, fields)`: leading bare words become `--field=value`, for a command's arguments.
+- `parseTailscaleStatus`, `selectOperator`, `selectPeer`, `matchesNode` and `samePeerAtAddress` read `tailscale status --json` and pick a node the way the hx client does. They throw `HxError`.
+- `abortableSleep(ms, signal)` for background work.
+
 ## Publishing
 
 The [publish workflow](../../.github/workflows/publish-sdk.yml) publishes this package with npm [trusted publishing](https://docs.npmjs.com/trusted-publishers) (GitHub OIDC): no npm token is stored, only the publish job can request the identity, and it installs no dependencies. It runs on a `v*` tag or by hand, adds provenance and skips a version already on npm.

@@ -1,3 +1,4 @@
+import type { OpenApiDoc, Peer } from "@hx-exec/sdk";
 // Shared types. `Deps` is the single seam between the CLI logic and the outside
 // world (processes, network, terminal, clock); tests inject an in-process fake.
 
@@ -23,23 +24,7 @@ export interface SpawnOpts {
   onStderrBytes?: (chunk: Uint8Array) => void;
 }
 
-export interface Peer {
-  /** Display name and `@selector` (Tailscale HostName). */
-  name: string;
-  /** Tailscale stable node ID, not the rotating node key. */
-  stableId?: string;
-  /** MagicDNS name without the trailing dot ("" when unknown). */
-  dns: string;
-  ips: string[];
-  online: boolean;
-  self: boolean;
-  os?: string;
-  /** Tailscale ACL tags (`tag:server`); absent on user-owned devices. */
-  tags?: string[];
-  /** true: the node serves Tailscale SSH (advertises host keys). false: its status says it does not (the macOS app cannot),
-   * so `hx run` goes through its hx host. Absent: the status source does not say (no host keys reported for any node). */
-  tailscaleSsh?: boolean;
-}
+export type { OpenApiDoc, Peer };
 
 export interface Deps {
   env: Record<string, string | undefined>;
@@ -111,13 +96,6 @@ export interface WellKnown {
 /** The OpenAPI documents a fleet build embeds (scripts/build.ts); the public build embeds none. */
 export type EmbeddedDocuments = Record<"full" | "tailnet" | "light" | "lightWithApply" | "lightWithSecrets" | "lightWithInfra"
   | "lightWithSecretsAndInfra" | "lightWithPower" | "lightWithCompute", OpenApiDoc>;
-
-export interface OpenApiDoc {
-  openapi: string;
-  info?: Record<string, unknown>;
-  paths: Record<string, Record<string, any>>;
-  components?: Record<string, any>;
-}
 
 export type NodeStatus = "ok" | "offline" | "no-host" | "error";
 

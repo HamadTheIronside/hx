@@ -197,4 +197,8 @@ export * from "./errors.ts";
 export * from "./schema.ts";
 export * from "./transfer.ts";
 export * from "./request.ts";
+export * from "./args.ts";
+export * from "./contract.ts";
+export * from "./sleep.ts";
+export * from "./tailnet.ts";
 export * from "./testing.ts";

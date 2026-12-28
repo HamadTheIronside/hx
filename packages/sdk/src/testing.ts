@@ -1,8 +1,13 @@
 // Run a plugin's procedures as a host would, without a host, a network or a tailnet.
-import type { AuditRow, Client, OperatorContext, Procedure, ProcedureContext } from "./index.ts";
+import type { AuditRow, Client, OperatorContext, Procedure, ProcedureContext, Route } from "./index.ts";
+import { checkProcedures } from "./contract.ts";
 import { checkRequest, errorResponse } from "./request.ts";
 
 export interface TestHostOptions {
+  /** Raw routes, as a plugin file's `routes`: they answer what no procedure does, longest prefix first. */
+  routes?: readonly Route[];
+  /** The caller's access, as the host's gate decides it (default `write`). `read` refuses writes and raw routes. */
+  ceiling?: "read" | "write";
   /** This machine's name (default `test`). */
   node?: string;
   /** The caller's Tailscale address (default `100.64.0.1`). */
@@ -23,7 +28,8 @@ export interface TestReply { status: number; body: unknown }
 
 export interface TestHost {
   /** The host's answer to a request. An error that is not a `ProcedureError` is thrown, where a host answers 500. */
-  fetch: (request: Request) => Promise<Response>;
+  /** `peer` replaces the caller's address for this request. */
+  fetch: (request: Request, peer?: string) => Promise<Response>;
   /** `GET` a procedure: `get("/disk?all=true")`. A JSON answer is parsed. */
   get: (path: string) => Promise<TestReply>;
   /** `POST` a JSON body; a string is sent as it is. */
@@ -34,21 +40,32 @@ export interface TestHost {
 
 /**
  * A stand-in host for tests: routes by method and path, checks the request against the declared schemas, calls the
- * handler and turns its result or `ProcedureError` into the response. It does not check who is calling.
+ * handler and turns its result or `ProcedureError` into the response. Like a host it refuses an invalid set of
+ * procedures ({@link checkProcedures}). It does not check who is calling, and does not limit request bodies.
  *
  *     const host = testHost(procedures);
  *     expect(await host.get("/temperature")).toEqual({ status: 200, body: { degrees: 21 } });
  */
 export function testHost(procedures: Procedure[], options: TestHostOptions = {}): TestHost {
-  const { node = "test", peer = "100.64.0.1", caller = "owner@example.com", operator, otherWrites = () => 0,
+  const { node = "test", peer: defaultPeer = "100.64.0.1", ceiling = "write", caller = "owner@example.com", operator, otherWrites = () => 0,
     client = { login: caller, node: "laptop" } } = options;
+  checkProcedures(procedures);
+  const routes = [...options.routes ?? []].sort((a, b) => b.prefix.length - a.prefix.length);
   const audit: AuditRow[] = [];
   const sink = options.audit ?? (async (row: AuditRow) => void audit.push(row));
 
-  async function fetch(request: Request): Promise<Response> {
+  async function fetch(request: Request, peer = defaultPeer): Promise<Response> {
     const url = new URL(request.url);
     const procedure = procedures.find(p => p.method === request.method && p.path === url.pathname);
-    if (!procedure) return Response.json({ error: "Not Found" }, { status: 404 });
+    if (!procedure) {
+      const route = routes.find(r => url.pathname === r.prefix || url.pathname.startsWith(`${r.prefix}/`));
+      if (!route) return Response.json({ error: "Not Found" }, { status: 404 });
+      if (ceiling !== "write") return Response.json({ error: "This route needs write access to this host; your access is read-only" }, { status: 403 });
+      return route.handler(request, { node, peer, client });
+    }
+    if (!procedure.hx.readOnly && ceiling !== "write") {
+      return Response.json({ error: `${procedure.module}.${procedure.action} changes this machine; your access to this host is read-only` }, { status: 403 });
+    }
     const ctx: ProcedureContext = { url, request, node, peer, client, otherWrites, ...(sink ? { audit: sink } : {}),
       ...(procedure.hx.access === "secret" ? { caller } : {}),
       ...(procedure.operatorOnly && operator ? { runOperator: work => work(operator) } : {}) };
