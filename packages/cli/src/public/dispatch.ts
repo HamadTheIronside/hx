@@ -15,6 +15,7 @@ import { checkPictureTarget, deliverPicture, mediaType, pictureHelp, readPicture
 import { eventLine, format, nodeSection, table, terminalSafe, type FormatOpts } from "../format.ts";
 import { enableHint, isOfficialPlugin } from "../plugin-names.ts";
 import { parseOperations } from "../spec.ts";
+import { isSpecs, renderSpecs } from "../specs-format.ts";
 import { parseSse } from "../sse.ts";
 import { HxError, isGroup, namedPeers } from "../tailnet-inventory.ts";
 import { fetchDirect } from "../tailnet-transport.ts";
@@ -418,6 +419,12 @@ export async function runPlugin(top: Top, deps: Deps, preferSelf = false): Promi
   finally { await cleanup(); }
 }
 
+/** A readable answer. The hardware inventory has its own view: the generic one folds wide rows into a field count. */
+function readable(op: Operation, node: string, data: unknown, opts: FormatOpts): string {
+  if (op.module === "specs" && op.action === "collect" && isSpecs(data)) return renderSpecs({ nodes: [{ node, inventory: data }] })!.split("\n").slice(2).join("\n");
+  return format(data, resultSchema(op), opts);
+}
+
 async function send(top: Top, targets: Target[], parsed: ParsedOp[], down: Unreachable[], deps: Deps): Promise<number> {
   const [module, action] = top.rest as [string, string];
   const failed = down.filter((d) => !d.skipped);
@@ -465,7 +472,7 @@ async function send(top: Top, targets: Target[], parsed: ParsedOp[], down: Unrea
       if (saved) deps.out((top.globals.json ? jsonValue(saved, deps) : format(saved, undefined, opts)) + "\n");
       return 0;
     }
-    deps.out(top.globals.json ? jsonValue(r.data, deps) + "\n" : format(r.data, resultSchema(built[0]!.target.op), opts) + "\n");
+    deps.out(top.globals.json ? jsonValue(r.data, deps) + "\n" : readable(built[0]!.target.op, built[0]!.target.node.peer.name, r.data, opts) + "\n");
     return 0;
   }
   const rows: { name: string; op?: Operation; r: Outcome }[] = [
@@ -481,7 +488,7 @@ async function send(top: Top, targets: Target[], parsed: ParsedOp[], down: Unrea
     deps.out(rows.filter(({ r }) => !r.skipped).map(({ name, op, r }) => {
       // The section names the node; the error need not repeat `@node: plugin action:`.
       const label = `@${name}: ${op?.module} ${op?.action}: `;
-      return nodeSection(name, r.ok ? { ok: true, body: format(r.data, resultSchema(op!), inner) }
+      return nodeSection(name, r.ok ? { ok: true, body: readable(op!, name, r.data, inner) }
         : { ok: false, error: r.error!.startsWith(label) ? r.error!.slice(label.length) : r.error! }, opts);
     }).join("\n\n") + "\n");
   }

@@ -50,6 +50,7 @@ The official commands are listed in the [plugin reference](/hx/docs/plugin-refer
 | `hx host install\|uninstall\|status` | Manages a systemd service that starts at boot on Linux or a launchd agent that starts at login on macOS. |
 | `hx update [--dry-run] [--rollback] [--status] [--auto]` | [Signed updates](/hx/docs/updates/) from this project's GitHub Releases. |
 | `hx [@all] health [--json]` | Checks this device and suggests fixes for setup problems. Combines results from every node serving `health`: exit 0 ok, 1 warn, 2 fail. A node that answered before and now doesn't is `unknown`. |
+| `hx [@<node>\|@all] specs [--section <name>]` | The hardware of this machine, or of the nodes you name |
 | `hx [@<node>\|@all] specs --diff [--section <name>]` | What hardware changed since your previous `--diff`, from a snapshot kept on this device (no serials, MACs or sensor readings). |
 | `hx mcp [--allow-run]` | Serves tools to agents over MCP stdio. |
 

@@ -4,9 +4,9 @@ import { join } from "node:path";
 import type { Top } from "../args.ts";
 import { cachedJson, publishJson, safeCacheKey } from "../cache.ts";
 import { jsonValue } from "../call-result.ts";
-import { SPECS_SECTIONS, type Specs, type SpecsSectionName } from "../../plugins/specs/wire.ts";
+import { SPECS_SECTIONS, type SpecsSectionName } from "../../plugins/specs/wire.ts";
 import { compareSpecs, snapshotSpecs } from "../specs-diff.ts";
-import { renderSpecs, specsHasErrors, type Report } from "../specs-format.ts";
+import { isSpecs, renderSpecs, specsHasErrors, type Report } from "../specs-format.ts";
 import { HxError } from "../tailnet-inventory.ts";
 import type { Deps } from "../types.ts";
 import { callOnce, hostsFor, selectTargets, unreachable, type Target } from "./dispatch.ts";
@@ -18,12 +18,6 @@ export function snapshotFile(deps: Pick<Deps, "env" | "homedir">, node: string) 
   const state = deps.env.XDG_STATE_HOME?.startsWith("/") ? deps.env.XDG_STATE_HOME : join(deps.homedir, ".local/state");
   return join(state, "hx", "specs", `${safeCacheKey(node)}.json`);
 }
-
-const isSpecs = (value: unknown): value is Specs => {
-  const s = value as Partial<Specs> | null;
-  return !!s && typeof s.node === "string" && typeof s.collectedAt === "number" && !!s.sections && typeof s.sections === "object"
-    && Object.values(s.sections).every((section) => Array.isArray(section?.rows) && section.rows.every((r) => !!r?.values));
-};
 
 function parseArgs(args: string[]) {
   const usage = () => new HxError(`usage: ${SPECS_DIFF_USAGE}`, 2);

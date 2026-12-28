@@ -223,6 +223,18 @@ const inventory = (ram: number, cpu = "A100"): Specs => ({ node: "lab", collecte
   memory: { complete: true, notes: [], rows: [{ id: "dimm0", kind: "dimm", values: { present: true, sizeBytes: ram } }] },
 } });
 
+test("bare specs shows this device's hardware in full, @node that node's, @all everyone's", async () => {
+  const f = fleet({ lab: stub(specs, () => inventory(1024)), shed: stub(specs, () => inventory(2048, "B200")) });
+  const own = await f.run("specs");
+  expect(own.code).toBe(0);
+  expect(own.out).toMatch(/^CPU\n  CPU · cpu\n    model: \w+\n    cores: 8/);
+  expect((await f.run("@shed", "specs")).out).toContain("model: B200");
+  const all = await f.run("@all", "specs");
+  expect(all.out).toContain("model: A100");
+  expect(all.out).toContain("model: B200");
+  expect((await f.run("@lab", "specs", "--help")).out).toContain("collect");
+});
+
 test("specs --diff compares with the previous --diff on this device and stores no identifiers", async () => {
   let current = inventory(1024);
   const f = fleet({ lab: stub(specs, () => current) });

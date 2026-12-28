@@ -5,6 +5,12 @@ export type Report = { nodes: { node: string; error?: string; skipped?: true; in
   changes?: (Pick<SpecRow, 'id' | 'kind'> & { section: string; change: string; before?: SpecRow['values']; after?: SpecRow['values'] })[] }[] };
 const report = (value: unknown) => value && typeof value === 'object' && 'nodes' in value && Array.isArray(value.nodes) ? value as Report : undefined;
 export const specsHasErrors = (value: unknown) => report(value)?.nodes.some(node => node.error && !node.skipped) === true;
+/** A hardware inventory as a host answers it. */
+export const isSpecs = (value: unknown): value is Specs => {
+  const s = value as Partial<Specs> | null;
+  return !!s && typeof s.node === 'string' && typeof s.collectedAt === 'number' && !!s.sections && typeof s.sections === 'object'
+    && Object.values(s.sections).every((section) => Array.isArray(section?.rows) && Array.isArray(section.notes) && section.rows.every((r) => !!r?.values));
+};
 const display = (key: string, value: SpecValue): string => {
   if (Array.isArray(value)) return value.join(', ') || 'none';
   if (typeof value === 'boolean') return value ? 'yes' : 'no';

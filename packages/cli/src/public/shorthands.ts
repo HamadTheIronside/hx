@@ -15,7 +15,7 @@ export const SHORTHAND_USAGE = [
   "hx [@<node>] svc status|start|stop|restart <unit> | svc list [pattern]",
   "hx [@<node>|@all] disk [--all]",
   "hx [@<node>] audit [--since 24h]",
-  "hx [@<node>|@all] specs --diff [--section <name>]",
+  "hx [@<node>|@all] specs [--diff] [--section <name>]",
   "hx [@all] health [--json]",
   "hx [@<node>] inbox add <text> | - | --file <path> [--title <title>]",
 ];
@@ -43,7 +43,7 @@ export function expand(top: Top): Shorthand {
   const [word] = top.rest;
   let args = top.rest.slice(1);
   const to = (rest: string[], selector = top.selector): Top => ({ ...top, selector, rest });
-  // Only for a bare flag list: `hx disk`, `hx audit --since 1h`, `hx specs --section cpu`.
+  // Only for a bare flag list: `hx disk`, `hx specs`, `hx audit --since 1h`, `hx specs --section cpu`.
   const flagsOnly = !args[0] || args[0].startsWith("-");
   switch (word) {
     case "disk":
@@ -51,7 +51,7 @@ export function expand(top: Top): Shorthand {
     case "audit":
       return flagsOnly && !(top.globals.help && !args.length) ? { top: to(["audit", "list", ...args]), preferSelf: true } : { top };
     case "specs":
-      return args[0]?.startsWith("-") ? { top: to(["specs", "collect", ...args]), preferSelf: true } : { top };
+      return flagsOnly && !(top.globals.help && !args.length) ? { top: to(["specs", "collect", ...args]), preferSelf: true } : { top };
     case "inbox":
       return args[0] === "add" && !top.globals.help ? { top: to(["inbox", ...inboxAdd(args.slice(1))]) } : { top };
     case "logs":
