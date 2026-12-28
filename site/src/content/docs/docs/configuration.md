@@ -69,11 +69,25 @@ By default a host accepts only devices signed in as its own user. `allowedLogins
 | `"tag:monitor": "read"` | Devices carrying that tag. A tagged device is admitted only through its tags. |
 
 - `read` reaches read-only commands only. A write answers `403`. It does reach every read-only command the host serves, including allowed journals and `specs collect --reveal`.
-- `write` reaches everything except secrets.
+- `write` reaches everything except secrets and other owner-only commands.
 - The node's owner always has `write`.
 - A tagged host has no owner, so it admits only the entries listed here.
 - [`secrets`](/hx/docs/plugin-reference/#secrets) ignores this list: node owner only.
 - The other person's device must also be able to reach port 7710 under your tailnet policy.
+
+### Limit an entry to some plugins
+
+An entry may be an object that names plugins (hx 0.3.9 or later, `"schemaVersion": 3`). This admits a CI runner to `deploy` and nothing else:
+
+```json
+{ "schemaVersion": 3, "modules": ["./deploy.ts"], "allowedLogins": { "tag:deploy": { "ceiling": "write", "plugins": ["deploy"] } } }
+```
+
+- `ceiling` is `read` or `write`, and applies to the listed plugins. `plugins` needs at least one name; an unknown key is an error. A name the host doesn't serve grants nothing.
+- The caller reaches only those plugins' commands, including their file transfers. Everything else answers `403`: other plugins, raw plugin routes (also a listed plugin's own), secrets and operator-only commands, and unknown paths.
+- `/.well-known/hx` and the OpenAPI document list only what that caller can reach.
+- A device with several tags: if any of them has a whole-host entry (`"read"` or `"write"`), only the whole-host entries apply, as if the limited ones weren't there. Otherwise the limited entries add up, each plugin at the highest ceiling of the entries that list it.
+- The node's owner is never limited.
 
 ## operator
 

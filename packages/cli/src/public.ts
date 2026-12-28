@@ -65,7 +65,7 @@ const HOST_DETAILS = (deps: Deps) => `  config   without --config: ${hostConfigP
            (macOS: the agent reads yours); no file serves the read-only plugins.
            --check-config validates a file and loads your plugins without serving
   keys     schemaVersion: ${HOST_CONFIG_SCHEMA}; plugins: names from hx plugin list; settings: per plugin, see hx plugin show <name>;
-           modules: your own plugins (local TypeScript files, relative to the config); allowedLogins: "<login>" or "tag:<name>" -> read|write
+           modules: your own plugins (local TypeScript files, relative to the config); allowedLogins: "<login>" or "tag:<name>" -> read|write|{ceiling, plugins}
            (default: only this node's own user); operator: {"user", "home"}, the account operator-only procedures run
            as (Linux: the host must run as root or as that account, hx host install --user root; macOS: your login only);
            listen: an IP address to bind instead of the Tailscale one, for a host behind a forwarded port (let only tailnet traffic reach it)

@@ -3,6 +3,8 @@
 // a host config may allow more logins and tagged nodes (`allowedLogins`), each with a ceiling: `read` reaches
 // read-only procedures only, `write` reaches everything. The owner is always `write`. A tagged host has no
 // owner, so only `allowedLogins` gets in. Everyone else is 403; an unreachable or logged-out tailscaled is 503.
+// An entry may name plugins (`{ceiling, plugins}`): its caller reaches only their procedures (core.ts enforces the
+// grant the gate hands on). A caller that also matches a whole-host entry gets that entry alone.
 // Which paths need the site owner is the build's choice (`ownerOnly`).
 // A call from this node's own address passes whois as the node itself, whichever OS account made it. Such a call
 // keeps its ceiling only when the connecting socket belongs to the host's own account, its operator account or root
@@ -14,14 +16,22 @@ import { ipBytes, type PeerUid } from "./peer-uid.ts";
 /** The most a caller may do: `read` reaches read-only procedures only. */
 export type Ceiling = "read" | "write";
 
-/** Login (case-insensitive) or `tag:<name>` -> ceiling. */
-export type AllowedLogins = Readonly<Record<string, Ceiling>>;
+/** An entry limited to the named plugins' procedures, at most `ceiling` there. */
+export interface PluginLimit { ceiling: Ceiling; plugins: readonly string[] }
+
+/** Login (case-insensitive) or `tag:<name>` -> ceiling for the whole host, or a plugin limit. */
+export type AllowedLogins = Readonly<Record<string, Ceiling | PluginLimit>>;
+
+/** What a plugin-limited caller may reach: plugin name -> ceiling. */
+export type Grant = ReadonlyMap<string, Ceiling>;
 
 export interface GateOptions {
   localapi: LocalApi;
   /** The app behind the gate; `ceiling` is the most this caller may do. `login` is the node owner's login, set
    * only when this call was checked with a fresh whois (secret-access routes). */
-  handle: (request: Request, peer: string, ceiling: Ceiling, login?: string, client?: Client) => Response | Promise<Response>;
+  handle: (request: Request, peer: string, ceiling: Ceiling, login?: string, client?: Client,
+    /** Set only for a plugin-limited caller: the app must refuse everything outside it. */
+    grant?: Grant) => Response | Promise<Response>;
   now: () => number;
   /** How long an accepted peer IP is reused. */
   cacheMs?: number;
@@ -48,7 +58,7 @@ export interface GateOptions {
 const clientOf = (who: Whois, login: string | undefined): Client =>
   ({ node: who.Node?.Name?.split(".")[0] ?? "", ...(login ? { login } : {}) });
 
-type Verdict = { ok: true; ceiling: Ceiling; login?: string; client?: Client } | { ok: false; status: 403 | 503; error: string };
+type Verdict = { ok: true; ceiling: Ceiling; login?: string; client?: Client; grant?: Grant } | { ok: false; status: 403 | 503; error: string };
 
 /** Whether `ip` is one of this node's own Tailscale addresses (whois then names this node itself). */
 function fromSelf(ip: string, own: readonly string[] | undefined): boolean {
@@ -59,15 +69,31 @@ function fromSelf(ip: string, own: readonly string[] | undefined): boolean {
 const refuse = (status: 403 | 503, error: string): Verdict => ({ ok: false, status, error });
 const higher = (a: Ceiling | undefined, b: Ceiling | undefined): Ceiling | undefined => a === "write" || b === "write" ? "write" : a ?? b;
 
+/** Every entry a caller matches: a whole-host one wins alone; limited ones add up, plugin by plugin. */
+function admit(entries: readonly (Ceiling | PluginLimit | undefined)[]): { ceiling: Ceiling; grant?: Grant } | undefined {
+  let whole: Ceiling | undefined;
+  let limited: Ceiling | undefined;
+  const grant = new Map<string, Ceiling>();
+  for (const entry of entries) {
+    if (typeof entry === "string") whole = higher(whole, entry);
+    else if (entry) {
+      limited = higher(limited, entry.ceiling);
+      for (const plugin of entry.plugins) grant.set(plugin, higher(grant.get(plugin), entry.ceiling)!);
+    }
+  }
+  if (whole) return { ceiling: whole };
+  return limited ? { ceiling: limited, grant } : undefined;
+}
+
 export function createGate(options: GateOptions) {
   const { localapi, handle, now } = options;
   const cacheMs = options.cacheMs ?? 10_000;
-  const accepted = new Map<string, { until: number; ceiling: Ceiling; client: Client }>();
-  const logins = new Map<string, Ceiling>();
-  const tags = new Map<string, Ceiling>();
-  for (const [name, ceiling] of Object.entries(options.allowedLogins ?? {})) {
+  const accepted = new Map<string, { until: number; ceiling: Ceiling; client: Client; grant?: Grant }>();
+  const logins = new Map<string, Ceiling | PluginLimit>();
+  const tags = new Map<string, Ceiling | PluginLimit>();
+  for (const [name, entry] of Object.entries(options.allowedLogins ?? {})) {
     const key = name.trim().toLowerCase();
-    (key.startsWith("tag:") ? tags : logins).set(key, ceiling);
+    (key.startsWith("tag:") ? tags : logins).set(key, entry);
   }
 
   /** Undefined when the account is trusted; else why a call from this machine itself is not. */
@@ -80,7 +106,7 @@ export function createGate(options: GateOptions) {
 
   async function decide(ip: string, port: number, secret: boolean, fresh: boolean): Promise<Verdict> {
     const cached = accepted.get(ip);
-    if (!secret && !fresh && cached && cached.until > now()) return { ok: true, ceiling: cached.ceiling, client: cached.client };
+    if (!secret && !fresh && cached && cached.until > now()) return { ok: true, ceiling: cached.ceiling, client: cached.client, ...(cached.grant ? { grant: cached.grant } : {}) };
     const status = await localapi.status();
     const { running, owner } = selfIdentity(status);
     if (!running) return refuse(503, "tailscale unavailable");
@@ -93,12 +119,12 @@ export function createGate(options: GateOptions) {
     if (who.status !== 200 || !who.body) return refuse(403, "not a tailnet peer");
     const { login, tags: peerTags } = callerIdentity(who.body);
     if (doubt && (secret || fresh)) return refuse(403, `forbidden: ${doubt}`);
-    let ceiling: Ceiling | undefined;
+    let admitted: ReturnType<typeof admit>;
     if (peerTags.length) {
       // A tagged node has no user: only its tags can admit it, never the login its profile shows.
       if (secret || fresh) return refuse(403, "tagged nodes are not allowed");
-      for (const tag of peerTags) ceiling = higher(ceiling, tags.get(tag));
-      if (!ceiling) return refuse(403, "tagged nodes are not allowed");
+      admitted = admit(peerTags.map(tag => tags.get(tag)));
+      if (!admitted) return refuse(403, "tagged nodes are not allowed");
     } else {
       if (!login) return refuse(403, "forbidden");
       if (secret) {
@@ -107,13 +133,13 @@ export function createGate(options: GateOptions) {
       }
       // Secret-access routes: the node owner only, whatever allowedLogins admits elsewhere.
       if (fresh) return login === owner ? { ok: true, ceiling: "write", login, client: clientOf(who.body, login) } : refuse(403, "forbidden");
-      ceiling = login === owner ? "write" : logins.get(login);
-      if (!ceiling) return refuse(403, "forbidden");
+      admitted = admit([login === owner ? "write" : logins.get(login)]);
+      if (!admitted) return refuse(403, "forbidden");
     }
     const client = clientOf(who.body, peerTags.length ? undefined : login);
-    if (doubt) return { ok: true, ceiling: "read", client };
-    if (doubt === undefined) accepted.set(ip, { until: now() + cacheMs, ceiling, client });
-    return { ok: true, ceiling, client };
+    if (doubt) return { ok: true, ...admitted, ceiling: "read", client };
+    if (doubt === undefined) accepted.set(ip, { until: now() + cacheMs, ...admitted, client });
+    return { ok: true, ...admitted, client };
   }
 
   return async (request: Request, server: { requestIP: (r: Request) => { address: string; port: number } | null }): Promise<Response> => {
@@ -129,6 +155,6 @@ export function createGate(options: GateOptions) {
     if (!peer) return refused(403, "unknown peer");
     const verdict = await decide(peer.address, peer.port, secret, fresh);
     if (!verdict.ok) return refused(verdict.status, verdict.error);
-    return handle(request, peer.address, verdict.ceiling, verdict.login, verdict.client);
+    return handle(request, peer.address, verdict.ceiling, verdict.login, verdict.client, verdict.grant);
   };
 }

@@ -2,9 +2,9 @@
 // schema 1 (hx 0.1: plugins, modules, settings). Older files are migrated in memory, one version at a time, and
 // never rewritten, so a 0.1 config keeps working unchanged. A file newer than this build is refused rather than
 // half-understood: an access rule hx cannot read must never be dropped silently. Schema 3 adds `operator`, and
-// later the optional `listen`: an hx without it refuses the key.
+// later the optional `listen` and the plugin-limited `allowedLogins` entry: an hx without them refuses the file.
 import { isIP } from "node:net";
-import type { AllowedLogins, Ceiling } from "./gate.ts";
+import type { AllowedLogins, Ceiling, PluginLimit } from "./gate.ts";
 
 export const HOST_CONFIG_SCHEMA = 3;
 
@@ -14,7 +14,7 @@ export interface HostConfig {
   plugins: string[];
   modules: string[];
   settings: Record<string, unknown>;
-  /** Callers admitted besides the owner: a login or `tag:<name>` -> `read` or `write`. */
+  /** Callers admitted besides the owner: a login or `tag:<name>` -> `read`, `write` or a plugin limit. */
   allowedLogins: AllowedLogins;
   /** The account operator-only procedures run as; unset, the host refuses them. */
   operator?: Operator;
@@ -31,7 +31,8 @@ const V3_KEYS = [...V2_KEYS, "operator", "listen"];
 
 export const CONFIG_SHAPE = `{"schemaVersion": ${HOST_CONFIG_SCHEMA}, "plugins": ["disk"], "modules": ["./plugin.ts"], "settings": {"<plugin>": {...}}, ` +
   `"allowedLogins": {"friend@example.com": "read", "tag:monitor": "read"}, "operator": {"user": "alice", "home": "/home/alice"}, "listen": "0.0.0.0"} ` +
-  `(all optional; modules lists your own plugins as local file paths only; settings only for listed plugins; allowedLogins ceilings are "read" or "write")`;
+  `(all optional; modules lists your own plugins as local file paths only; settings only for listed plugins; allowedLogins ceilings are "read" or "write", ` +
+  `or {"ceiling": "read" | "write", "plugins": ["<plugin>"]} to admit to those plugins only)`;
 
 export class ConfigError extends Error {}
 
@@ -52,18 +53,30 @@ function common(config: Record<string, unknown>) {
   return { plugins: plugins as string[], modules: modules as string[], settings };
 }
 
-function allowed(value: unknown): AllowedLogins {
+const PLUGIN = /^[a-z][a-z0-9]*$/;
+
+function pluginLimit(name: string, value: Record<string, unknown>, schema: number): PluginLimit {
+  const fail = () => new ConfigError(`allowedLogins: "${name}" must be {"ceiling": "read" | "write", "plugins": ["<plugin>", ...]} with at least one plugin and no other keys`);
+  if (schema < 3) throw new ConfigError(`allowedLogins: "${name}" limits plugins, which needs "schemaVersion": 3`);
+  const { ceiling, plugins } = value;
+  if (Object.keys(value).some(key => key !== "ceiling" && key !== "plugins") || (ceiling !== "read" && ceiling !== "write") ||
+      !Array.isArray(plugins) || !plugins.length || !plugins.every(plugin => typeof plugin === "string" && PLUGIN.test(plugin)) ||
+      new Set(plugins).size !== plugins.length) throw fail();
+  return { ceiling, plugins: plugins as string[] };
+}
+
+function allowed(value: unknown, schema: number): AllowedLogins {
   if (value === undefined) return {};
   if (!isObject(value)) throw new ConfigError(`allowedLogins: expected {"<login or tag:name>": "read" | "write"}`);
-  const out: Record<string, Ceiling> = {};
+  const out: Record<string, Ceiling | PluginLimit> = {};
   const seen = new Set<string>();
-  for (const [name, ceiling] of Object.entries(value)) {
+  for (const [name, entry] of Object.entries(value)) {
     if (!LOGIN.test(name) && !TAG.test(name)) throw new ConfigError(`allowedLogins: "${name}" is neither a login (name@domain) nor a tag (tag:name)`);
-    if (ceiling !== "read" && ceiling !== "write") throw new ConfigError(`allowedLogins: "${name}" must be "read" or "write"`);
+    if (!isObject(entry) && entry !== "read" && entry !== "write") throw new ConfigError(`allowedLogins: "${name}" must be "read" or "write"`);
     const key = name.toLowerCase();
     if (seen.has(key)) throw new ConfigError(`allowedLogins: "${name}" is listed twice`);
     seen.add(key);
-    out[name] = ceiling;
+    out[name] = isObject(entry) ? pluginLimit(name, entry, schema) : entry as Ceiling;
   }
   return out;
 }
@@ -112,10 +125,10 @@ export function migrateHostConfig(raw: unknown): { config: HostConfig; from: num
       if ("listen" in raw) throw new ConfigError(`listen needs "schemaVersion": 3`);
       throw new ConfigError(`expected ${CONFIG_SHAPE}`);
     }
-    return { config: { schemaVersion: HOST_CONFIG_SCHEMA, ...common(raw), allowedLogins: allowed(raw.allowedLogins) }, from: 2 };
+    return { config: { schemaVersion: HOST_CONFIG_SCHEMA, ...common(raw), allowedLogins: allowed(raw.allowedLogins, 2) }, from: 2 };
   }
   if (Object.keys(raw).some(key => !V3_KEYS.includes(key))) throw new ConfigError(`expected ${CONFIG_SHAPE}`);
-  return { config: { schemaVersion: HOST_CONFIG_SCHEMA, ...common(raw), allowedLogins: allowed(raw.allowedLogins),
+  return { config: { schemaVersion: HOST_CONFIG_SCHEMA, ...common(raw), allowedLogins: allowed(raw.allowedLogins, 3),
     ...(raw.operator !== undefined ? { operator: operator(raw.operator) } : {}),
     ...(raw.listen !== undefined ? { listen: listen(raw.listen) } : {}) }, from: 3 };
 }

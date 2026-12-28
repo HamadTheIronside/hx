@@ -661,3 +661,78 @@ describe("host config listen", () => {
     expect(await call("100.64.0.2:7710")).toBe(403);
   });
 });
+
+describe("plugin-limited allowedLogins", () => {
+  const limit = (ceiling: "read" | "write", ...plugins: string[]) => ({ ceiling, plugins });
+
+  test("config: both forms load; bad objects are refused, never widened", () => {
+    const allowedLogins = { "tag:deploy": limit("write", "deploy"), "alice@example.com": "read" as const };
+    expect(migrateHostConfig({ schemaVersion: 3, allowedLogins }).config.allowedLogins).toEqual(allowedLogins);
+    for (const bad of [{ ceiling: "write" }, limit("write"), { plugins: ["deploy"] }, limit("write", "De-ploy"), limit("write", "deploy", "deploy"),
+      { ceiling: "write", plugins: "deploy" }, { ...limit("write", "deploy"), plugin: ["svc"] }, { ceiling: "admin", plugins: ["deploy"] }]) {
+      expect(() => migrateHostConfig({ schemaVersion: 3, allowedLogins: { "tag:deploy": bad } })).toThrow(`"tag:deploy" must be {"ceiling"`);
+    }
+    expect(() => migrateHostConfig({ schemaVersion: 2, allowedLogins })).toThrow(`needs "schemaVersion": 3`);
+  });
+
+  test("end to end: only the listed plugins, within the ceiling; whole-host entries are unchanged", async () => {
+    const dir = tempDir();
+    writeFileSync(join(dir, "plugins.ts"), `
+      import { defineModule } from "@hx-exec/sdk";
+      const make = (name) => defineModule(name, [
+        { action: "show", summary: "Show", method: "GET", path: "/" + name, hx: { readOnly: true, scope: "read" }, response: { type: "object" }, handler: async () => ({}) },
+        { action: "run", summary: "Run", method: "POST", path: "/" + name, hx: { readOnly: false, scope: "write" }, response: { type: "object" }, handler: async () => ({}) },
+      ]);
+      export const procedures = [...make("deploy"), ...make("svc")];
+      export const routes = [{ prefix: "/raw", handler: () => new Response("raw") }];
+    `);
+    writeFileSync(join(dir, "host.json"), JSON.stringify({ schemaVersion: 3, modules: ["./plugins.ts"], allowedLogins: {
+      "tag:deploy": limit("write", "deploy"), "tag:watch": limit("read", "svc"), "tag:monitor": "read", "friend@example.com": limit("read", "deploy") } }));
+    const peers: Record<string, Whois> = { "100.64.0.9": user(OWNER), "100.64.0.2": user("friend@example.com"), "100.64.0.5": tagged(["tag:deploy"]),
+      "100.64.0.6": tagged(["tag:deploy", "tag:watch"]), "100.64.0.7": tagged(["tag:deploy", "tag:monitor"]) };
+    const listening = Promise.withResolvers<HostFetch>();
+    const io: HostIO = {
+      now: () => 1, log: () => {},
+      localapi: { status: async () => self(), whois: async addr => ({ status: 200, body: peers[addr.replace(/:\d+$/, "")]! }) },
+      serve: ({ port, fetch }) => (listening.resolve(fetch), { port, stop: () => {} }),
+      sleep: (_, signal) => new Promise(done => signal.aborted ? done() : signal.addEventListener("abort", () => done(), { once: true })),
+    };
+    const stop = new AbortController();
+    const done = publicHostCommand({ ...kitFor().deps, env: {}, signal: stop.signal, out: () => {} }, { config: join(dir, "host.json"), check: false }, io);
+    try {
+      const handler = await listening.promise;
+      const call = (ip: string, path: string, method = "GET") =>
+        handler(new Request(`http://100.64.0.1:7710${path}`, { method, headers: { host: "100.64.0.1:7710" } }), { requestIP: () => ({ address: ip, port: 1 }) });
+      const status = async (ip: string, path: string, method = "GET") => (await call(ip, path, method)).status;
+      const listed = async (ip: string) => {
+        const doc = await (await call(ip, "/.well-known/hx/openapi.json")).json() as { paths: Record<string, object> };
+        return Object.entries(doc.paths).flatMap(([path, item]) => Object.keys(item).map(method => `${method} ${path}`));
+      };
+      // Twice: the second round is answered from the gate's cache.
+      for (let round = 0; round < 2; round++) {
+        expect(await status("100.64.0.5", "/deploy")).toBe(200);
+        expect(await status("100.64.0.5", "/deploy", "POST")).toBe(200);
+        for (const path of ["/svc", "/raw", "/raw/x", "/mcp", "/nothing"]) expect(await status("100.64.0.5", path)).toBe(403);
+      }
+      expect(await status("100.64.0.2", "/deploy")).toBe(200);
+      expect(await status("100.64.0.2", "/deploy", "POST")).toBe(403);
+      expect(await listed("100.64.0.5")).toEqual(["get /deploy", "post /deploy"]);
+      expect(await listed("100.64.0.2")).toEqual(["get /deploy"]);
+      const wellKnown = await (await call("100.64.0.5", "/.well-known/hx")).json() as { modules: { name: string }[] };
+      expect(wellKnown.modules.map(m => m.name)).toEqual(["deploy"]);
+      // Two limited tags add up per plugin; write on one plugin does not reach the other.
+      expect(await status("100.64.0.6", "/deploy", "POST")).toBe(200);
+      expect(await status("100.64.0.6", "/svc")).toBe(200);
+      expect(await status("100.64.0.6", "/svc", "POST")).toBe(403);
+      // A whole-host entry applies alone.
+      expect(await status("100.64.0.7", "/svc")).toBe(200);
+      expect(await status("100.64.0.7", "/deploy", "POST")).toBe(403);
+      expect(await listed("100.64.0.7")).toHaveLength(4);
+      expect(await status("100.64.0.9", "/svc", "POST")).toBe(200);
+      expect(await status("100.64.0.9", "/raw")).toBe(200);
+    } finally {
+      stop.abort();
+      await done;
+    }
+  });
+});

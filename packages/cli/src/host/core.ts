@@ -4,7 +4,7 @@
 import { abortableSleep, checkRequest, errorResponse, MAX_BODY_BYTES, type Client, type Procedure, type Route } from "@hx-exec/sdk";
 import { HX_CONTRACT_GENERATION } from "../../../contract/src/generation.ts";
 import { contractHash, pluginHash, openApiDocument, WELL_KNOWN } from "./define.ts";
-import type { Ceiling } from "./gate.ts";
+import type { Ceiling, Grant } from "./gate.ts";
 import { tailscaleIPv4, type LocalApi } from "./localapi.ts";
 import type { PeerUid } from "./peer-uid.ts";
 
@@ -144,15 +144,24 @@ export interface CoreOptions {
 
 /** The well-known documents and procedure dispatch, with a count of in-flight writes. */
 export function hostCore(opts: CoreOptions) {
-  const doc = openApiDocument(opts.procedures, opts.node);
-  const names = [...new Set(opts.procedures.filter(p => !(p as { transportOnly?: boolean }).transportOnly).map(p => p.module))];
-  const modules: PluginEntry[] = names.map(name => ({ name, origin: opts.origins?.get(name) ?? "builtin", hash: pluginHash(doc, name) }));
-  const wellKnown = { node: opts.node, version: opts.version, contractGeneration: HX_CONTRACT_GENERATION, contractHash: contractHash(doc),
-    openapi: `${WELL_KNOWN}/openapi.json`, modules, ...(opts.plugins ? { plugins: opts.plugins } : {}) };
+  /** The two documents' contents for the given procedures and catalog entries. */
+  const describe = (procedures: readonly Procedure[], plugins: CoreOptions["plugins"]) => {
+    const doc = openApiDocument([...procedures], opts.node);
+    const names = [...new Set(procedures.filter(p => !(p as { transportOnly?: boolean }).transportOnly).map(p => p.module))];
+    const modules: PluginEntry[] = names.map(name => ({ name, origin: opts.origins?.get(name) ?? "builtin", hash: pluginHash(doc, name) }));
+    const wellKnown = { node: opts.node, version: opts.version, contractGeneration: HX_CONTRACT_GENERATION, contractHash: contractHash(doc),
+      openapi: `${WELL_KNOWN}/openapi.json`, modules, ...(plugins ? { plugins } : {}) };
+    return { doc, wellKnown };
+  };
+  const { doc, wellKnown } = describe(opts.procedures, opts.plugins);
   const routes = new Map(opts.procedures.map((p) => [`${p.method} ${p.path}`, p]));
   const raw = [...opts.routes ?? []].sort((a, b) => b.prefix.length - a.prefix.length);
   const rawRoute = (path: string) => raw.find(r => path === r.prefix || path.startsWith(`${r.prefix}/`));
   let activeWrites = 0;
+
+  /** Whether a plugin-limited caller may call this procedure. Secret-access and operator-only ones never. */
+  const granted = (p: Procedure, grant: Grant, ceiling: Ceiling) => grant.has(p.module) && p.hx.access !== "secret" && !p.operatorOnly &&
+    (p.hx.readOnly || (ceiling === "write" && grant.get(p.module) === "write"));
 
   async function tracked<T>(write: boolean, run: () => Promise<T>): Promise<T> {
     const n = write ? 1 : 0;
@@ -164,12 +173,25 @@ export function hostCore(opts: CoreOptions) {
     doc,
     wellKnown,
     tracked,
-    /** The two well-known documents, or undefined for any other request. */
-    documents(request: Request, url: URL): Response | undefined {
-      if (request.method !== "GET") return undefined;
-      if (url.pathname === WELL_KNOWN) return json(200, wellKnown);
-      if (url.pathname === wellKnown.openapi) return json(200, doc);
-      return undefined;
+    /** The two well-known documents, or undefined for any other request. A plugin-limited caller's list only what it can reach. */
+    documents(request: Request, url: URL, grant?: Grant, ceiling: Ceiling = "write"): Response | undefined {
+      if (request.method !== "GET" || (url.pathname !== WELL_KNOWN && url.pathname !== wellKnown.openapi)) return undefined;
+      const view = grant ? describe(opts.procedures.filter(p => granted(p, grant, ceiling)), opts.plugins?.filter(p => grant.has(p.name))) : { doc, wellKnown };
+      return json(200, url.pathname === WELL_KNOWN ? view.wellKnown : view.doc);
+    },
+    /**
+     * For a plugin-limited caller: the ceiling on the procedure it asks for, or the 403 for anything else (other
+     * plugins, raw routes, paths that do not exist).
+     */
+    limit(method: string, path: string, grant: Grant, ceiling: Ceiling): Ceiling | Response {
+      const procedure = routes.get(`${method} ${path}`);
+      if (!procedure || !grant.has(procedure.module) || procedure.hx.access === "secret" || procedure.operatorOnly) {
+        return json(403, { error: `Your access to this host is limited to these plugins: ${[...grant.keys()].join(", ")}` });
+      }
+      if (!granted(procedure, grant, ceiling)) {
+        return json(403, { error: `${procedure.module}.${procedure.action} changes this machine; your access to this plugin is read-only` });
+      }
+      return grant.get(procedure.module) === "write" ? ceiling : "read";
     },
     /** Paths of secret-access and operator-only procedures: the gate checks these with a fresh whois on every call. */
     freshPaths: new Set(opts.procedures.filter(p => p.hx.access === "secret" || p.operatorOnly).map(p => p.path)) as ReadonlySet<string>,
@@ -235,10 +257,15 @@ export function hostCore(opts: CoreOptions) {
  */
 export function createCoreApp(opts: CoreOptions) {
   const core = hostCore(opts);
-  const app = async (request: Request, peer = "", ceiling: Ceiling = "write", login?: string, client?: Client): Promise<Response> => {
+  const app = async (request: Request, peer = "", ceiling: Ceiling = "write", login?: string, client?: Client, grant?: Grant): Promise<Response> => {
     const url = new URL(request.url);
-    const document = core.documents(request, url);
+    const document = core.documents(request, url, grant, ceiling);
     if (document) return document;
+    if (grant) {
+      const allowed = core.limit(request.method, url.pathname, grant, ceiling);
+      if (allowed instanceof Response) return allowed;
+      ceiling = allowed;
+    }
     const target = core.target(request.method, url.pathname);
     const limit = byteLimit(target?.maxBodyBytes);
     const tooLarge = () => json(413, { error: "Request body too large" });

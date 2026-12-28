@@ -49,7 +49,7 @@ function presetConfig(settings: Partial<PluginSettings>, platform: string): Load
 /** `; allowed: a@x (read), tag:ci (read)` when the config admits callers besides the owner. */
 export function allowedSummary(allowed: AllowedLogins): string {
   const entries = Object.entries(allowed);
-  return entries.length ? `; allowed: ${entries.map(([name, ceiling]) => `${name} (${ceiling})`).join(", ")}` : "";
+  return entries.length ? `; allowed: ${entries.map(([name, entry]) => `${name} (${typeof entry === "string" ? entry : `${entry.ceiling}: ${entry.plugins.join(" ")}`})`).join(", ")}` : "";
 }
 
 /** What the public host supplies to plugins: paths under this user's home and XDG state directory. */
