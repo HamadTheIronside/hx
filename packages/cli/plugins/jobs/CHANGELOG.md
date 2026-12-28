@@ -5,6 +5,12 @@ The `jobs` official plugin (`jobs.list`, `GET /jobs`; `jobs.status`,
 own, its version is the hx build version (`YYYY.MM.DD-<sha>`); each heading
 below is the date part of the first build that carries the change.
 
+## 2026.12.28
+
+- Lists the jobs that plugin files declare (`export const jobs`) beside the OS timers: `service` shows the job's
+  summary and `status` has `type: "plugin"`. `jobs.run` starts one after `confirm: true` without an allowlist
+  and answers 409 while it is running.
+
 ## 2026.12.15
 
 - An incomplete launch agent inventory reports an error instead of silently omitting jobs.

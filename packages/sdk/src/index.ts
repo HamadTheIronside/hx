@@ -49,6 +49,8 @@ export interface ProcedureContext {
   /** The host's durable audit sink; resolves once the row is recorded, rejects when it could not be. */
   audit?: (row: AuditRow) => Promise<void>;
   otherWrites: () => number;
+  /** Set by the host for the `jobs` plugin's procedures. */
+  pluginJobs?: PluginJobs;
 }
 
 export interface Procedure {
@@ -115,6 +117,43 @@ export interface Route {
  * aborts `signal` on shutdown; it waits for a returned promise before it exits. A rejection is logged, not fatal.
  */
 export type PluginStart = (signal: AbortSignal) => void | Promise<void>;
+
+/**
+ * A scheduled job. Export a list of them as `jobs` from a plugin file. The host runs each on its schedule while it
+ * is running, never two runs of one job at once; a rejected run is logged and not retried. The official `jobs`
+ * plugin lists them and can run one now.
+ */
+export interface PluginJob {
+  /** Unique on the host: letters, digits, `_` and `-`. */
+  name: string;
+  /** One line. */
+  summary: string;
+  /** Five-field cron expression (minute hour day month weekday) in the host's local time; numbers only. */
+  schedule: string;
+  /** `signal` aborts when the host stops. */
+  run(signal: AbortSignal): void | Promise<void>;
+}
+
+/** A plugin job as the host tracks it, in memory since it started. */
+export interface PluginJobState {
+  name: string;
+  summary: string;
+  schedule: string;
+  running: boolean;
+  nextRunAt: number | null;
+  /** When the current or last run started. */
+  lastRunAt: number | null;
+  durationMs: number | null;
+  /** Null before the first run ends and while one is running. */
+  result: "ok" | "failed" | null;
+}
+
+/** The host's plugin jobs, as the `jobs` plugin sees them. */
+export interface PluginJobs {
+  list(): PluginJobState[];
+  /** Start a run without waiting for it; false when the job is already running or cannot start. */
+  run(name: string): boolean;
+}
 
 /** Give every procedure the same plugin name (the `module` field). The host validates the combined registry. */
 export function defineModule<M extends string, P extends Omit<Procedure, "module">>(plugin: M, procedures: P[]) {

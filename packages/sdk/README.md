@@ -58,5 +58,6 @@ A procedure that handles secrets sets `hx.access: "secret"`. The host then re-ch
 - `timeoutSeconds` and `maxBodyBytes` on a procedure or route replace the host's 45 s idle timeout and 32 KiB body limit.
 - Export `routes` (`Route[]`) for a proxy or agent on a path prefix. Routes are not listed as commands and need the `write` ceiling.
 - Export `start(signal)` for background work. The host aborts `signal` on shutdown and waits for it.
+- Export `jobs` (`PluginJob[]`: `name`, `summary`, five-field cron `schedule`, `run(signal)`) for scheduled work. The `jobs` plugin lists them and can run one now.
 
 See [Writing a plugin](https://hamadtheironside.github.io/hx/docs/writing-a-plugin/) for the fields, the loading rules and how to keep a plugin testable.

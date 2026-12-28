@@ -194,7 +194,7 @@ test("plugin files: routes and start are checked when the config loads", async (
   await expect(load(`export const routes = [{ prefix: "/a", handler: async () => new Response("") }, { prefix: "/a", handler: async () => new Response("") }];`))
     .rejects.toThrow("route /a is served twice");
   await expect(load(`export const start = 1; ${route(`prefix: "/a"`)}`)).rejects.toThrow("expected start to be a function");
-  await expect(load(`export const start = () => {};`)).rejects.toThrow("expected a nonempty named procedures or routes export");
+  await expect(load(`export const start = () => {};`)).rejects.toThrow("expected a nonempty named procedures, routes or jobs export");
   await expect(load(`export const procedures = [{ module: "a", action: "b", summary: "s", method: "GET", path: "/a", hx: { readOnly: true, scope: "read" },
     response: {}, timeoutSeconds: -5, handler: async () => ({}) }];`)).rejects.toThrow("expected a named procedures export");
   const loaded = await load(`export const start = () => {}; ${route(`prefix: "/a", timeoutSeconds: 0, maxBodyBytes: 10`)}`);

@@ -1,10 +1,11 @@
 import * as sdk from "@hx-exec/sdk";
-import type { PluginStart, Procedure, Route } from "@hx-exec/sdk";
+import type { PluginJob, PluginStart, Procedure, Route } from "@hx-exec/sdk";
 import { readFile, stat } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { HxError } from "../discovery.ts";
 import type { PluginOrigin } from "./core.ts";
 import { checkProcedures, WELL_KNOWN } from "./define.ts";
+import { validJob } from "./job-scheduler.ts";
 import { officialPlugins, pluginNames, unsupportedOn, type PluginCatalog } from "./plugins.ts";
 import { ConfigError, localPath, migrateHostConfig, type Operator } from "./config-schema.ts";
 import type { AllowedLogins } from "./gate.ts";
@@ -89,6 +90,8 @@ export interface LoadedConfig {
   routes: Route[];
   /** Background work from local plugins, in file order. */
   starts: PluginStart[];
+  /** Scheduled jobs from local plugins, in file order. */
+  jobs: PluginJob[];
   /** The account operator-only procedures run as. */
   operator?: Operator;
   /** The schema version the file was written in (it is migrated in memory, never rewritten). */
@@ -135,11 +138,12 @@ export async function loadHostConfig(file: string, builtins: Procedure[],
   let local = 0;
   const routes: Route[] = [];
   const starts: PluginStart[] = [];
+  const jobs: PluginJob[] = [];
   for (const entry of modules) {
     // Resolve to a regular file before import so a specifier can never select a package or URL.
     const path = resolve(dirname(file), entry);
     if (!(await stat(path).catch(() => undefined))?.isFile()) throw fail(`${entry}: expected a local file`);
-    let exported: { procedures?: unknown; routes?: unknown; start?: unknown };
+    let exported: { procedures?: unknown; routes?: unknown; start?: unknown; jobs?: unknown };
     try { exported = await import(path); }
     catch { throw fail(`${entry}: import failed, check the plugin file's syntax and local dependencies`); }
     const procedures = exported.procedures ?? [];
@@ -151,7 +155,15 @@ export async function loadHostConfig(file: string, builtins: Procedure[],
       throw fail(`${entry}: expected routes to be [{prefix: "/path", handler}] outside ${WELL_KNOWN}`);
     }
     if (exported.start !== undefined && typeof exported.start !== "function") throw fail(`${entry}: expected start to be a function`);
-    if (!procedures.length && !pluginRoutes.length) throw fail(`${entry}: expected a nonempty named procedures or routes export`);
+    const pluginJobs = exported.jobs ?? [];
+    if (!Array.isArray(pluginJobs) || !pluginJobs.every(validJob)) {
+      throw fail(`${entry}: expected jobs to be [{name, summary, schedule: "<five-field cron>", run}]`);
+    }
+    if (!procedures.length && !pluginRoutes.length && !pluginJobs.length) throw fail(`${entry}: expected a nonempty named procedures, routes or jobs export`);
+    for (const job of pluginJobs as PluginJob[]) {
+      if (jobs.some(j => j.name === job.name)) throw fail(`${entry}: job ${job.name} is declared twice`);
+      jobs.push(job);
+    }
     for (const route of pluginRoutes as Route[]) {
       if (routes.some(r => r.prefix === route.prefix)) throw fail(`${entry}: route ${route.prefix} is served twice`);
       routes.push(route);
@@ -162,5 +174,5 @@ export async function loadHostConfig(file: string, builtins: Procedure[],
     local += procedures.length;
     check(entry);
   }
-  return { procedures: registry, origins, plugins, local, allowedLogins, routes, starts, ...(operator ? { operator } : {}), schemaVersion: migrated.from };
+  return { procedures: registry, origins, plugins, local, allowedLogins, routes, starts, jobs, ...(operator ? { operator } : {}), schemaVersion: migrated.from };
 }

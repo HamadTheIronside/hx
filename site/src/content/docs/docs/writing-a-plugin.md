@@ -91,7 +91,7 @@ if (!bed) fail(400, "Missing bed", "pass --bed <name>");
 ## Rules
 
 - Paths in `modules` are local files, absolute or relative to the config.
-- Each file exports a nonempty array named `procedures`, or [`routes`](/hx/docs/sdk-reference/#route), or both. It may also export [`start`](/hx/docs/sdk-reference/#start).
+- Each file exports a nonempty array named `procedures`, or [`routes`](/hx/docs/sdk-reference/#route), or both. It may also export [`start`](/hx/docs/sdk-reference/#start). A file may export only [`jobs`](/hx/docs/sdk-reference/#jobs).
 - Plugin names use lowercase letters and digits. Actions may also use capitals. Both start with a lowercase letter.
 - Each `<plugin>.<action>` ID and each method and path must be unique, including against enabled plugins.
 - Paths under `/.well-known/hx` are reserved.

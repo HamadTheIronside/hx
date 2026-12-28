@@ -16,7 +16,7 @@ description: The types and helpers exported by @hx-exec/sdk.
 | `fail(status, message, hint?)` | Throws a `ProcedureError`. |
 | `isProcedureError(e)` | True for a `ProcedureError`. |
 
-A plugin file exports the result as `procedures`. It may also export [`routes`](#route) and a [`start`](#start) function.
+A plugin file exports the result as `procedures`. It may also export [`routes`](#route) a [`start`](#start) function and scheduled [`jobs`](#jobs).
 
 ## `Procedure`
 
@@ -113,6 +113,32 @@ accepting only one peer address, is up to the handler.
 `export async function start(signal: AbortSignal)` runs background work for as long as the host runs. The host
 calls it at startup, not for `--check-config`. It aborts `signal` on shutdown and waits for the returned promise
 before it exits. If `start` throws, the host logs the error and keeps serving.
+
+## `jobs`
+
+`export const jobs: PluginJob[]` declares scheduled work. The host runs it whether or not the `jobs` plugin is
+enabled. `--check-config` validates the entries.
+
+```ts
+import type { PluginJob } from "@hx-exec/sdk";
+
+export const jobs: PluginJob[] = [
+  { name: "cleanup", summary: "Delete old downloads", schedule: "20 * * * *", run: async (signal) => cleanup(signal) },
+];
+```
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `name` | `string` | Unique on the host: letters, digits, `_` and `-`. |
+| `summary` | `string` | One line. |
+| `schedule` | `string` | Five-field cron expression (numbers, `*`, lists, ranges, `/step`) in the host's local time. |
+| `run` | `(signal) => void \| Promise<void>` | The work. `signal` aborts when the host stops. |
+
+A job never overlaps itself: a run that is due while the last one is still going is skipped. A failure is logged and
+not retried. Run state is kept in memory and lost on restart.
+
+With the `jobs` plugin enabled, `hx @<node> jobs list` shows these jobs beside the timers, `jobs status` reads one and
+`jobs run --timer <name> --yes` starts one now.
 
 ## `Command`
 

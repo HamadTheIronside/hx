@@ -4,7 +4,8 @@
 // Secret-access procedures get a fresh whois on every call (node owner only, whatever allowedLogins says) and an
 // append-only audit file ($XDG_STATE_HOME/hx/audit.jsonl, default ~/.local/state/hx/audit.jsonl). Operator-only
 // procedures get the same fresh owner check and run their commands as the config's `operator` account. Local
-// plugins may add raw routes (unadvertised, write ceiling) and background work (`start`, stopped on shutdown).
+// plugins may add raw routes (unadvertised, write ceiling), background work (`start`) and scheduled `jobs`, both
+// stopped on shutdown.
 import type { ProcedureContext } from "@hx-exec/sdk";
 import { HxError } from "../discovery.ts";
 import type { Deps } from "../types.ts";
@@ -15,6 +16,7 @@ import { lookupAccount, operatorExec, operatorIdentity } from "./operator-exec.t
 import { operatorLifecycle } from "./operator-lifecycle.ts";
 import { defaultAuditFile, fileAuditSink } from "./audit-sink.ts";
 import { createGate } from "./gate.ts";
+import { scheduleJobs } from "./job-scheduler.ts";
 import { hostPeerUid } from "./peer-uid.ts";
 import { hostLocalApi } from "./localapi.ts";
 import { defaultGapFile } from "../../plugins/gap/io.ts";
@@ -40,7 +42,7 @@ export function publicHostOptions(args: string[]) {
 function presetConfig(settings: Partial<PluginSettings>, platform: string): LoadedConfig {
   const origins = new Map();
   const plugins = readOnlyPreset(undefined, platform);
-  return { procedures: enablePlugins([], origins, plugins, { settings, platform }), origins, plugins, local: 0, allowedLogins: {}, routes: [], starts: [], schemaVersion: HOST_CONFIG_SCHEMA };
+  return { procedures: enablePlugins([], origins, plugins, { settings, platform }), origins, plugins, local: 0, allowedLogins: {}, routes: [], starts: [], jobs: [], schemaVersion: HOST_CONFIG_SCHEMA };
 }
 
 /** `; allowed: a@x (read), tag:ci (read)` when the config admits callers besides the owner. */
@@ -123,6 +125,8 @@ export async function publicHostCommand(deps: Deps, options: { config?: string; 
   const stop = new AbortController();
   const background = AbortSignal.any([deps.signal, stop.signal]);
   const started = loaded.starts.map(start => Promise.resolve().then(() => start(background)).catch(onError));
+  const jobs = scheduleJobs(loaded.jobs, io, background, io.log);
+  procedures = procedures.map(p => p.module === "jobs" ? { ...p, handler: ctx => p.handler({ ...ctx, pluginJobs: jobs }) } : p);
   return followAddress(io, deps.signal, where => {
     let bound = port;
     node = where.node;
@@ -140,6 +144,6 @@ export async function publicHostCommand(deps: Deps, options: { config?: string; 
   }).finally(async () => {
     stop.abort();
     await operations.shutdown();
-    await Promise.all(started);
+    await Promise.all([...started, jobs.stopped()]);
   });
 }

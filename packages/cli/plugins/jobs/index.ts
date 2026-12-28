@@ -2,8 +2,11 @@
 // jobs.run starts the service a timer activates now, only for timers in the host's allowlist (settings.jobs.timers,
 // empty by default), after confirm: true, and only when that service is a loaded, idle oneshot. One
 // `systemctl start --no-block` that is never retried, then one re-read that must show the new run.
-import { defineModule } from "@hx-exec/sdk";
+// Jobs that plugin files declare (`ctx.pluginJobs`) are listed beside the timers on every platform; jobs.run starts
+// one after confirm: true, without an allowlist (the host owner installed the file that declares it).
+import { defineModule, type PluginJobState, type PluginJobs } from "@hx-exec/sdk";
 import { PATTERN, UNIT } from "../../src/machine-wire.ts";
+import { globRegex } from "../svc/darwin.ts";
 import { realJobsDeps } from "./io.ts";
 
 /** A finished systemctl call. */
@@ -262,25 +265,50 @@ const jobProps = { timer: string, service: string, enabled: { type: "boolean" },
 const statusSchema = { type: "object", properties: { ...jobProps, load: string, active: string, sub: string, type: string,
   allowed: { type: "boolean" }, runBlocked: { type: ["string", "null"] } } } as const;
 
+/** A plugin job as a timer row: `service` carries its summary, `type` "plugin" marks it in status. */
+const pluginRow = (job: PluginJobState): Job => ({ timer: job.name, service: job.summary, enabled: true, schedule: job.schedule,
+  nextRunAt: job.nextRunAt, lastRunAt: job.lastRunAt, result: job.running ? "running" : job.result ?? "unknown", durationMs: job.durationMs });
+const pluginStatus = (job: PluginJobState): JobStatus => ({ ...pluginRow(job), load: "loaded", active: job.running ? "activating" : "inactive",
+  sub: job.running ? "running" : "waiting", type: "plugin", allowed: true, runBlocked: job.running ? `${job.name} is already running` : null });
+const pluginJob = (jobs: PluginJobs | undefined, name: unknown) => jobs?.list().find((job) => job.name === name);
+
+/** Start the plugin job a run request names; undefined when it names none, so the platform's timers answer. */
+async function runPluginJob(request: Request, jobs: PluginJobs | undefined) {
+  if (!jobs?.list().length) return undefined;
+  const input = await request.clone().json().catch(() => undefined) as { timer?: unknown } | null | undefined;
+  const name = pluginJob(jobs, input?.timer)?.name;
+  if (name === undefined) return undefined;
+  await runRequest(request, () => name, "Invalid job name", new Set([name]));
+  if (!jobs.run(name)) fail(409, pluginStatus(pluginJob(jobs, name)!).runBlocked ?? `${name} cannot start: hx host is stopping`);
+  return { ok: true, timer: name, service: pluginJob(jobs, name)!.summary, disposition: "started", status: pluginStatus(pluginJob(jobs, name)!) };
+}
+
 /** jobs' procedures over a platform's handlers: one wire shape for every backend. */
 export function jobsProcedures(handlers: JobsHandlers) {
   return defineModule("jobs", [
     { action: "list", method: "GET", path: "/jobs", summary: "List scheduled jobs: schedule, next and last run, result",
       hx: { readOnly: true, scope: "read" }, query: { pattern: { ...string, pattern: PATTERN.source } },
       response: { type: "array", items: { type: "object", properties: jobProps } },
-      handler: ({ url, request }) => answer(async () => {
+      handler: ({ url, request, pluginJobs }) => answer(async () => {
         const pattern = url.searchParams.get("pattern") ?? undefined;
         if (pattern !== undefined && !PATTERN.test(pattern)) fail(400, "Invalid timer pattern");
-        return handlers.list(pattern, request.signal);
+        const timers = await handlers.list(pattern, request.signal) as Job[];
+        const match = pattern === undefined ? undefined : globRegex(pattern) ?? fail(400, "Invalid timer pattern");
+        const own = (pluginJobs?.list() ?? []).filter((job) => !match || match.test(job.name)).map(pluginRow);
+        return own.length ? [...timers, ...own].sort((a, b) => a.timer.localeCompare(b.timer)) : timers;
       }) },
     { action: "status", method: "GET", path: "/jobs/status", summary: "Get a scheduled job, its service's state and whether jobs run allows it",
       hx: { readOnly: true, scope: "read" }, query: { timer: timerSchema }, requiredQuery: ["timer"], response: statusSchema,
-      handler: ({ url, request }) => answer(() => handlers.status(url.searchParams.get("timer") ?? undefined, request.signal)) },
+      handler: ({ url, request, pluginJobs }) => answer(async () => {
+        const timer = url.searchParams.get("timer") ?? undefined;
+        const job = pluginJob(pluginJobs, timer);
+        return job ? pluginStatus(job) : handlers.status(timer, request.signal);
+      }) },
     { action: "run", method: "POST", path: "/jobs/run", summary: "Run an allowlisted timer's oneshot service now (never retried)",
       hx: { readOnly: false, scope: "actions", confirm: true },
       body: { type: "object", properties: { timer: timerSchema, confirm: { type: "boolean" } }, required: ["timer"] },
       response: { type: "object", properties: { ok: { type: "boolean" }, timer: string, service: string, disposition: string, status: statusSchema } },
-      handler: ({ request }) => answer(() => handlers.run(request)) },
+      handler: ({ request, pluginJobs }) => answer(async () => await runPluginJob(request, pluginJobs) ?? handlers.run(request)) },
   ]);
 }
 
