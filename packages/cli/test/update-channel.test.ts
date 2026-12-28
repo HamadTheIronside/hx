@@ -5,7 +5,7 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, 
 import { join } from "node:path";
 import { generateKey, nextRelease, rotationDrill, signKeyring, signRelease, type Signer } from "../scripts/release-sign.ts";
 import { publicMain } from "../src/public.ts";
-import { autoUpdate, readChannelState, rollback, scheduleAutoUpdate, selfUpdateBlocker, TRUST_ROOT, updateFromChannel } from "../src/update-channel/apply.ts";
+import { autoUpdate, downloadRelease, readChannelState, rollback, scheduleAutoUpdate, selfUpdateBlocker, TRUST_ROOT, updateFromChannel } from "../src/update-channel/apply.ts";
 import { autoDue, inWindow, parseUpdatePolicy, type UpdatePolicy } from "../src/update-channel/policy.ts";
 import { parseKeyring, signerFromPem, unconfigured, type Keyring, type Role } from "../src/update-channel/trust.ts";
 import { makeKit, type Kit } from "./helpers.ts";
@@ -79,6 +79,18 @@ const tamper = (bytes: Uint8Array, edit: (o: { artifacts: Record<string, { sha25
 };
 
 describe("signed channel", () => {
+  test("downloads another platform's verified binary without installing", async () => {
+    const { k, ch, installed } = setup();
+    publish(ch, { version: "0.2.0", sequence: 2 });
+    const dir = join(k.home, "out");
+    const options = { dir, channel: "stable", root: V1, platform: "darwin-arm64" };
+    await expect(downloadRelease(k.deps, { ...options, version: "9.9.9" })).rejects.toThrow("offers 0.2.0, not 9.9.9");
+    expect(await downloadRelease(k.deps, options)).toBe(0);
+    expect(readdirSync(dir)).toEqual(["hx-darwin-arm64"]);
+    expect(readFileSync(join(dir, "hx-darwin-arm64"), "utf8")).toBe(binary("0.2.0").toString());
+    expect(installed()).toBe(binary(OLD).toString());
+  });
+
   test("verifies keyring, manifest, attestation and digest, then swaps atomically and keeps the previous build", async () => {
     const { k, ch, installed, strays, update } = setup();
     publish(ch, { version: "0.2.0", sequence: 2 });

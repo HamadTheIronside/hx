@@ -32,6 +32,9 @@ import { gapPlugin } from "../../plugins/gap/index.ts";
 import { realGapDeps, type RealGapOptions } from "../../plugins/gap/io.ts";
 import { secretsPlugin, secretsProcedures, type SecretsSettings } from "../../plugins/secrets/index.ts";
 import { realStoreIO } from "../../plugins/secrets/io.ts";
+import { forwardStore } from "../../plugins/secrets/forward.ts";
+import { type SecretsForward } from "../../plugins/secrets/index.ts";
+import { realDeps } from "../deps.ts";
 import { svcPlugin, type SvcSettings } from "../../plugins/svc/index.ts";
 import { realSvcDeps } from "../../plugins/svc/io.ts";
 import { dockerPlugin, type DockerSettings } from "../../plugins/docker/index.ts";
@@ -105,8 +108,8 @@ export interface PluginSettings {
   /** The relay config: `targets` by name ({mac, broadcast?, port?}) and `packets`; validated. Callers name a target only. */
   wake: unknown;
   gap: RealGapOptions;
-  /** Required, no defaults: repo, remote, branch, files (alias -> SOPS YAML path) and ageKeyFile; validated. */
-  secrets: SecretsSettings;
+  /** Required, no defaults: repo, remote, branch, files (alias -> SOPS YAML path) and ageKeyFile, or only forwardTo; validated. */
+  secrets: SecretsSettings | SecretsForward;
   /** `units`: exact unit names svc.start/stop/restart may change (a bare name is a .service); default none. Reads are
    * unrestricted. Validated. */
   svc: SvcSettings;
@@ -158,7 +161,8 @@ export const officialPlugins: OfficialCatalog = {
     settings: {
       protected: "true refuses every action (default false)",
       actions: "allowed actions: suspend, reboot, poweroff (default suspend only)",
-      delaySeconds: "seconds between apply and the action, 1 to 300 (default 3)" },
+      delaySeconds: "seconds between apply and the action, 1 to 300 (default 3)",
+      checks: "extra idle checks: {name, command: [\"/program\", ...]} (idle when it exits 0) or {name, process: \"<regex>\"} (busy while a ps line matches); default none" },
     changelog: "apps/hx/cli/plugins/power/CHANGELOG.md", procedures: settings => mac() ? powerDarwinPlugin(realDarwinPowerDeps(), settings) : powerPlugin(realPowerDeps(), settings) },
   wake: { summary: "Wake-on-LAN relay: magic packets to machines named in this host's config", access: "write",
     settings: {
@@ -174,8 +178,10 @@ export const officialPlugins: OfficialCatalog = {
       remote: "Git remote to push to, such as origin (required)",
       branch: "branch to commit to, such as main (required)",
       files: "alias -> SOPS YAML path inside the repo, 1 to 32 (required)",
-      ageKeyFile: "absolute path of the age identity that decrypts them (required)" }, requiresSettings: true, changelog: "apps/hx/cli/plugins/secrets/CHANGELOG.md",
-    procedures: settings => settings === undefined ? secretsProcedures() : secretsPlugin(settings, realStoreIO) },
+      ageKeyFile: "absolute path of the age identity that decrypts them (required)",
+      forwardTo: "instead of all the above: the tailnet node that holds the store; this host checks and audits each call, then forwards it there" }, requiresSettings: true, changelog: "apps/hx/cli/plugins/secrets/CHANGELOG.md",
+    procedures: settings => settings === undefined ? secretsProcedures() : secretsPlugin(settings, realStoreIO, Date.now,
+      node => forwardStore(node, realDeps(new AbortController().signal))) },
   svc: { summary: "Services (systemd; macOS: launchd agents): list and status of any unit; start, stop or restart units in this host's allowlist", access: "write",
     settings: {
       units: "units start, stop and restart may change, exact names; a bare name is a .service (default none). Reads cover every unit" },

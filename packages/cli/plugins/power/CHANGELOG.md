@@ -5,6 +5,10 @@ The `power` official plugin (`power.plan`, `GET /power`; `power.apply`,
 version (`YYYY.MM.DD-<sha>`); each heading below is the date part of the first
 build that carries the change.
 
+## 2026.12.28
+
+- `checks`: extra idle checks. `{name, command}` is idle when the program exits 0; `{name, process}` is busy while a `ps` line matches the regular expression. Both show in the plan and `force` may override them.
+
 ## 2026.12.15
 
 - Runs on macOS: suspend is `pmset sleepnow`; reboot and poweroff go through System Events (`osascript`) and need

@@ -106,6 +106,7 @@ that account's home. The host refuses such a plugin unless the config names the 
 | `power` | `protected` | true refuses every action (default false) |
 | `power` | `actions` | allowed actions: suspend, reboot, poweroff (default suspend only) |
 | `power` | `delaySeconds` | seconds between apply and the action, 1 to 300 (default 3) |
+| `power` | `checks` | extra idle checks: {name, command: ["/program", ...]} (idle when it exits 0) or {name, process: "<regex>"} (busy while a ps line matches); default none |
 | `wake` | `targets` | machines callers may wake: name -> {mac, broadcast?, port?} (default none) |
 | `wake` | `packets` | magic packets per wake, 1 to 10 (default 3) |
 | `secrets` | `repo` | absolute path of the Git checkout holding the SOPS files (required) |
@@ -113,6 +114,7 @@ that account's home. The host refuses such a plugin unless the config names the 
 | `secrets` | `branch` | branch to commit to, such as main (required) |
 | `secrets` | `files` | alias -> SOPS YAML path inside the repo, 1 to 32 (required) |
 | `secrets` | `ageKeyFile` | absolute path of the age identity that decrypts them (required) |
+| `secrets` | `forwardTo` | instead of all the above: the tailnet node that holds the store; this host checks and audits each call, then forwards it there |
 | `svc` | `units` | units start, stop and restart may change, exact names; a bare name is a .service (default none). Reads cover every unit |
 | `docker` | `containers` | containers action may start, stop or restart, exact names (default none). Reads cover every container |
 | `docker` | `socket` | Docker Engine socket, absolute path (default /var/run/docker.sock) |

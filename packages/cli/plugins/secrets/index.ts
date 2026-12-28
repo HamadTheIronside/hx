@@ -8,7 +8,7 @@
 // every refusal the plugin sees leaves an audit row: who, what, which target, the outcome. Never a value.
 //
 // There are no defaults: the host config names the repository, remote, branch, files and age key. Enable it
-// on one host, the one that holds the age key.
+// on one host, the one that holds the age key; other hosts may set only `forwardTo` to that node's name.
 import { defineModule, type AuditRow, type ProcedureContext } from "@hx-exec/sdk";
 import { gitSopsStore, SecretsProblem, type SecretsSettings, type SecretsStore, type StoreIO } from "./store.ts";
 import { ALIAS, EXPIRY_WITHIN_DAYS, MAX_EXPIRY_WITHIN_DAYS, MAX_VALUE_BYTES, secretTarget, secretValue } from "./wire.ts";
@@ -22,9 +22,18 @@ const REMOTE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;
 const BRANCH = /^[A-Za-z0-9][A-Za-z0-9_.\/-]{0,127}$/;
 const FILE = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}(?:\/[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}){0,15}\.ya?ml$/;
 
-/** Validate host-supplied settings. Every key is required; nothing is defaulted. */
-export function secretsSettings(value: unknown): SecretsSettings {
+/** `{"forwardTo": "<node>"}`: serve the procedures here, against the store on that node. */
+export interface SecretsForward { forwardTo: string }
+const NODE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$/;
+
+/** Validate host-supplied settings: `forwardTo` alone, or every store key; nothing is defaulted. */
+export function secretsSettings(value: unknown): SecretsSettings | SecretsForward {
   if (!isObject(value)) throw new Error(`expected {${SETTING_KEYS.map(k => `"${k}"`).join(", ")}}; secrets has no defaults`);
+  if (value.forwardTo !== undefined) {
+    if (Object.keys(value).length > 1) throw new Error("forwardTo cannot be combined with other settings: the store is on that node");
+    if (typeof value.forwardTo !== "string" || !NODE.test(value.forwardTo)) throw new Error("forwardTo: expected a tailnet node name");
+    return { forwardTo: value.forwardTo };
+  }
   const unknown = Object.keys(value).find(k => !(SETTING_KEYS as readonly string[]).includes(k));
   if (unknown !== undefined) throw new Error(`unknown key "${unknown}" (expected ${SETTING_KEYS.join(", ")})`);
   const missing = SETTING_KEYS.find(k => value[k] === undefined);
@@ -223,8 +232,13 @@ export function secretsProcedures(store?: SecretsStore) {
 }
 
 /** The plugin from validated settings and real (or injected) process access. No IO until a handler runs. */
-export function secretsPlugin(settings: unknown, io: (settings: SecretsSettings) => StoreIO, now: () => number = Date.now) {
+export function secretsPlugin(settings: unknown, io: (settings: SecretsSettings) => StoreIO, now: () => number = Date.now,
+  forward?: (node: string) => SecretsStore) {
   const config = secretsSettings(settings);
+  if ("forwardTo" in config) {
+    if (!forward) throw new Error("forwardTo is not available here");
+    return secretsProcedures(forward(config.forwardTo));
+  }
   return secretsProcedures(gitSopsStore(config, io(config), now));
 }
 

@@ -3,7 +3,7 @@
 import { spawn } from "node:child_process";
 import { spawnLines, type LineRunner } from "../disk/io.ts";
 import type { PowerAction, PowerCheck, PowerCheckState, PowerDeps } from "./index.ts";
-import { PROBE_TIMEOUT_MS } from "./io.ts";
+import { PROBE_TIMEOUT_MS, runCondition } from "./io.ts";
 import { AUTOMATION_REFUSED, automationSupport, darwinScheduleArgv, fileTransfers, localActivity, result, sleepAssertions, sleepSupport,
   SYSTEM_EVENTS_PROBE } from "./darwin.ts";
 
@@ -42,6 +42,7 @@ export function realDarwinPowerDeps(options: RealDarwinPowerOptions = {}): Power
     : probe("Power support", async (signal) => automationSupport(action, (await exec(SYSTEM_EVENTS_PROBE, signal)).join("\n")), "blocked", AUTOMATION_REFUSED);
 
   return {
+    condition: (check) => runCondition(check, run, ["/bin/ps", "-ww", "-axo", "args="], deadline()),
     now: options.now ?? Date.now,
     token: options.token ?? (() => crypto.randomUUID()),
     async inspect(action, otherWrites) {

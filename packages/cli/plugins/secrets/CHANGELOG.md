@@ -5,6 +5,10 @@ The `secrets` official plugin (`secrets.list`, `secrets.check`, `secrets.set`,
 version (`YYYY.MM.DD-<sha>`); each heading below is the date part of the first
 build that carries the change.
 
+## 2026.12.28
+
+- `forwardTo: "<node>"` (alone, instead of the store settings): this host opens no store. It checks and audits each call, then makes one request to that node, which checks and audits again.
+
 ## 2026.12.14
 
 - Official plugin `secrets`, opt-in with `access: "secret"`: never in the

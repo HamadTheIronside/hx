@@ -280,6 +280,38 @@ export async function updateFromChannel(deps: Deps, opts: UpdateOptions): Promis
   return { code: 0, from: deps.version, to: manifest.version };
 }
 
+export const DOWNLOAD_PLATFORMS = ["linux-x64", "linux-arm64", "darwin-arm64"] as const;
+
+export interface DownloadOptions extends Pick<UpdateOptions, "channel" | "root"> {
+  dir: string;
+  /** One of {@link DOWNLOAD_PLATFORMS}; default this device's. */
+  platform?: string;
+  /** Refuse unless the channel offers exactly this version. */
+  version?: string;
+  json?: boolean;
+}
+
+/** Verify a release as an update does and write its binary into `dir`; installs nothing. */
+export async function downloadRelease(deps: Deps, opts: DownloadOptions): Promise<number> {
+  const [platform, arch] = opts.platform ? opts.platform.split("-") : [deps.platform, deps.arch];
+  const target = { ...deps, platform: platform as Deps["platform"], arch: arch! };
+  const state = await readChannelState(deps);
+  const r = await resolveRelease(target, state, opts.channel, opts.root);
+  const { version, sequence } = r.manifest;
+  if (opts.version !== undefined && opts.version !== version) throw new HxError(`the ${opts.channel} channel offers ${version}, not ${opts.version}; nothing was downloaded`);
+  await mkdir(opts.dir, { recursive: true });
+  const file = join(opts.dir, r.asset);
+  const staged = `${file}.${randomUUID()}`;
+  try {
+    await downloadArtifact(deps, `${channelBase(deps)}/${r.artifact.path}`, r.artifact, staged);
+    await rename(staged, file);
+  } finally { await rm(staged, { force: true }); }
+  await writeChannelState(deps, { ...state, keyring: Math.max(state.keyring ?? 0, r.keyring.version), sequence, version });
+  deps.out(opts.json ? `${JSON.stringify({ version, sequence, commit: r.commit, sha256: r.artifact.sha256, file })}\n`
+    : `hx ${version} (${opts.channel} #${sequence}, commit ${r.commit.slice(0, 12)}) verified and written to ${file}\n`);
+  return 0;
+}
+
 /** Swap back to the executable the last update replaced, and keep automatic updates off that release. */
 export async function rollback(deps: Deps): Promise<number> {
   const blocker = selfUpdateBlocker(deps);

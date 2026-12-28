@@ -1,7 +1,7 @@
 // The real machine behind the power plugin: logind (busctl, loginctl), systemd inhibitors, ps, logger and
 // systemd-run. Self-contained (node: and Bun only), so the plugin loads by file path on any light host.
 import { spawnLines, type LineRunner } from "../disk/io.ts";
-import type { PowerAction, PowerCheck, PowerCheckState, PowerDeps } from "./index.ts";
+import type { PowerAction, PowerCheck, PowerCheckState, PowerCondition, PowerDeps } from "./index.ts";
 
 /** Per-probe deadline. */
 export const PROBE_TIMEOUT_MS = 5_000;
@@ -22,6 +22,26 @@ export interface RealPowerOptions {
 }
 
 const result = (check: string, state: PowerCheckState, detail: string): PowerCheck => ({ check, state, detail });
+
+/** One configured check. A command that fails, is missing or times out counts as busy: force may override it. */
+export async function runCondition(check: PowerCondition, run: LineRunner, ps: string[], signal: AbortSignal): Promise<PowerCheck> {
+  const lines = async (argv: string[]) => {
+    const out: string[] = [];
+    for await (const line of run(argv, signal)) out.push(line);
+    return out;
+  };
+  if ("command" in check) {
+    try { await lines(check.command); } catch { return result(check.name, "busy", `${check.name}: the check command did not succeed`); }
+    return result(check.name, "idle", `${check.name}: the check command succeeded`);
+  }
+  try {
+    const processes = await lines(ps);
+    if (!processes.length) throw new Error("Empty process list");
+    const pattern = new RegExp(check.process);
+    return processes.some((line) => pattern.test(line.trimStart())) ? result(check.name, "busy", `${check.name}: a matching process is running`)
+      : result(check.name, "idle", `${check.name}: no matching process`);
+  } catch { return result(check.name, "unknown", `Could not inspect processes for ${check.name}`); }
+}
 
 export function realPowerDeps(options: RealPowerOptions = {}): PowerDeps {
   const run = options.run ?? spawnLines;
@@ -84,6 +104,7 @@ export function realPowerDeps(options: RealPowerOptions = {}): PowerDeps {
   });
 
   return {
+    condition: (check) => runCondition(check, run, ["ps", "-ww", "-eo", "comm=,args="], deadline()),
     now,
     token: options.token ?? (() => crypto.randomUUID()),
     async inspect(action, otherWrites) {

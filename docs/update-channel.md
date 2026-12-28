@@ -10,6 +10,7 @@ Code: [`packages/cli/src/update-channel/`](../packages/cli/src/update-channel), 
 hx update                 # verify and install the newest signed release
 hx update --dry-run       # verify everything, download nothing large, install nothing
 hx update --channel beta  # another channel for this run
+hx update --download <dir> --platform linux-arm64   # verify, write hx-linux-arm64 into <dir>, install nothing
 hx update --rollback      # swap back to the build the last update replaced
 hx update --status        # policy, channel URL, accepted release, last automatic result
 hx update --auto          # one automatic run: obeys update.auto and the window (for cron/launchd)

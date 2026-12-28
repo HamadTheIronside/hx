@@ -31,10 +31,10 @@ import { specsDiff } from "./public/specs-diff.ts";
 import { configPath, loginResolver, readClientConfig } from "./public/login.ts";
 import { MCP_HELP, MCP_USAGE, parseMcpFlags, publicMcp } from "./public/mcp.ts";
 import { PLUGIN_SHOW_USAGE, showPlugin } from "./public/plugin-show.ts";
-import { autoUpdate, channelBase, readChannelState, rollback, scheduleAutoUpdate, selfUpdateBlocker, updateFromChannel } from "./update-channel/apply.ts";
+import { autoUpdate, channelBase, DOWNLOAD_PLATFORMS, downloadRelease, readChannelState, rollback, scheduleAutoUpdate, selfUpdateBlocker, updateFromChannel } from "./update-channel/apply.ts";
 import { autoDue, DAYS, type UpdatePolicy } from "./update-channel/policy.ts";
 
-export const UPDATE_USAGE = "hx update [--dry-run] [--channel <name>] | hx update --auto | hx update --rollback | hx update --status [--json] | hx @<node>|@all update";
+export const UPDATE_USAGE = "hx update [--dry-run] [--channel <name>] | hx update --auto | hx update --rollback | hx update --status [--json] | hx update --download <dir> [--platform linux-x64|linux-arm64|darwin-arm64] [--version <x.y.z>] [--json] | hx @<node>|@all update";
 
 /** Where a command may run: on this device only, or also probed / executed against @node (and @all). */
 type Reach = "local" | "node" | "all" | "required";
@@ -282,17 +282,22 @@ function updateCommand(top: Top, deps: Deps): Promise<number> | number {
   const args = top.rest.slice(1);
   let channel: string | undefined;
   const flags: string[] = [];
+  const download: Partial<Record<"download" | "platform" | "version", string>> = {};
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
+    const [, key, value] = /^--(download|platform|version)(?:=(.*))?$/.exec(arg) ?? [];
     if (arg === "--channel") channel = args[++i];
     else if (arg.startsWith("--channel=")) channel = arg.slice(10);
+    else if (key) download[key as keyof typeof download] = value ?? args[++i] ?? "";
     else flags.push(arg);
   }
   const mode = flags.filter((f) => f === "--auto" || f === "--rollback" || f === "--status");
   const usageError = () => new HxError(`usage: ${UPDATE_USAGE}`, 2);
   if (top.passthrough || top.globals.yes || top.globals.full || mode.length > 1 || flags.some((f) => !["--auto", "--rollback", "--status", "--dry-run"].includes(f)) ||
       (channel !== undefined && !/^[a-z][a-z0-9-]{0,31}$/.test(channel)) || (mode.length && (channel !== undefined || flags.includes("--dry-run"))) ||
-      (top.globals.json && mode[0] !== "--status")) throw usageError();
+      (top.globals.json && mode[0] !== "--status" && download.download === undefined) ||
+      (Object.keys(download).length && (!download.download || mode.length || flags.includes("--dry-run") || top.selector ||
+        (download.platform !== undefined && !(DOWNLOAD_PLATFORMS as readonly string[]).includes(download.platform))))) throw usageError();
   return (async () => {
     if (top.selector) {
       // --auto is this device's own policy; a host gets one from hx host install --auto-update.
@@ -304,6 +309,10 @@ function updateCommand(top: Top, deps: Deps): Promise<number> | number {
     if (mode[0] === "--status") return updateStatus(deps, policy, Boolean(top.globals.json));
     if (mode[0] === "--rollback") return rollback(deps);
     if (mode[0] === "--auto") return autoUpdate(deps, policy);
+    if (download.download) {
+      return downloadRelease(deps, { dir: download.download, channel: channel ?? policy.channel, json: Boolean(top.globals.json),
+        ...(download.platform ? { platform: download.platform } : {}), ...(download.version !== undefined ? { version: download.version } : {}) });
+    }
     return (await updateFromChannel(deps, { channel: channel ?? policy.channel, dryRun: flags.includes("--dry-run") })).code;
   })();
 }

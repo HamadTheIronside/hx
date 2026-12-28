@@ -12,7 +12,12 @@ export interface PowerCheck { check: string; state: PowerCheckState; detail: str
 
 export interface PowerIntent { procedure: "power.apply"; node: string; peer: string; action: PowerAction; force: boolean; checks: PowerCheck[] }
 
+/** An extra idle check: `command` is idle when it exits 0; `process` is busy while a command line matches it. */
+export type PowerCondition = { name: string; command: string[] } | { name: string; process: string };
+
 export interface PowerDeps {
+  /** Run one configured check, bounded; never throws. */
+  condition?(check: PowerCondition): Promise<PowerCheck>;
   /** Milliseconds since the epoch. */
   now(): number;
   /** A fresh unguessable token. */
@@ -32,15 +37,33 @@ export interface PowerSettings {
   actions: PowerAction[];
   /** Seconds between power.apply answering and the action starting. */
   delaySeconds: number;
+  /** Idle checks beyond the built-in ones. */
+  checks: PowerCondition[];
 }
 
-export const DEFAULT_POWER_SETTINGS: Readonly<PowerSettings> = Object.freeze({ protected: false, actions: ["suspend" as PowerAction], delaySeconds: 3 });
-const SETTING_KEYS = ["protected", "actions", "delaySeconds"];
+export const DEFAULT_POWER_SETTINGS: Readonly<PowerSettings> = Object.freeze({ protected: false, actions: ["suspend" as PowerAction], delaySeconds: 3, checks: [] });
+const SETTING_KEYS = ["protected", "actions", "delaySeconds", "checks"];
+
+const text = (v: unknown): v is string => typeof v === "string" && v.length > 0 && v.length <= 4096 && !v.includes("\0");
+
+function condition(value: unknown): PowerCondition {
+  const bad = () => new Error('checks: each entry is {name, command: ["/absolute/program", ...]} or {name, process: "<regex>"}');
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw bad();
+  const { name, command, process, ...rest } = value as Record<string, unknown>;
+  if (Object.keys(rest).length || !text(name) || (command === undefined) === (process === undefined)) throw bad();
+  if (command !== undefined) {
+    if (!Array.isArray(command) || !command.every(text) || !command[0]?.startsWith("/")) throw bad();
+    return { name, command: [...command] };
+  }
+  if (!text(process)) throw bad();
+  try { new RegExp(process); } catch { throw new Error(`checks: "${name}" has an invalid regular expression`); }
+  return { name, process };
+}
 
 /** Validate host-supplied settings (`{"settings": {"power": {...}}}`), filling in defaults. */
 export function powerSettings(value: unknown): PowerSettings {
-  if (value === undefined) return { ...DEFAULT_POWER_SETTINGS, actions: [...DEFAULT_POWER_SETTINGS.actions] };
-  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("expected an object with protected, actions or delaySeconds");
+  if (value === undefined) return { ...DEFAULT_POWER_SETTINGS, actions: [...DEFAULT_POWER_SETTINGS.actions], checks: [] };
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("expected an object with protected, actions, delaySeconds or checks");
   const input = value as Record<string, unknown>;
   const unknownKey = Object.keys(input).find((key) => !SETTING_KEYS.includes(key));
   if (unknownKey !== undefined) throw new Error(`unknown key "${unknownKey}" (expected ${SETTING_KEYS.join(", ")})`);
@@ -61,6 +84,10 @@ export function powerSettings(value: unknown): PowerSettings {
     const delay = input.delaySeconds;
     if (typeof delay !== "number" || !Number.isInteger(delay) || delay < 1 || delay > 300) throw new Error("delaySeconds must be an integer from 1 to 300");
     settings.delaySeconds = delay;
+  }
+  if (input.checks !== undefined) {
+    if (!Array.isArray(input.checks) || input.checks.length > 32) throw new Error("checks must be an array of at most 32 entries");
+    settings.checks = input.checks.map(condition);
   }
   return settings;
 }
@@ -104,6 +131,11 @@ export function powerProcedures(deps: PowerDeps, settings: unknown, unscheduled:
     : !config.actions.includes(action)
       ? { check: "Allowed actions", state: "blocked", detail: `${action} is not enabled on this host (settings.power.actions)` }
       : undefined;
+  const inspect = async (action: PowerAction, otherWrites: () => number) => {
+    const [builtIn, extra] = await Promise.all([deps.inspect(action, otherWrites), Promise.all(config.checks.map(async check =>
+      deps.condition ? deps.condition(check) : { check: check.name, state: "unknown" as const, detail: `Could not run ${check.name}` }))]);
+    return [...builtIn, ...extra];
+  };
   const reply = (node: string, action: PowerAction, force: boolean, checks: PowerCheck[]) => ({
     node, action, force, protected: config.protected, allowed: allowedBy(checks, force), checks, delaySeconds: config.delaySeconds,
   });
@@ -129,7 +161,7 @@ export function powerProcedures(deps: PowerDeps, settings: unknown, unscheduled:
         if (forces.length > 1 || (forces[0] !== undefined && forces[0] !== "true" && forces[0] !== "false")) return fail(400, "Expected a boolean force");
         const force = forces[0] === "true";
         const refused = policy(action);
-        const checks = refused ? [refused] : await deps.inspect(action, otherWrites);
+        const checks = refused ? [refused] : await inspect(action, otherWrites);
         const plan = reply(node, action, force, checks);
         if (!plan.allowed) return { ...plan, token: null };
         const now = deps.now();
@@ -166,7 +198,7 @@ export function powerProcedures(deps: PowerDeps, settings: unknown, unscheduled:
         plans.delete(body.token);
         applying = true;
         try {
-          const checks = await deps.inspect(plan.action, otherWrites);
+          const checks = await inspect(plan.action, otherWrites);
           if (plan.expiresAt <= deps.now()) return fail(409, "Power plan expired during recheck; run power.plan again");
           if (!allowedBy(checks, plan.force)) {
             return fail(409, `${plan.action} refused: ${checks.filter(({ state }) => state !== "idle").map(({ detail }) => detail).join("; ")}`);
