@@ -1,0 +1,149 @@
+{
+  "schema": {
+    "type": "object",
+    "properties": {
+      "at": {
+        "type": "number",
+        "x-hx-format": "epoch-ms"
+      },
+      "headline": {
+        "type": "string"
+      },
+      "pools": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "state": {
+              "type": "string"
+            },
+            "sizeBytes": {
+              "type": "number",
+              "x-hx-format": "bytes"
+            },
+            "usedBytes": {
+              "type": "number",
+              "x-hx-format": "bytes"
+            },
+            "usePct": {
+              "type": "number",
+              "x-hx-format": "percent"
+            },
+            "trend": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "x-hx-format": "hidden"
+            },
+            "vdevs": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "type": "string"
+                  },
+                  "tempC": {
+                    "type": "number",
+                    "x-hx-format": "celsius"
+                  }
+                }
+              },
+              "x-hx-summary": [
+                "id",
+                "state"
+              ]
+            },
+            "scan": {
+              "type": "object",
+              "properties": {
+                "state": {
+                  "type": "string"
+                },
+                "lastEndAt": {
+                  "type": "number",
+                  "x-hx-format": "epoch-ms"
+                },
+                "durationMs": {
+                  "type": "number",
+                  "x-hx-format": "duration-ms"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "data": {
+    "at": 1796943600000,
+    "headline": "One pool needs attention",
+    "pools": [
+      {
+        "name": "alpha",
+        "state": "ONLINE",
+        "sizeBytes": 4000000000000,
+        "usedBytes": 1200000000000,
+        "usePct": 30.0,
+        "trend": [
+          1,
+          2,
+          3
+        ],
+        "vdevs": [
+          {
+            "id": "disk-a",
+            "state": "ONLINE",
+            "tempC": 34
+          },
+          {
+            "id": "disk-b",
+            "state": "ONLINE",
+            "tempC": 41.25
+          }
+        ],
+        "scan": {
+          "state": "FINISHED",
+          "lastEndAt": 1796857200000,
+          "durationMs": 5400000
+        }
+      },
+      {
+        "name": "beta",
+        "state": "DEGRADED",
+        "sizeBytes": 4000000000000,
+        "usedBytes": 3100000000000,
+        "usePct": 77.5,
+        "trend": [
+          1,
+          2,
+          3
+        ],
+        "vdevs": [
+          {
+            "id": "disk-a",
+            "state": "ONLINE",
+            "tempC": 34
+          },
+          {
+            "id": "disk-b",
+            "state": "DEGRADED",
+            "tempC": 41.25
+          }
+        ],
+        "scan": {
+          "state": "FINISHED",
+          "lastEndAt": 1796857200000,
+          "durationMs": 5400000
+        }
+      }
+    ]
+  }
+}

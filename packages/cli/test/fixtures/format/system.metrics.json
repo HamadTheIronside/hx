@@ -1,0 +1,67 @@
+{
+  "schema": {
+    "type": "object",
+    "properties": {
+      "node": {
+        "type": "string"
+      },
+      "cpuPct": {
+        "type": "number",
+        "x-hx-format": "percent"
+      },
+      "tempC": {
+        "type": "number",
+        "x-hx-format": "celsius"
+      },
+      "netBytesPerSec": {
+        "type": "number",
+        "x-hx-format": "bytes-per-sec"
+      },
+      "load": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        }
+      },
+      "cpuTrend": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        },
+        "x-hx-format": "hidden"
+      },
+      "memory": {
+        "type": "object",
+        "properties": {
+          "totalBytes": {
+            "type": "number",
+            "x-hx-format": "bytes"
+          },
+          "freeBytes": {
+            "type": "number",
+            "x-hx-format": "bytes"
+          }
+        }
+      }
+    }
+  },
+  "data": {
+    "node": "server",
+    "cpuPct": 33.8,
+    "tempC": 49,
+    "netBytesPerSec": 6506,
+    "load": [
+      0.1,
+      0.2,
+      0.3
+    ],
+    "cpuTrend": [
+      1,
+      2
+    ],
+    "memory": {
+      "totalBytes": 68719476736,
+      "freeBytes": 1073741824
+    }
+  }
+}

@@ -1,0 +1,10 @@
+At          2026-12-10 23:00 UTC (5 min ago)
+Level       ok
+Fresh       yes
+Running     no
+Upload cap  3.42 MiB/s
+
+Stages (2)
+  NAME       SCOPE               STATE      LAST SUCCESS AT       SNAPSHOT AGE  NEXT RUN AT
+  documents  Example documents…  completed  2026-12-10 07:00 UTC   16 h 16 min  2026-12-11 06:00 UTC
+  archive    Older copies        waiting    2026-12-09 07:00 UTC      1 d 16 h  2026-12-12 06:00 UTC

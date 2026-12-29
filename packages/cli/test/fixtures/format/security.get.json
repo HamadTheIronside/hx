@@ -1,0 +1,67 @@
+{
+  "schema": {
+    "type": "object",
+    "properties": {
+      "at": {
+        "type": "number",
+        "x-hx-format": "epoch-ms"
+      },
+      "verdict": {
+        "type": "string"
+      },
+      "checks": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "ok": {
+              "type": "boolean"
+            },
+            "detail": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "counts": {
+        "type": "object",
+        "properties": {
+          "passed": {
+            "type": "number"
+          },
+          "failed": {
+            "type": "number"
+          }
+        }
+      }
+    }
+  },
+  "data": {
+    "at": 1796943600000,
+    "verdict": "attention",
+    "checks": [
+      {
+        "id": "disk-encryption",
+        "ok": true,
+        "detail": "all volumes encrypted"
+      },
+      {
+        "id": "updates",
+        "ok": false,
+        "detail": "12 packages on server are waiting for an update; the oldest has been waiting for nine days and needs a restart"
+      },
+      {
+        "id": "firewall",
+        "ok": true,
+        "detail": ""
+      }
+    ],
+    "counts": {
+      "passed": 2,
+      "failed": 1
+    }
+  }
+}

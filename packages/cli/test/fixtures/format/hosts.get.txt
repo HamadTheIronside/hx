@@ -1,0 +1,11 @@
+Warnings  -
+
+Hosts (2)
+  NAME    ONLINE   UPTIME  MEMORY                         TAGS            LAST SEEN AT
+  laptop  yes     3 d 9 h  total 16.0 GiB, used 8.00 GiB  desk, portable  2026-12-10 23:00 UTC
+  server  no          0 s  total 64.0 GiB, used 0 B       -               2026-12-10 16:00 UTC
+
+  laptop
+    Memory  total 16.0 GiB, used 8.00 GiB
+  server
+    Memory  total 64.0 GiB, used 0 B

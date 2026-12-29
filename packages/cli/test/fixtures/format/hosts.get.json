@@ -1,0 +1,84 @@
+{
+  "schema": {
+    "type": "object",
+    "properties": {
+      "hosts": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "online": {
+              "type": "boolean"
+            },
+            "uptimeSeconds": {
+              "type": "number",
+              "x-hx-format": "duration-s"
+            },
+            "memory": {
+              "type": "object",
+              "properties": {
+                "totalBytes": {
+                  "type": "number",
+                  "x-hx-format": "bytes"
+                },
+                "usedBytes": {
+                  "type": "number",
+                  "x-hx-format": "bytes"
+                }
+              }
+            },
+            "tags": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "lastSeenAt": {
+              "type": "number",
+              "x-hx-format": "epoch-ms"
+            }
+          }
+        }
+      },
+      "warnings": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "data": {
+    "hosts": [
+      {
+        "name": "laptop",
+        "online": true,
+        "uptimeSeconds": 294287,
+        "memory": {
+          "totalBytes": 17179869184,
+          "usedBytes": 8589934592
+        },
+        "tags": [
+          "desk",
+          "portable"
+        ],
+        "lastSeenAt": 1796943600000
+      },
+      {
+        "name": "server",
+        "online": false,
+        "uptimeSeconds": 0,
+        "memory": {
+          "totalBytes": 68719476736,
+          "usedBytes": 0
+        },
+        "tags": [],
+        "lastSeenAt": 1796918400000
+      }
+    ],
+    "warnings": []
+  }
+}

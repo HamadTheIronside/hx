@@ -1,0 +1,9 @@
+At       2026-12-10 23:00 UTC (5 min ago)
+Verdict  attention
+Counts   passed 2, failed 1
+
+Checks (3)
+  ID               OK   DETAIL
+  disk-encryption  yes  all volumes encrypted
+  updates          no   12 packages on server are waiting for an update; the oldest has been waitin…
+  firewall         yes  -

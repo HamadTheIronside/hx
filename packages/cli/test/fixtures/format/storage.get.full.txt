@@ -1,0 +1,25 @@
+At        2026-12-10 23:00 UTC (5 min ago)
+Headline  One pool needs attention
+
+Pools (2)
+  alpha
+    State  ONLINE
+    Size   3.64 TiB
+    Used   1.09 TiB
+    Use    30 %
+    Scan   state FINISHED, last end at 2026-12-09 23:00 UTC, duration 1 h 30 min
+    Vdevs (2)
+      ID      STATE      TEMP
+      disk-a  ONLINE    34 °C
+      disk-b  ONLINE  41.3 °C
+
+  beta
+    State  DEGRADED
+    Size   3.64 TiB
+    Used   2.82 TiB
+    Use    77.5 %
+    Scan   state FINISHED, last end at 2026-12-09 23:00 UTC, duration 1 h 30 min
+    Vdevs (2)
+      ID      STATE        TEMP
+      disk-a  ONLINE      34 °C
+      disk-b  DEGRADED  41.3 °C

@@ -1,0 +1,86 @@
+{
+  "schema": {
+    "type": "object",
+    "properties": {
+      "at": {
+        "type": "number",
+        "x-hx-format": "epoch-ms"
+      },
+      "level": {
+        "type": "string"
+      },
+      "fresh": {
+        "type": "boolean"
+      },
+      "running": {
+        "type": "boolean"
+      },
+      "uploadCap": {
+        "type": "number",
+        "x-hx-format": "bytes-per-sec"
+      },
+      "stages": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "scope": {
+              "type": "string"
+            },
+            "state": {
+              "type": "string"
+            },
+            "lastSuccessAt": {
+              "type": "number",
+              "x-hx-format": "epoch-ms"
+            },
+            "snapshotAgeMs": {
+              "type": "number",
+              "x-hx-format": "duration-ms"
+            },
+            "nextRunAt": {
+              "type": "number",
+              "x-hx-format": "epoch-ms"
+            },
+            "error": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        }
+      }
+    }
+  },
+  "data": {
+    "at": 1796943600000,
+    "level": "ok",
+    "fresh": true,
+    "running": false,
+    "uploadCap": 3586000,
+    "stages": [
+      {
+        "name": "documents",
+        "scope": "Example documents, photo library exports and the settings needed to read them again",
+        "state": "completed",
+        "lastSuccessAt": 1796886000000,
+        "snapshotAgeMs": 58614211,
+        "nextRunAt": 1796968800000,
+        "error": null
+      },
+      {
+        "name": "archive",
+        "scope": "Older copies",
+        "state": "waiting",
+        "lastSuccessAt": 1796799600000,
+        "snapshotAgeMs": 144000000,
+        "nextRunAt": 1797055200000,
+        "error": null
+      }
+    ]
+  }
+}
