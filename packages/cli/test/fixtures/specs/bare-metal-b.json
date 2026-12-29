@@ -1,0 +1,10 @@
+{
+  "virtualization": "none\n",
+  "cpu": "{\"lscpu\":[{\"field\":\"Architecture:\",\"data\":\"x86_64\"},{\"field\":\"CPU(s):\",\"data\":\"20\"},{\"field\":\"Model name:\",\"data\":\"Example Hybrid CPU\"},{\"field\":\"Socket(s):\",\"data\":\"1\"}]}",
+  "topology": "0,0,0\n1,0,0\n2,0,1\n3,0,1\n4,0,2\n5,0,2\n6,0,3\n7,0,3\n8,0,4\n9,0,4\n10,0,5\n11,0,5\n12,0,6\n13,0,7\n14,0,8\n15,0,9\n16,0,10\n17,0,11\n18,0,12\n19,0,13\n",
+  "cpuCore": "0-11",
+  "cpuAtom": "12-19",
+  "pci": "0000:01:00.0 \"VGA compatible controller [0300]\" \"NVIDIA Corporation [10de]\" \"AD104 [GeForce RTX 4070 Ti] [2782]\"\n",
+  "nv": "NVIDIA GeForce RTX 4070 Ti, 00000000:01:00.0, 12282\n",
+  "dimensions": "Memory Device\n\tSize: No Module Installed\n\tLocator: DIMM0\n\tType: Unknown\n\nMemory Device\n\tSize: 16 GB\n\tLocator: DIMM1\n\tType: DDR5\n\tTotal Width: 64 bits\n\tData Width: 64 bits\n\tPart Number: EXAMPLE-D5-A\n\tSerial Number: SERIAL0021\n\tConfigured Memory Speed: 6000 MT/s\n\tSpeed: 6000 MT/s\n\nMemory Device\n\tSize: No Module Installed\n\tLocator: DIMM2\n\tType: Unknown\n\nMemory Device\n\tSize: 16 GB\n\tLocator: DIMM3\n\tType: DDR5\n\tTotal Width: 64 bits\n\tData Width: 64 bits\n\tPart Number: EXAMPLE-D5-A\n\tSerial Number: SERIAL0023\n\tConfigured Memory Speed: 6000 MT/s\n\tSpeed: 6000 MT/s\n\n"
+}

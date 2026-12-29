@@ -1,0 +1,5 @@
+{
+  "virtualization": "kvm\n",
+  "cpu": "{\"lscpu\":[{\"field\":\"Architecture:\",\"data\":\"x86_64\"},{\"field\":\"CPU(s):\",\"data\":\"12\"},{\"field\":\"Model name:\",\"data\":\"Example Virtual CPU\"},{\"field\":\"Socket(s):\",\"data\":\"1\"}]}",
+  "storage": "{\"blockdevices\":[{\"name\":\"sda\",\"kname\":\"sda\",\"type\":\"disk\",\"size\":34359738368,\"model\":\"QEMU HARDDISK\",\"serial\":\"SERIAL0002\",\"tran\":null,\"rota\":false,\"subsystems\":\"block:scsi:pci\"}]}"
+}
