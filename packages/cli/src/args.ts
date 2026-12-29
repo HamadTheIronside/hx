@@ -151,6 +151,9 @@ export interface BuiltRequest {
   file?: string;
 }
 
+/** A flag the user must type. A confirm operation's `confirm` is the client's to send (`--yes` or the prompt), even when the body schema requires it. */
+export const mustType = (op: Operation, f: Flag): boolean => f.required && !f.secret && !(op.confirm && f.in === "body" && f.prop === "confirm");
+
 /** Validate parsed flags against the schemas and assemble the request pieces. */
 export function buildRequest(op: Operation, parsed: ParsedOp, confirmed: boolean): { req?: BuiltRequest; errors: string[] } {
   const errors = [...parsed.errors];
@@ -160,7 +163,7 @@ export function buildRequest(op: Operation, parsed: ParsedOp, confirmed: boolean
     const raws = parsed.values.get(f.name);
     if (!raws) {
       // A write-only field is filled from a prompt or stdin once the rest parses; it is never missing as a flag.
-      if (f.required && !f.secret) errors.push(`missing required flag --${f.name} (${flagType(f)}${f.description ? ": " + f.description : ""})`);
+      if (mustType(op, f)) errors.push(`missing required flag --${f.name} (${flagType(f)}${f.description ? ": " + f.description : ""})`);
       continue;
     }
     const isArr = isArraySchema(f.schema);

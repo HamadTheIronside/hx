@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildRequest, distance, parseOpArgs, readStdinValues, readWriteOnly, type BuiltRequest, type ParsedOp, type Top } from "../args.ts";
+import { buildRequest, distance, mustType, parseOpArgs, readStdinValues, readWriteOnly, type BuiltRequest, type ParsedOp, type Top } from "../args.ts";
 import { jsonValue } from "../call-result.ts";
 import { checkEnabledWithoutActions } from "../catalog.ts";
 import { cachedCommands } from "../command-cache.ts";
@@ -142,12 +142,12 @@ function gapHint(ready: NodeInfo[], module: string, action: string): string {
 
 export function operationHelp(op: Operation, nodes: string[]): string {
   const lines = [`hx ${op.module} ${op.action}  ${op.summary}`, "",
-    `usage: hx [@node${op.access === "secret" ? "" : "|@all"}] ${op.module} ${op.action}${op.flags.filter((f) => f.required && !f.secret).map((f) => ` --${f.name} <${f.schema.type ?? "value"}>`).join("")} [flags]`];
+    `usage: hx [@node${op.access === "secret" ? "" : "|@all"}] ${op.module} ${op.action}${op.flags.filter((f) => mustType(op, f)).map((f) => ` --${f.name} <${f.schema.type ?? "value"}>`).join("")} [flags]`];
   if (nodes.length) lines.push(`nodes: ${nodes.join(", ")}`);
   if (!op.readOnly) lines.push(`changes state: asks for confirmation, or pass --yes${op.confirm ? " (sends confirm: true)" : ""}`);
   lines.push(returnsPicture(op) ? pictureHelp(op) : op.stream ? "streams events until the host ends the stream (exit 0), the connection drops (exit 1) or Ctrl-C (exit 130); --json prints one JSON object per event"
     : "output: readable text; --json prints the response as JSON");
-  const rows = op.flags.filter((f) => !f.secret).map((f) => [`--${f.name}`, describeSchema(f.schema) + (f.required ? " (required)" : ""), f.description]);
+  const rows = op.flags.filter((f) => !f.secret).map((f) => [`--${f.name}`, describeSchema(f.schema) + (mustType(op, f) ? " (required)" : ""), f.description]);
   for (const f of op.flags.filter((f) => f.secret)) lines.push(`${f.name}: write-only, read from a hidden prompt or stdin (never a flag)`);
   if (op.access === "secret") lines.push("handles secrets: one host at a time, never with @all");
   if (op.rawBody) rows.push(["--body", "json" + (op.rawBody.required ? " (required)" : ""), "request body as JSON"]);

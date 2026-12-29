@@ -154,6 +154,23 @@ test("plugin reads route to the node serving them, and ask for a node when sever
   expect(fx.kit.out()).toContain("changes state: asks for confirmation, or pass --yes");
 });
 
+test("--yes supplies a confirm the body schema requires", async () => {
+  const sent: unknown[] = [];
+  const drain: Procedure = { module: "greenhouse", action: "drain", summary: "Drain the beds", method: "POST", path: "/drain",
+    body: { type: "object", properties: { bed: { type: "string" }, confirm: { type: "boolean" } }, required: ["bed", "confirm"], additionalProperties: false },
+    hx: { readOnly: false, scope: "actions", confirm: true }, response: { type: "object" },
+    handler: async ({ request }) => { sent.push(await request.json()); return { drained: true }; } };
+  const fx = fixture({ extra: [drain] });
+  expect(await publicMain(["@shed", "greenhouse", "drain", "--help"], fx.kit.deps)).toBe(0);
+  expect(fx.kit.out()).toContain("usage: hx [@node|@all] greenhouse drain --bed <string> [flags]");
+  expect(fx.kit.out()).not.toContain("boolean (required)");
+  await expect(publicMain(["@shed", "greenhouse", "drain", "--yes"], fx.kit.deps)).rejects.toThrow("missing required flag --bed");
+  await expect(publicMain(["@shed", "greenhouse", "drain", "--bed", "north"], fx.kit.deps)).rejects.toThrow("pass --yes to confirm");
+  expect(sent).toEqual([]);
+  expect(await publicMain(["@shed", "greenhouse", "drain", "--bed", "north", "--yes", "--json"], fx.kit.deps)).toBe(0);
+  expect(sent).toEqual([{ bed: "north", confirm: true }]);
+});
+
 test("writes need --yes off a terminal, are sent once, and a lost response is uncertain, not retried", async () => {
   const fx = fixture();
   await expect(publicMain(["@shed", "greenhouse", "water", "--litres", "3"], fx.kit.deps)).rejects.toThrow("pass --yes to confirm");
