@@ -100,6 +100,7 @@ that account's home. The host refuses such a plugin unless the config names the 
 
 - The account must exist, must not be root, and must have that home directory. Otherwise the host does not start.
 - The host must run as root or as that account. As root it drops to the account (`setpriv`) for each command.
+- The `secrets` plugin's `git` and `sops` also run as this account when the config names one.
 - Only the node's owner can call an operator-only procedure, checked with a fresh whois on every call. `allowedLogins` does not apply.
 - On the host machine itself the operator account keeps the owner's access, like the host's own account and root, so a host running as root still takes `hx` commands from that account's login.
 
@@ -108,6 +109,8 @@ that account's home. The host refuses such a plugin unless the config names the 
 <!-- generated:plugins settings -->
 | Plugin | Setting | Meaning |
 | --- | --- | --- |
+| `disk` | `inventory` | expected SATA ports by node, to report a port whose disk is missing: node -> {"ata1": {name, state}} (Linux; default none) |
+| `specs` | `inventory` | expected SATA ports by node, to report a port whose disk is missing: node -> {"ata1": {name, state}} (Linux; default none) |
 | `health` | `loadPerCpuWarn` | 1-minute load average per CPU that warns (default 2) |
 | `health` | `cpuTempWarnC` | CPU temperature in °C that warns (default 85) |
 | `health` | `cpuTempFailC` | CPU temperature in °C that fails (default 95) |

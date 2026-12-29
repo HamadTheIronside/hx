@@ -16,7 +16,7 @@
 import type { Procedure } from "@hx-exec/sdk";
 import { diskPlugin } from "../../plugins/disk/index.ts";
 import { realDiskDeps, type RealDiskOptions } from "../../plugins/disk/io.ts";
-import { specsPlugin, specsSettings } from "../../plugins/specs/index.ts";
+import { specsPlugin, specsSettings, type SpecsSettings } from "../../plugins/specs/index.ts";
 import { realSpecsDeps } from "../../plugins/specs/io.ts";
 import { gpuPlugin, gpuSettings } from "../../plugins/gpu/index.ts";
 import { realGpuDeps } from "../../plugins/gpu/io.ts";
@@ -35,6 +35,8 @@ import { realStoreIO } from "../../plugins/secrets/io.ts";
 import { forwardStore } from "../../plugins/secrets/forward.ts";
 import { type SecretsForward } from "../../plugins/secrets/index.ts";
 import { realDeps } from "../deps.ts";
+import type { Operator } from "./config-schema.ts";
+import { operatorAccount } from "./operator-exec.ts";
 import { svcPlugin, type SvcSettings } from "../../plugins/svc/index.ts";
 import { realSvcDeps } from "../../plugins/svc/io.ts";
 import { dockerPlugin, type DockerSettings } from "../../plugins/docker/index.ts";
@@ -63,6 +65,8 @@ import { realDarwinSvcDeps } from "../../plugins/svc/darwin-io.ts";
 import { jobsDarwinPlugin } from "../../plugins/jobs/darwin.ts";
 import { realDarwinJobsDeps } from "../../plugins/jobs/darwin-io.ts";
 
+const INVENTORY_SETTING = 'expected SATA ports by node, to report a port whose disk is missing: node -> {"ata1": {name, state}} (Linux; default none)';
+
 /** Plugins that touch the machine pick their macOS backend here: same procedures, macOS tools behind them. */
 const mac = () => process.platform === "darwin";
 
@@ -86,17 +90,23 @@ interface PluginInfo {
   linuxOnly?: string;
 }
 
+/** What the host itself lends a plugin, apart from its settings. */
+export interface PluginHost {
+  /** The host config's `operator`. */
+  operator?: Operator;
+}
+
 export interface OfficialPlugin<Settings = never> extends PluginInfo {
   /** The procedures on the real machine, all under the plugin's name. No IO until a handler runs.
    * `settings` come from the host (fleet: site config); without them the plugin uses its own defaults. */
-  procedures: (settings?: Settings) => Procedure[];
+  procedures: (settings?: Settings, host?: PluginHost) => Procedure[];
 }
 
 /** Settings each official plugin accepts from its host. */
 export interface PluginSettings {
   disk: RealDiskOptions;
-  /** Takes none; anything but {} is refused. */
-  specs: unknown;
+  /** `inventory` as for disk (Linux); macOS takes none. */
+  specs: SpecsSettings;
   /** Takes none; anything but {} is refused. */
   gpu: unknown;
   /** Thresholds (load per CPU, memory available, disk warn/fail) and failed units to ignore; validated. */
@@ -130,16 +140,18 @@ export interface PluginSettings {
 export type OfficialCatalog = { readonly [N in OfficialPluginName]: OfficialPlugin<PluginSettings[N]> };
 /** A catalog entry as config loading sees it: settings are whatever the host supplies for that name. */
 export interface CatalogEntry extends PluginInfo {
-  procedures(settings?: unknown): Procedure[];
+  procedures(settings?: unknown, host?: PluginHost): Procedure[];
 }
 /** Any catalog (tests substitute their own). */
 export type PluginCatalog = Readonly<Record<string, CatalogEntry>>;
 
 export const officialPlugins: OfficialCatalog = {
   disk: { summary: "Filesystems, pools and physical disks", access: "read", changelog: "apps/hx/cli/plugins/disk/CHANGELOG.md",
+    settings: { inventory: INVENTORY_SETTING },
     procedures: settings => diskPlugin(realDiskDeps(settings)) },
   specs: { summary: "Hardware inventory: system, CPU, memory, GPU, storage, network, PCI, USB, sensors", access: "read",
-    changelog: "apps/hx/cli/plugins/specs/CHANGELOG.md", procedures: settings => mac() ? specsDarwinPlugin(realDarwinSpecsDeps(), settings) : (specsSettings(settings), specsPlugin(realSpecsDeps())) },
+    settings: { inventory: INVENTORY_SETTING },
+    changelog: "apps/hx/cli/plugins/specs/CHANGELOG.md", procedures: settings => mac() ? specsDarwinPlugin(realDarwinSpecsDeps(), settings) : specsPlugin(realSpecsDeps(specsSettings(settings))) },
   gpu: { summary: "GPU cards: model, driver, utilization, memory, temperature, power and NVIDIA processes", access: "read",
     changelog: "apps/hx/cli/plugins/gpu/CHANGELOG.md", procedures: settings => mac() ? gpuDarwinPlugin(realDarwinGpuDeps(), settings) : (gpuSettings(settings), gpuPlugin(realGpuDeps())) },
   health: { summary: "Health checks: load, CPU temperature, memory, swap, filesystems, failed units (macOS: launchd agents), clock sync and reboot (Linux)", access: "read",
@@ -180,7 +192,8 @@ export const officialPlugins: OfficialCatalog = {
       files: "alias -> SOPS YAML path inside the repo, 1 to 32 (required)",
       ageKeyFile: "absolute path of the age identity that decrypts them (required)",
       forwardTo: "instead of all the above: the tailnet node that holds the store; this host checks and audits each call, then forwards it there" }, requiresSettings: true, changelog: "apps/hx/cli/plugins/secrets/CHANGELOG.md",
-    procedures: settings => settings === undefined ? secretsProcedures() : secretsPlugin(settings, realStoreIO, Date.now,
+    procedures: (settings, host) => settings === undefined ? secretsProcedures() : secretsPlugin(settings,
+      store => realStoreIO(store, process.env, () => operatorAccount(host?.operator)), Date.now,
       node => forwardStore(node, realDeps(new AbortController().signal))) },
   svc: { summary: "Services (systemd; macOS: launchd agents): list and status of any unit; start, stop or restart units in this host's allowlist", access: "write",
     settings: {

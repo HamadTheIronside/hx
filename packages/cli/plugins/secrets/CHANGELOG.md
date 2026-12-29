@@ -5,6 +5,10 @@ The `secrets` official plugin (`secrets.list`, `secrets.check`, `secrets.set`,
 version (`YYYY.MM.DD-<sha>`); each heading below is the date part of the first
 build that carries the change.
 
+## 2026.12.29
+
+- When the host config names an `operator` and the host runs as root, the store's `git` and `sops` run as that account.
+
 ## 2026.12.28
 
 - `forwardTo: "<node>"` (alone, instead of the store settings): this host opens no store. It checks and audits each call, then makes one request to that node, which checks and audits again.

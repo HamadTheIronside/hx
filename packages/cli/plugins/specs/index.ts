@@ -401,10 +401,19 @@ export const specsProcedures = (collect: (node: string, reveal: boolean) => Prom
 
 export const specsPlugin = (deps: SpecsDeps) => specsProcedures((node, reveal) => collectSpecs(deps, node, reveal));
 
-/** The specs plugin has no settings. */
-export function specsSettings(value: unknown): undefined {
-  if (value === undefined || typeof value === 'object' && value !== null && !Array.isArray(value) && Object.keys(value).length === 0) return undefined;
-  throw new Error('specs takes no settings');
+export interface SpecsSettings {
+  /** node -> expected SATA ports, to report disks that are missing (Linux). The disk plugin's setting. */
+  inventory?: Record<string, DiskInventory>;
+}
+
+/** The specs plugin's settings: `inventory` or nothing. */
+export function specsSettings(value: unknown): SpecsSettings {
+  if (value === undefined) return {};
+  const object = (v: unknown): v is object => typeof v === 'object' && v !== null && !Array.isArray(v);
+  if (!object(value) || Object.keys(value).some(key => key !== 'inventory')) throw new Error('specs takes only "inventory"');
+  const { inventory } = value as SpecsSettings;
+  if (inventory !== undefined && !object(inventory)) throw new Error('inventory: expected node -> ports');
+  return inventory === undefined ? {} : { inventory };
 }
 
 /** Loading this file by path (`{"modules": [".../specs/index.ts"]}`) serves the plugin on the real machine. */

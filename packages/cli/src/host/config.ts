@@ -51,7 +51,7 @@ export function provideSdk() {
  * this platform cannot run, or a collision.
  */
 export function enablePlugins(registry: Procedure[], origins: Map<string, PluginOrigin>, names: readonly string[],
-  options: { catalog?: PluginCatalog; settings?: Readonly<Record<string, unknown>>; platform?: string } = {}) {
+  options: { catalog?: PluginCatalog; settings?: Readonly<Record<string, unknown>>; platform?: string; operator?: Operator } = {}) {
   const catalog: PluginCatalog = options.catalog ?? officialPlugins;
   const served = new Set(registry.map(p => p.module));
   for (const name of names) {
@@ -64,7 +64,7 @@ export function enablePlugins(registry: Procedure[], origins: Map<string, Plugin
       throw new Error(`plugin "${name}" has no defaults; give its settings in "settings": {"${name}": {...}}`);
     }
     let procedures: Procedure[];
-    try { procedures = plugin.procedures(options.settings?.[name]); }
+    try { procedures = plugin.procedures(options.settings?.[name], options.operator ? { operator: options.operator } : {}); }
     catch (error) { throw new Error(`plugin "${name}" settings: ${(error as Error).message}`); }
     if (procedures.some(p => p.module !== name)) throw new Error(`plugin "${name}": serves another plugin`);
     registry.push(...procedures);
@@ -133,7 +133,7 @@ export async function loadHostConfig(file: string, builtins: Procedure[],
     catch (error) { throw fail(`${what}: ${(error as Error).message}`); }
   };
   const merged = { ...options.settings, ...settings };
-  try { enablePlugins(registry, origins, plugins, { catalog, settings: merged, ...(options.platform ? { platform: options.platform } : {}) }); }
+  try { enablePlugins(registry, origins, plugins, { catalog, settings: merged, ...(operator ? { operator } : {}), ...(options.platform ? { platform: options.platform } : {}) }); }
   catch (error) { throw fail((error as Error).message); }
 
   if (modules.length) provideSdk();

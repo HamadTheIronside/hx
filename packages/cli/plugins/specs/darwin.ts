@@ -240,6 +240,6 @@ export async function collectDarwinSpecs(d: DarwinSpecsDeps, node: string, revea
 }
 
 export const specsDarwinPlugin = (deps: DarwinSpecsDeps, settings?: unknown) => {
-  specsSettings(settings);
+  if (specsSettings(settings).inventory) throw new Error('specs takes no settings on macOS');
   return specsProcedures((node, reveal) => collectDarwinSpecs(deps, node, reveal));
 };

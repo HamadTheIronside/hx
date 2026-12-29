@@ -42,14 +42,25 @@ export function operatorIdentity(operator: Operator, account: Account | undefine
   return uid === 0 ? { uid: account.uid, gid: account.gid } : undefined;
 }
 
-/** `exec` for {@link OperatorContext}: a minimal environment, the operator's home as working directory, 30 s unless a signal says otherwise. */
-export function operatorExec(home: string, identity: { uid: number; gid: number } | undefined): OperatorContext["exec"] {
+/**
+ * The operator account for a plugin that runs its own processes as it (the secrets store): undefined without an
+ * operator, or when this process already is that account, so the plugin then runs them as it always has.
+ */
+export function operatorAccount(operator: Operator | undefined, lookup = lookupAccount, uid = process.getuid?.(), platform: string = process.platform) {
+  if (!operator) return undefined;
+  const identity = operatorIdentity(operator, lookup(operator.user, platform), uid, platform);
+  return identity && { ...identity, home: operator.home, exec: operatorExec(operator.home, identity) };
+}
+
+/** `exec` for {@link OperatorContext}: a minimal environment, the operator's home as working directory (or `cwd`), 30 s unless a signal says otherwise. */
+export function operatorExec(home: string, identity: { uid: number; gid: number } | undefined):
+  (args: string[], options?: Parameters<OperatorContext["exec"]>[1] & { cwd?: string }) => ReturnType<OperatorContext["exec"]> {
   const env = { PATH: "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/run/current-system/sw/bin", HOME: home, LANG: "C.UTF-8" };
   const argv = (args: string[]) => identity ? ["/usr/bin/setpriv", `--reuid=${identity.uid}`, `--regid=${identity.gid}`, "--init-groups", "--", ...args] : args;
   return async (args, options) => {
     let child;
     try {
-      child = Bun.spawn(argv(args), { cwd: home, env: { ...env, ...options?.env }, stdin: options?.stdin === undefined ? "ignore" : Buffer.from(options.stdin),
+      child = Bun.spawn(argv(args), { cwd: options?.cwd ?? home, env: { ...env, ...options?.env }, stdin: options?.stdin === undefined ? "ignore" : Buffer.from(options.stdin),
         stdout: "pipe", stderr: "pipe", signal: options?.signal ?? AbortSignal.timeout(30_000) });
     } catch { return { code: 127, stdout: "", stderr: "" }; }
     const [code, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()]);

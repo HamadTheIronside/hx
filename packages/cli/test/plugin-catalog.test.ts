@@ -37,7 +37,7 @@ test("generated tables are re-rendered in place and anything else is kept", () =
   expect(() => renderTable("readme", items)).toThrow("unknown plugin table format");
   const settings = renderTable("settings");
   expect(settings).toContain("| `svc` | `units` | units start, stop and restart may change");
-  expect(settings).not.toContain("| `disk` |");
+  expect(settings).not.toContain("| `gpu` |");
 });
 
 test("the gate names every doc whose table differs from the catalog", () => {
